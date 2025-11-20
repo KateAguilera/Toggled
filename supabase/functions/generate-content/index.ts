@@ -47,9 +47,16 @@ Deno.serve(async (req) => {
 
     // Parse brand kit JSON to extract brand info
     let brandKit = null;
+    let brandColors = brand.colours || 'vibrant colors';
     try {
       if (brand.brand_kit_json) {
         brandKit = JSON.parse(brand.brand_kit_json);
+        // Extract colors from brand kit if available
+        if (brandKit?.colors) {
+          brandColors = Array.isArray(brandKit.colors) 
+            ? brandKit.colors.join(', ') 
+            : brandKit.colors;
+        }
       }
     } catch (e) {
       console.log('Could not parse brand_kit_json:', e);
@@ -59,8 +66,8 @@ Deno.serve(async (req) => {
 
 Brand: ${brand.brand_name}
 ${brandKit ? `Brand DNA: ${JSON.stringify(brandKit)}` : ''}
-Brand Colors: ${brand.colours || 'Not specified'}
-Tone of Voice: ${brand.tone_of_voice || 'Not specified'}
+Brand Colors: ${brandColors}
+Tone of Voice: ${brand.tone_of_voice || 'Professional and engaging'}
 
 Content Request: ${requestText}
 
@@ -70,8 +77,8 @@ Create content that includes:
 3. An engaging caption (2-3 sentences)
 4. 5-10 relevant hashtags
 5. A clear call-to-action (CTA)
-6. A detailed image prompt for generating visuals (include square 1080x1080 format, brand colors: ${brand.colours || 'vibrant colors'})
-7. A recommended template style (modern, minimalist, vibrant, professional, or playful)
+6. A detailed image prompt for generating visuals. CRITICAL: The image MUST be exactly 1080x1080 pixels (square format) and prominently feature the brand colors: ${brandColors}. Include specific color codes in the prompt.
+7. A recommended template style (modern, minimalist, vibrant, professional, playful, bold, elegant, energetic, corporate, or creative)
 
 Return ONLY a JSON object with this exact structure:
 {
@@ -80,7 +87,7 @@ Return ONLY a JSON object with this exact structure:
   "caption": "Your engaging caption here",
   "hashtags": "#hashtag1 #hashtag2 #hashtag3",
   "cta": "Your call to action",
-  "imagePrompt": "Detailed description for image generation including 1080x1080 format",
+  "imagePrompt": "A 1080x1080 square image with [detailed description incorporating brand colors: ${brandColors}]",
   "recommendedTemplate": "modern"
 }`;
 
@@ -95,7 +102,7 @@ Return ONLY a JSON object with this exact structure:
         messages: [
           { 
             role: 'system', 
-            content: 'You are an expert social media content creator. Always respond with valid JSON only.' 
+            content: 'You are an expert social media content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.' 
           },
           { role: 'user', content: prompt }
         ],

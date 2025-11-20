@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon } from "lucide-react";
+import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download, LayoutTemplate } from "lucide-react";
 
 interface ContentDetail {
   id: string;
@@ -18,6 +18,7 @@ interface ContentDetail {
   image_prompt: string;
   generated_image_url: string;
   recommended_template_id: string;
+  template_id: string;
   created_at: string;
   brands: {
     brand_name: string;
@@ -27,7 +28,9 @@ interface ContentDetail {
     content_type: string;
   };
   static_templates?: {
+    id: string;
     template_name: string;
+    template_json: string;
   } | null;
 }
 
@@ -50,7 +53,8 @@ export default function ContentDetail() {
         .select(`
           *,
           brands (brand_name),
-          content_requests (request_text, content_type)
+          content_requests (request_text, content_type),
+          static_templates!generated_content_template_id_fkey (id, template_name, template_json)
         `)
         .eq("id", id)
         .single();
@@ -75,6 +79,19 @@ export default function ContentDetail() {
     const text = `${content.headline ? `Headline: ${content.headline}\n\n` : ''}${content.subheadline ? `Subheadline: ${content.subheadline}\n\n` : ''}Caption: ${content.caption}\n\nHashtags: ${content.hashtags}\n\nCTA: ${content.cta}\n\nImage Prompt: ${content.image_prompt}`;
     navigator.clipboard.writeText(text);
     toast.success("All content copied to clipboard!");
+  };
+
+  const downloadImage = () => {
+    if (!content?.generated_image_url) return;
+    
+    // Create a temporary anchor element to trigger download
+    const link = document.createElement('a');
+    link.href = content.generated_image_url;
+    link.download = `${content.brands?.brand_name || 'content'}-${content.id.slice(0, 8)}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Image download started!");
   };
 
   if (loading) {
@@ -121,16 +138,22 @@ export default function ContentDetail() {
           {/* Meta Information */}
           <Card>
             <CardContent className="pt-6">
-              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
                 <Badge variant="secondary">
                   {content.content_requests?.content_type || 'static'}
                 </Badge>
                 <span>•</span>
                 <span>{new Date(content.created_at).toLocaleDateString()}</span>
-                {content.static_templates?.template_name && (
+                {content.static_templates && (
                   <>
                     <span>•</span>
-                    <span>Template: {content.static_templates.template_name}</span>
+                    <button
+                      onClick={() => navigate(`/templates/${content.static_templates?.id}`)}
+                      className="flex items-center gap-1 text-primary hover:underline"
+                    >
+                      <LayoutTemplate className="h-4 w-4" />
+                      Template: {content.static_templates.template_name}
+                    </button>
                   </>
                 )}
               </div>
@@ -244,7 +267,17 @@ export default function ContentDetail() {
 
               {content.generated_image_url && (
                 <div>
-                  <Label className="text-sm font-semibold mb-2 block">Generated Image</Label>
+                  <div className="flex items-center justify-between mb-2">
+                    <Label className="text-sm font-semibold">Generated Image</Label>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={downloadImage}
+                    >
+                      <Download className="h-4 w-4 mr-2" />
+                      Download
+                    </Button>
+                  </div>
                   <img 
                     src={content.generated_image_url} 
                     alt="Generated content" 

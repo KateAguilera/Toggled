@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { LayoutDashboard, Sparkles, FileText, FolderOpen, LogOut } from "lucide-react";
+import { LayoutDashboard, Sparkles, FileText, FolderOpen, LayoutTemplate, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Create", href: "/create", icon: Sparkles },
   { name: "Content", href: "/content", icon: FileText },
+  { name: "Templates", href: "/templates", icon: LayoutTemplate },
   { name: "My Requests", href: "/requests", icon: FolderOpen },
 ];
 

@@ -10,8 +10,12 @@ Deno.serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  let contentRequestId: string | undefined;
+  
   try {
-    const { contentRequestId, brandId, requestText, contentType, userId } = await req.json();
+    const requestBody = await req.json();
+    contentRequestId = requestBody.contentRequestId;
+    const { brandId, requestText, contentType, userId } = requestBody;
     console.log('Generating content for request:', contentRequestId);
 
     const supabase = createClient(
@@ -93,11 +97,25 @@ Return ONLY a JSON object with this exact structure:
     if (!response.ok) {
       const errorText = await response.text();
       console.error('OpenAI API error:', response.status, errorText);
-      throw new Error(`OpenAI API error: ${response.status}`);
+      throw new Error(`OpenAI API error: ${response.status} - ${errorText}`);
     }
 
     const data = await response.json();
-    const contentJson = JSON.parse(data.choices[0].message.content);
+    console.log('OpenAI response received:', JSON.stringify(data));
+    
+    if (!data.choices || !data.choices[0] || !data.choices[0].message || !data.choices[0].message.content) {
+      console.error('Invalid OpenAI response structure:', data);
+      throw new Error('Invalid response from OpenAI API');
+    }
+
+    const messageContent = data.choices[0].message.content;
+    console.log('Message content:', messageContent);
+    
+    if (!messageContent || messageContent.trim() === '') {
+      throw new Error('Empty content from OpenAI API');
+    }
+
+    const contentJson = JSON.parse(messageContent);
 
     // Save generated content
     const { data: savedContent, error: saveError } = await supabase
@@ -141,9 +159,8 @@ Return ONLY a JSON object with this exact structure:
     console.error('Error in generate-content:', error);
     
     // Update request status to failed if we have the ID
-    try {
-      const { contentRequestId } = await req.json();
-      if (contentRequestId) {
+    if (contentRequestId) {
+      try {
         const supabase = createClient(
           Deno.env.get('SUPABASE_URL') ?? '',
           Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
@@ -152,9 +169,9 @@ Return ONLY a JSON object with this exact structure:
           .from('content_requests')
           .update({ status: 'failed' })
           .eq('id', contentRequestId);
+      } catch (e) {
+        console.error('Failed to update request status:', e);
       }
-    } catch (e) {
-      console.error('Failed to update request status:', e);
     }
 
     return new Response(

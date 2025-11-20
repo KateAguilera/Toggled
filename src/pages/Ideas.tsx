@@ -11,6 +11,7 @@ import { toast } from "sonner";
 interface Idea {
   id: string;
   idea_text: string;
+  source: string;
   created_at: string;
   brands: {
     brand_name: string;
@@ -32,10 +33,11 @@ export default function Ideas() {
   const fetchIdeas = async () => {
     try {
       const { data, error } = await supabase
-        .from("ideas")
+        .from("post_ideas")
         .select(`
           id,
           idea_text,
+          source,
           created_at,
           brands (
             brand_name
@@ -100,7 +102,7 @@ export default function Ideas() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(idea.created_at).toLocaleDateString()}
+                    {idea.source} • {new Date(idea.created_at).toLocaleDateString()}
                   </p>
                 </CardContent>
               </Card>

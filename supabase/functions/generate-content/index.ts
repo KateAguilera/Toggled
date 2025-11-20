@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,8 +12,30 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { brandDNA, brandTone, ideaText, extraInstructions } = await req.json();
-    console.log('Generating content for idea:', ideaText);
+    const { brandId, ideaId, extraInstructions, userId } = await req.json();
+    console.log('Generating content for brand:', brandId, 'idea:', ideaId);
+
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
+    // Fetch brand and idea
+    const { data: brand } = await supabase
+      .from('brands')
+      .select('*')
+      .eq('id', brandId)
+      .single();
+
+    const { data: idea } = await supabase
+      .from('post_ideas')
+      .select('*')
+      .eq('id', ideaId)
+      .single();
+
+    if (!brand || !idea) {
+      throw new Error('Brand or idea not found');
+    }
 
     const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
     if (!openAIApiKey) {
@@ -21,19 +44,27 @@ Deno.serve(async (req) => {
 
     const prompt = `You are a social media content creator. Generate engaging content based on the following:
 
-Brand DNA: ${brandDNA}
-Brand Tone: ${brandTone}
-Content Idea: ${ideaText}
+Brand: ${brand.brand_name}
+Brand Story: ${brand.brand_story || 'Not provided'}
+Tone of Voice: ${brand.tone_of_voice || 'Not specified'}
+Brand Colors: ${brand.colours || 'Not specified'}
+Brand Kit: ${brand.brand_kit_json || 'Not available'}
+
+Content Idea: ${idea.idea_text}
 ${extraInstructions ? `Additional Instructions: ${extraInstructions}` : ''}
 
 Create content that includes:
-1. A compelling caption (2-3 sentences)
-2. 5-10 relevant hashtags
-3. A clear call-to-action (CTA)
-4. An image prompt suggestion for generating visuals
+1. A compelling headline (5-8 words)
+2. A supporting subheadline (10-15 words)
+3. A compelling caption (2-3 sentences)
+4. 5-10 relevant hashtags
+5. A clear call-to-action (CTA)
+6. An image prompt suggestion for generating visuals
 
 Return ONLY a JSON object with this exact structure:
 {
+  "headline": "Your catchy headline here",
+  "subheadline": "Your supporting subheadline here",
   "caption": "Your engaging caption here",
   "hashtags": "#hashtag1 #hashtag2 #hashtag3",
   "cta": "Your call to action",
@@ -52,7 +83,7 @@ Return ONLY a JSON object with this exact structure:
           { role: 'system', content: 'You are an expert social media content creator. Always respond with valid JSON only.' },
           { role: 'user', content: prompt }
         ],
-        max_completion_tokens: 800,
+        max_completion_tokens: 1000,
         response_format: { type: "json_object" }
       }),
     });
@@ -66,10 +97,32 @@ Return ONLY a JSON object with this exact structure:
     const data = await response.json();
     const contentJson = JSON.parse(data.choices[0].message.content);
 
-    console.log('Successfully generated content');
+    // Save generated content
+    const { data: savedContent, error: saveError } = await supabase
+      .from('generated_content')
+      .insert({
+        user_id: userId,
+        brand_id: brandId,
+        idea_id: ideaId,
+        headline: contentJson.headline || '',
+        subheadline: contentJson.subheadline || '',
+        caption: contentJson.caption,
+        hashtags: contentJson.hashtags,
+        cta: contentJson.cta,
+        image_prompt: contentJson.imagePrompt
+      })
+      .select()
+      .single();
+
+    if (saveError) {
+      console.error('Error saving content:', saveError);
+      throw saveError;
+    }
+
+    console.log('Successfully generated and saved content');
 
     return new Response(
-      JSON.stringify(contentJson),
+      JSON.stringify({ ...contentJson, id: savedContent.id }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {

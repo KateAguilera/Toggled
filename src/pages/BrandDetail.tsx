@@ -5,21 +5,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, Edit, Trash2, Plus } from "lucide-react";
+import { Loader2, Trash2, Plus } from "lucide-react";
 
 interface Brand {
   id: string;
   brand_name: string;
-  website_url: string;
-  brand_colours: string;
-  brand_tone: string;
+  logo_url: string;
+  colours: string;
+  tone_of_voice: string;
   brand_story: string;
-  brand_dna: string;
+  brand_kit_json: string;
+  brand_images: string;
 }
 
 interface Idea {
   id: string;
   idea_text: string;
+  source: string;
   created_at: string;
 }
 
@@ -40,7 +42,7 @@ export default function BrandDetail() {
     try {
       const [brandResult, ideasResult] = await Promise.all([
         supabase.from("brands").select("*").eq("id", id).single(),
-        supabase.from("ideas").select("*").eq("brand_id", id).order("created_at", { ascending: false })
+        supabase.from("post_ideas").select("*").eq("brand_id", id).order("created_at", { ascending: false })
       ]);
 
       if (brandResult.error) throw brandResult.error;
@@ -98,40 +100,40 @@ export default function BrandDetail() {
         </div>
 
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Brand DNA</CardTitle>
-              <CardDescription>AI-generated brand profile</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm leading-relaxed whitespace-pre-wrap">{brand.brand_dna}</p>
-            </CardContent>
-          </Card>
+          {brand.brand_kit_json && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Brand Kit</CardTitle>
+                <CardDescription>AI-generated brand profile</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm leading-relaxed whitespace-pre-wrap">{brand.brand_kit_json}</p>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
               <CardTitle>Brand Details</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {brand.website_url && (
+              {brand.logo_url && (
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground">Website</p>
-                  <a href={brand.website_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                    {brand.website_url}
-                  </a>
+                  <p className="text-sm font-medium text-muted-foreground mb-2">Logo</p>
+                  <img src={brand.logo_url} alt="Brand logo" className="max-w-xs rounded-lg" />
                 </div>
               )}
-              {brand.brand_tone && (
+              {brand.tone_of_voice && (
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground">Tone</p>
-                  <p>{brand.brand_tone}</p>
+                  <p className="text-sm font-medium text-muted-foreground">Tone of Voice</p>
+                  <p>{brand.tone_of_voice}</p>
                 </div>
               )}
-              {brand.brand_colours && (
+              {brand.colours && (
                 <div>
                   <p className="text-sm font-medium text-muted-foreground mb-2">Colors</p>
                   <div className="flex gap-2">
-                    {brand.brand_colours.split(',').map((color, idx) => (
+                    {brand.colours.split(',').map((color, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <div
                           className="w-10 h-10 rounded border"
@@ -174,7 +176,7 @@ export default function BrandDetail() {
                     <div key={idea.id} className="p-4 border rounded-lg">
                       <p className="text-sm">{idea.idea_text}</p>
                       <p className="text-xs text-muted-foreground mt-2">
-                        {new Date(idea.created_at).toLocaleDateString()}
+                        Source: {idea.source} • {new Date(idea.created_at).toLocaleDateString()}
                       </p>
                     </div>
                   ))}

@@ -17,10 +17,11 @@ export default function NewBrand() {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     brandName: "",
-    websiteUrl: "",
+    logoUrl: "",
     brandColours: "",
-    brandTone: "",
+    toneOfVoice: "",
     brandStory: "",
+    brandImages: "",
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,35 +31,36 @@ export default function NewBrand() {
     setLoading(true);
 
     try {
-      // Call edge function to generate brand DNA
-      const { data: dnaData, error: dnaError } = await supabase.functions.invoke("generate-brand-dna", {
-        body: {
-          brandName: formData.brandName,
-          websiteUrl: formData.websiteUrl,
-          brandColours: formData.brandColours,
-          brandTone: formData.brandTone,
-          brandStory: formData.brandStory,
-        }
-      });
-
-      if (dnaError) throw dnaError;
-
-      // Insert brand with generated DNA
+      // Insert brand first
       const { data: brand, error: brandError } = await supabase
         .from("brands")
         .insert({
           user_id: user.id,
           brand_name: formData.brandName,
-          website_url: formData.websiteUrl,
-          brand_colours: formData.brandColours,
-          brand_tone: formData.brandTone,
+          logo_url: formData.logoUrl,
           brand_story: formData.brandStory,
-          brand_dna: dnaData.brandDNA,
+          tone_of_voice: formData.toneOfVoice,
+          colours: formData.brandColours,
+          brand_images: formData.brandImages,
         })
         .select()
         .single();
 
       if (brandError) throw brandError;
+
+      // Call edge function to generate brand kit
+      const { error: dnaError } = await supabase.functions.invoke("generate-brand-dna", {
+        body: {
+          brandId: brand.id,
+          brandName: formData.brandName,
+          logoUrl: formData.logoUrl,
+          brandColours: formData.brandColours,
+          toneOfVoice: formData.toneOfVoice,
+          brandStory: formData.brandStory,
+        }
+      });
+
+      if (dnaError) console.error('Error generating brand kit:', dnaError);
 
       toast.success("Brand created successfully!");
       navigate(`/brands/${brand.id}`);
@@ -75,7 +77,7 @@ export default function NewBrand() {
       <div className="p-8 max-w-3xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">Create Brand</h1>
-          <p className="text-muted-foreground">Tell us about your brand and we'll generate a unique DNA profile.</p>
+          <p className="text-muted-foreground">Tell us about your brand and we'll generate a unique kit profile.</p>
         </div>
 
         <Card>
@@ -97,13 +99,13 @@ export default function NewBrand() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="websiteUrl">Website URL</Label>
+                <Label htmlFor="logoUrl">Logo URL</Label>
                 <Input
-                  id="websiteUrl"
+                  id="logoUrl"
                   type="url"
-                  value={formData.websiteUrl}
-                  onChange={(e) => setFormData({ ...formData, websiteUrl: e.target.value })}
-                  placeholder="https://yourbrand.com"
+                  value={formData.logoUrl}
+                  onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
+                  placeholder="https://example.com/logo.png"
                 />
               </div>
 
@@ -118,11 +120,11 @@ export default function NewBrand() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="brandTone">Brand Tone</Label>
+                <Label htmlFor="toneOfVoice">Tone of Voice</Label>
                 <Input
-                  id="brandTone"
-                  value={formData.brandTone}
-                  onChange={(e) => setFormData({ ...formData, brandTone: e.target.value })}
+                  id="toneOfVoice"
+                  value={formData.toneOfVoice}
+                  onChange={(e) => setFormData({ ...formData, toneOfVoice: e.target.value })}
                   placeholder="e.g., Professional, Casual, Playful"
                 />
               </div>
@@ -135,6 +137,17 @@ export default function NewBrand() {
                   onChange={(e) => setFormData({ ...formData, brandStory: e.target.value })}
                   placeholder="Tell us about your brand's story, mission, and values..."
                   rows={6}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="brandImages">Brand Images (comma-separated URLs)</Label>
+                <Textarea
+                  id="brandImages"
+                  value={formData.brandImages}
+                  onChange={(e) => setFormData({ ...formData, brandImages: e.target.value })}
+                  placeholder="https://example.com/image1.jpg, https://example.com/image2.jpg"
+                  rows={3}
                 />
               </div>
 

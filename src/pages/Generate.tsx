@@ -14,8 +14,6 @@ import { useNavigate } from "react-router-dom";
 interface Brand {
   id: string;
   brand_name: string;
-  brand_dna: string;
-  brand_tone: string;
 }
 
 interface Idea {
@@ -52,7 +50,7 @@ export default function Generate() {
     try {
       const { data, error } = await supabase
         .from("brands")
-        .select("id, brand_name, brand_dna, brand_tone")
+        .select("id, brand_name")
         .order("brand_name");
 
       if (error) throw error;
@@ -65,7 +63,7 @@ export default function Generate() {
   const fetchIdeas = async (brandId: string) => {
     try {
       const { data, error } = await supabase
-        .from("ideas")
+        .from("post_ideas")
         .select("id, idea_text")
         .eq("brand_id", brandId)
         .order("created_at", { ascending: false });
@@ -84,60 +82,17 @@ export default function Generate() {
     setLoading(true);
 
     try {
-      // Create content request
-      const { data: request, error: requestError } = await supabase
-        .from("content_requests")
-        .insert({
-          user_id: user.id,
-          brand_id: selectedBrandId,
-          idea_id: selectedIdeaId,
-          extra_instructions: extraInstructions,
-          status: "Processing",
-        })
-        .select()
-        .single();
-
-      if (requestError) throw requestError;
-
-      // Get brand and idea data
-      const brand = brands.find(b => b.id === selectedBrandId);
-      const idea = ideas.find(i => i.id === selectedIdeaId);
-
-      if (!brand || !idea) throw new Error("Brand or idea not found");
-
       // Call edge function to generate content
       const { data: contentData, error: contentError } = await supabase.functions.invoke("generate-content", {
         body: {
-          brandDNA: brand.brand_dna,
-          brandTone: brand.brand_tone,
-          ideaText: idea.idea_text,
+          brandId: selectedBrandId,
+          ideaId: selectedIdeaId,
           extraInstructions: extraInstructions,
+          userId: user.id,
         }
       });
 
       if (contentError) throw contentError;
-
-      // Save generated content
-      const { error: saveError } = await supabase
-        .from("generated_content")
-        .insert({
-          user_id: user.id,
-          brand_id: selectedBrandId,
-          idea_id: selectedIdeaId,
-          content_request_id: request.id,
-          caption: contentData.caption,
-          hashtags: contentData.hashtags,
-          cta: contentData.cta,
-          image_prompt: contentData.imagePrompt,
-        });
-
-      if (saveError) throw saveError;
-
-      // Update request status
-      await supabase
-        .from("content_requests")
-        .update({ status: "Done" })
-        .eq("id", request.id);
 
       toast.success("Content generated successfully!");
       navigate("/content");

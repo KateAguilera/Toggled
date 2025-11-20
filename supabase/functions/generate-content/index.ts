@@ -40,15 +40,25 @@ Deno.serve(async (req) => {
       .update({ status: 'processing' })
       .eq('id', contentRequestId);
 
-    const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openAIApiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
+    if (!lovableApiKey) {
+      throw new Error('LOVABLE_API_KEY is not configured');
+    }
+
+    // Parse brand kit JSON to extract brand info
+    let brandKit = null;
+    try {
+      if (brand.brand_kit_json) {
+        brandKit = JSON.parse(brand.brand_kit_json);
+      }
+    } catch (e) {
+      console.log('Could not parse brand_kit_json:', e);
     }
 
     const prompt = `You are a professional social media content creator. Generate engaging ${contentType} content based on the following:
 
 Brand: ${brand.brand_name}
-Brand DNA: ${brand.brand_kit_json || 'Not available'}
+${brandKit ? `Brand DNA: ${JSON.stringify(brandKit)}` : ''}
 Brand Colors: ${brand.colours || 'Not specified'}
 Tone of Voice: ${brand.tone_of_voice || 'Not specified'}
 
@@ -60,7 +70,7 @@ Create content that includes:
 3. An engaging caption (2-3 sentences)
 4. 5-10 relevant hashtags
 5. A clear call-to-action (CTA)
-6. A detailed image prompt for generating visuals
+6. A detailed image prompt for generating visuals (include square 1080x1080 format, brand colors: ${brand.colours || 'vibrant colors'})
 7. A recommended template style (modern, minimalist, vibrant, professional, or playful)
 
 Return ONLY a JSON object with this exact structure:
@@ -70,18 +80,18 @@ Return ONLY a JSON object with this exact structure:
   "caption": "Your engaging caption here",
   "hashtags": "#hashtag1 #hashtag2 #hashtag3",
   "cta": "Your call to action",
-  "imagePrompt": "Detailed description for image generation",
+  "imagePrompt": "Detailed description for image generation including 1080x1080 format",
   "recommendedTemplate": "modern"
 }`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${openAIApiKey}`,
+        'Authorization': `Bearer ${lovableApiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
+        model: 'google/gemini-2.5-flash',
         messages: [
           { 
             role: 'system', 
@@ -89,8 +99,6 @@ Return ONLY a JSON object with this exact structure:
           },
           { role: 'user', content: prompt }
         ],
-        max_completion_tokens: 2000,
-        response_format: { type: "json_object" }
       }),
     });
 
@@ -116,6 +124,59 @@ Return ONLY a JSON object with this exact structure:
     }
 
     const contentJson = JSON.parse(messageContent);
+    console.log('Parsed content JSON:', JSON.stringify(contentJson));
+
+    // Find matching template based on recommendedTemplate
+    const { data: templates } = await supabase
+      .from('static_templates')
+      .select('*');
+    
+    let selectedTemplate = null;
+    if (templates && templates.length > 0) {
+      const recommendedStyle = contentJson.recommendedTemplate?.toLowerCase() || 'modern';
+      selectedTemplate = templates.find(t => 
+        t.template_name.toLowerCase().includes(recommendedStyle)
+      ) || templates[0];
+      console.log('Selected template:', selectedTemplate?.template_name);
+    }
+
+    // Generate image using Lovable AI image generation
+    let generatedImageUrl = null;
+    if (contentType !== 'video') {
+      try {
+        console.log('Generating image with prompt:', contentJson.imagePrompt);
+        const imageResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${lovableApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'google/gemini-2.5-flash-image-preview',
+            messages: [
+              {
+                role: 'user',
+                content: contentJson.imagePrompt
+              }
+            ],
+            modalities: ['image', 'text']
+          }),
+        });
+
+        if (imageResponse.ok) {
+          const imageData = await imageResponse.json();
+          if (imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url) {
+            generatedImageUrl = imageData.choices[0].message.images[0].image_url.url;
+            console.log('Image generated successfully');
+          }
+        } else {
+          console.error('Image generation failed:', await imageResponse.text());
+        }
+      } catch (imageError) {
+        console.error('Error generating image:', imageError);
+        // Continue without image
+      }
+    }
 
     // Save generated content
     const { data: savedContent, error: saveError } = await supabase
@@ -129,7 +190,10 @@ Return ONLY a JSON object with this exact structure:
         caption: contentJson.caption,
         hashtags: contentJson.hashtags,
         cta: contentJson.cta,
-        image_prompt: contentJson.imagePrompt
+        image_prompt: contentJson.imagePrompt,
+        template_id: selectedTemplate?.id,
+        recommended_template_id: selectedTemplate?.id,
+        generated_image_url: generatedImageUrl
       })
       .select()
       .single();

@@ -102,6 +102,20 @@ export default function Create() {
           <p className="text-muted-foreground">Describe what you want to create and let AI do the magic</p>
         </div>
 
+        {loading && (
+          <Card className="mb-6 border-primary/20 bg-primary/5">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <div>
+                  <p className="font-semibold text-foreground">Generating your content...</p>
+                  <p className="text-sm text-muted-foreground">This may take 30-60 seconds</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardHeader>
             <CardTitle>Content Request</CardTitle>
@@ -111,7 +125,7 @@ export default function Create() {
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="brand">Select Brand *</Label>
-                <Select value={selectedBrandId} onValueChange={setSelectedBrandId} required>
+                <Select value={selectedBrandId} onValueChange={setSelectedBrandId} required disabled={loading}>
                   <SelectTrigger className="bg-background">
                     <SelectValue placeholder="Choose a brand" />
                   </SelectTrigger>
@@ -132,7 +146,7 @@ export default function Create() {
 
               <div className="space-y-2">
                 <Label htmlFor="contentType">Content Type *</Label>
-                <RadioGroup value={contentType} onValueChange={(value: any) => setContentType(value)}>
+                <RadioGroup value={contentType} onValueChange={(value: any) => setContentType(value)} disabled={loading}>
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="static" id="static" />
                     <Label htmlFor="static" className="cursor-pointer font-normal">Static Post</Label>
@@ -157,6 +171,7 @@ export default function Create() {
                   placeholder="Example: A post about our new product launch that highlights sustainability and innovation..."
                   rows={6}
                   required
+                  disabled={loading}
                   className="resize-none"
                 />
                 <p className="text-xs text-muted-foreground">

@@ -20,8 +20,8 @@ interface Content {
   brands: {
     brand_name: string;
   };
-  post_ideas: {
-    idea_text: string;
+  content_requests: {
+    request_text: string;
   };
 }
 
@@ -50,12 +50,8 @@ export default function Content() {
           image_prompt,
           generated_image_url,
           created_at,
-          brands (
-            brand_name
-          ),
-          post_ideas (
-            idea_text
-          )
+          brands (brand_name),
+          content_requests (request_text)
         `)
         .order("created_at", { ascending: false });
 
@@ -95,7 +91,7 @@ export default function Content() {
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
               <p className="text-muted-foreground mb-4">No content generated yet.</p>
-              <Button onClick={() => window.location.href = "/generate"}>
+              <Button onClick={() => window.location.href = "/create"}>
                 Generate Your First Content
               </Button>
             </CardContent>
@@ -103,13 +99,17 @@ export default function Content() {
         ) : (
           <div className="space-y-6">
             {content.map((item) => (
-              <Card key={item.id}>
+              <Card 
+                key={item.id}
+                className="hover:shadow-lg transition-shadow cursor-pointer"
+                onClick={() => window.location.href = `/content/${item.id}`}
+              >
                 <CardHeader>
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <CardTitle className="text-lg">{item.brands?.brand_name}</CardTitle>
                       <CardDescription className="mt-1 line-clamp-2">
-                        {item.post_ideas?.idea_text}
+                        {item.content_requests?.request_text || 'Content request'}
                       </CardDescription>
                     </div>
                     <p className="text-xs text-muted-foreground">

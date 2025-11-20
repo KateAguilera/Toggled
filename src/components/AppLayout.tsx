@@ -1,10 +1,11 @@
 import { ReactNode } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Lightbulb, Sparkles, FileText, LogOut } from "lucide-react";
-import { NavLink } from "@/components/NavLink";
+import { useNavigate } from "react-router-dom";
+import { LayoutDashboard, Sparkles, FileText, FolderOpen, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { Link, useLocation } from "react-router-dom";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -12,9 +13,9 @@ interface AppLayoutProps {
 
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { name: "Ideas", href: "/ideas", icon: Lightbulb },
-  { name: "Generate", href: "/generate", icon: Sparkles },
+  { name: "Create", href: "/create", icon: Sparkles },
   { name: "Content", href: "/content", icon: FileText },
+  { name: "My Requests", href: "/requests", icon: FolderOpen },
 ];
 
 export function AppLayout({ children }: AppLayoutProps) {
@@ -40,17 +41,24 @@ export function AppLayout({ children }: AppLayoutProps) {
         </div>
         
         <nav className="flex-1 p-4 space-y-1">
-          {navigation.map((item) => (
-            <NavLink
-              key={item.name}
-              to={item.href}
-              className="flex items-center gap-3 px-4 py-3 rounded-lg text-foreground hover:bg-muted transition-colors"
-              activeClassName="bg-primary text-primary-foreground hover:bg-primary"
-            >
-              <item.icon className="h-5 w-5" />
-              <span className="font-medium">{item.name}</span>
-            </NavLink>
-          ))}
+          {navigation.map((item) => {
+            const isActive = location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.name}
+                to={item.href}
+                className={cn(
+                  "flex items-center gap-3 px-4 py-3 rounded-lg transition-colors",
+                  isActive 
+                    ? "bg-primary text-primary-foreground hover:bg-primary/90" 
+                    : "text-foreground hover:bg-muted"
+                )}
+              >
+                <item.icon className="h-5 w-5" />
+                <span className="font-medium">{item.name}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="p-4 border-t">

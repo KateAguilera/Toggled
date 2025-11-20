@@ -53,18 +53,57 @@ export type Database = {
         }
         Relationships: []
       }
+      content_requests: {
+        Row: {
+          brand_id: string
+          content_type: string
+          created_at: string | null
+          id: string
+          request_text: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          brand_id: string
+          content_type: string
+          created_at?: string | null
+          id?: string
+          request_text: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          brand_id?: string
+          content_type?: string
+          created_at?: string | null
+          id?: string
+          request_text?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "content_requests_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       generated_content: {
         Row: {
           brand_id: string
           caption: string
+          content_request_id: string | null
           created_at: string | null
           cta: string
           generated_image_url: string | null
           hashtags: string
           headline: string | null
           id: string
-          idea_id: string
           image_prompt: string
+          recommended_template_id: string | null
           subheadline: string | null
           template_id: string | null
           user_id: string
@@ -72,14 +111,15 @@ export type Database = {
         Insert: {
           brand_id: string
           caption: string
+          content_request_id?: string | null
           created_at?: string | null
           cta: string
           generated_image_url?: string | null
           hashtags: string
           headline?: string | null
           id?: string
-          idea_id: string
           image_prompt: string
+          recommended_template_id?: string | null
           subheadline?: string | null
           template_id?: string | null
           user_id: string
@@ -87,14 +127,15 @@ export type Database = {
         Update: {
           brand_id?: string
           caption?: string
+          content_request_id?: string | null
           created_at?: string | null
           cta?: string
           generated_image_url?: string | null
           hashtags?: string
           headline?: string | null
           id?: string
-          idea_id?: string
           image_prompt?: string
+          recommended_template_id?: string | null
           subheadline?: string | null
           template_id?: string | null
           user_id?: string
@@ -108,10 +149,17 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "generated_content_idea_id_fkey"
-            columns: ["idea_id"]
+            foreignKeyName: "generated_content_content_request_id_fkey"
+            columns: ["content_request_id"]
             isOneToOne: false
-            referencedRelation: "post_ideas"
+            referencedRelation: "content_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_content_recommended_template_id_fkey"
+            columns: ["recommended_template_id"]
+            isOneToOne: false
+            referencedRelation: "static_templates"
             referencedColumns: ["id"]
           },
           {
@@ -146,41 +194,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
-      }
-      post_ideas: {
-        Row: {
-          brand_id: string
-          created_at: string | null
-          id: string
-          idea_text: string
-          source: string
-          user_id: string
-        }
-        Insert: {
-          brand_id: string
-          created_at?: string | null
-          id?: string
-          idea_text: string
-          source?: string
-          user_id: string
-        }
-        Update: {
-          brand_id?: string
-          created_at?: string | null
-          id?: string
-          idea_text?: string
-          source?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "ideas_brand_id_fkey"
-            columns: ["brand_id"]
-            isOneToOne: false
-            referencedRelation: "brands"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       scheduled_posts: {
         Row: {

@@ -180,7 +180,7 @@ export default function BrandKit() {
             <Button onClick={() => navigate(`/brands/${id}`)} variant="outline" className="flex-1">
               View Full Brand Details
             </Button>
-            <Button onClick={() => navigate("/ideas/new", { state: { brandId: id } })} className="flex-1">
+            <Button onClick={() => navigate("/create")} className="flex-1">
               Start Creating Content
             </Button>
           </div>

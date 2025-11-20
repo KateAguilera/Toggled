@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload, X } from "lucide-react";
 
 export default function NewBrand() {
   const navigate = useNavigate();
@@ -17,12 +17,64 @@ export default function NewBrand() {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     brandName: "",
-    logoUrl: "",
-    brandColours: "",
+    colours: "",
     toneOfVoice: "",
     brandStory: "",
-    brandImages: "",
   });
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string>("");
+  const [brandImageFiles, setBrandImageFiles] = useState<File[]>([]);
+  const [brandImagePreviews, setBrandImagePreviews] = useState<string[]>([]);
+
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setLogoFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setLogoPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleBrandImagesUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      setBrandImageFiles(prev => [...prev, ...files]);
+      
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setBrandImagePreviews(prev => [...prev, reader.result as string]);
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+  };
+
+  const removeBrandImage = (index: number) => {
+    setBrandImageFiles(prev => prev.filter((_, i) => i !== index));
+    setBrandImagePreviews(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const uploadFile = async (file: File, path: string): Promise<string> => {
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
+    const filePath = `${path}/${fileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('brand-assets')
+      .upload(filePath, file);
+
+    if (uploadError) throw uploadError;
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('brand-assets')
+      .getPublicUrl(filePath);
+
+    return publicUrl;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,39 +83,62 @@ export default function NewBrand() {
     setLoading(true);
 
     try {
+      // Upload logo if provided
+      let logoUrl = "";
+      if (logoFile) {
+        logoUrl = await uploadFile(logoFile, 'logos');
+      }
+
+      // Upload brand images if provided
+      let brandImagesUrls: string[] = [];
+      if (brandImageFiles.length > 0) {
+        brandImagesUrls = await Promise.all(
+          brandImageFiles.map(file => uploadFile(file, 'brand-images'))
+        );
+      }
+
       // Insert brand first
       const { data: brand, error: brandError } = await supabase
         .from("brands")
         .insert({
           user_id: user.id,
           brand_name: formData.brandName,
-          logo_url: formData.logoUrl,
+          logo_url: logoUrl,
           brand_story: formData.brandStory,
           tone_of_voice: formData.toneOfVoice,
-          colours: formData.brandColours,
-          brand_images: formData.brandImages,
+          colours: formData.colours,
+          brand_images: brandImagesUrls.join(','),
         })
         .select()
         .single();
 
       if (brandError) throw brandError;
 
-      // Call edge function to generate brand kit
+      // Build structured object for AI
+      const brandData = {
+        brandName: formData.brandName,
+        logoUrl,
+        colours: formData.colours,
+        toneOfVoice: formData.toneOfVoice,
+        brandStory: formData.brandStory,
+        brandImages: brandImagesUrls,
+      };
+
+      // Call edge function to generate brand DNA
       const { error: dnaError } = await supabase.functions.invoke("generate-brand-dna", {
         body: {
           brandId: brand.id,
-          brandName: formData.brandName,
-          logoUrl: formData.logoUrl,
-          brandColours: formData.brandColours,
-          toneOfVoice: formData.toneOfVoice,
-          brandStory: formData.brandStory,
+          ...brandData,
         }
       });
 
-      if (dnaError) console.error('Error generating brand kit:', dnaError);
+      if (dnaError) {
+        console.error('Error generating brand DNA:', dnaError);
+        toast.error("Brand created but DNA generation failed");
+      }
 
       toast.success("Brand created successfully!");
-      navigate(`/brands/${brand.id}`);
+      navigate(`/brands/${brand.id}/kit`);
     } catch (error: any) {
       console.error("Error creating brand:", error);
       toast.error(error.message || "Error creating brand");
@@ -77,7 +152,7 @@ export default function NewBrand() {
       <div className="p-8 max-w-3xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">Create Brand</h1>
-          <p className="text-muted-foreground">Tell us about your brand and we'll generate a unique kit profile.</p>
+          <p className="text-muted-foreground">Tell us about your brand and we'll generate a unique Brand DNA.</p>
         </div>
 
         <Card>
@@ -99,56 +174,104 @@ export default function NewBrand() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="logoUrl">Logo URL</Label>
-                <Input
-                  id="logoUrl"
-                  type="url"
-                  value={formData.logoUrl}
-                  onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
-                  placeholder="https://example.com/logo.png"
-                />
+                <Label htmlFor="logo">Brand Logo</Label>
+                <div className="flex items-center gap-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => document.getElementById('logo')?.click()}
+                    className="w-full"
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
+                    {logoFile ? 'Change Logo' : 'Upload Logo'}
+                  </Button>
+                  <input
+                    id="logo"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                </div>
+                {logoPreview && (
+                  <div className="mt-2 relative w-32 h-32 border rounded-lg overflow-hidden">
+                    <img src={logoPreview} alt="Logo preview" className="w-full h-full object-cover" />
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="brandColours">Brand Colors</Label>
+                <Label htmlFor="colours">Brand Colors *</Label>
                 <Input
-                  id="brandColours"
-                  value={formData.brandColours}
-                  onChange={(e) => setFormData({ ...formData, brandColours: e.target.value })}
+                  id="colours"
+                  value={formData.colours}
+                  onChange={(e) => setFormData({ ...formData, colours: e.target.value })}
                   placeholder="e.g., #FF0000, #00FF00, #0000FF"
+                  required
                 />
+                <p className="text-xs text-muted-foreground">Enter comma-separated hex color codes</p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="toneOfVoice">Tone of Voice</Label>
+                <Label htmlFor="toneOfVoice">Tone of Voice *</Label>
                 <Input
                   id="toneOfVoice"
                   value={formData.toneOfVoice}
                   onChange={(e) => setFormData({ ...formData, toneOfVoice: e.target.value })}
                   placeholder="e.g., Professional, Casual, Playful"
+                  required
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="brandStory">Brand Story</Label>
+                <Label htmlFor="brandStory">Brand Story *</Label>
                 <Textarea
                   id="brandStory"
                   value={formData.brandStory}
                   onChange={(e) => setFormData({ ...formData, brandStory: e.target.value })}
                   placeholder="Tell us about your brand's story, mission, and values..."
                   rows={6}
+                  required
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="brandImages">Brand Images (comma-separated URLs)</Label>
-                <Textarea
-                  id="brandImages"
-                  value={formData.brandImages}
-                  onChange={(e) => setFormData({ ...formData, brandImages: e.target.value })}
-                  placeholder="https://example.com/image1.jpg, https://example.com/image2.jpg"
-                  rows={3}
-                />
+                <Label htmlFor="brandImages">Brand Images</Label>
+                <div className="flex items-center gap-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => document.getElementById('brandImages')?.click()}
+                    className="w-full"
+                  >
+                    <Upload className="h-4 w-4 mr-2" />
+                    Upload Brand Images
+                  </Button>
+                  <input
+                    id="brandImages"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleBrandImagesUpload}
+                    className="hidden"
+                  />
+                </div>
+                {brandImagePreviews.length > 0 && (
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    {brandImagePreviews.map((preview, index) => (
+                      <div key={index} className="relative aspect-square border rounded-lg overflow-hidden group">
+                        <img src={preview} alt={`Brand image ${index + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => removeBrandImage(index)}
+                          className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-4">
@@ -159,7 +282,7 @@ export default function NewBrand() {
                       Creating Brand...
                     </>
                   ) : (
-                    "Create Brand"
+                    "Create Brand & Generate DNA"
                   )}
                 </Button>
                 <Button

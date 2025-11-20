@@ -11,30 +11,54 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { brandId, brandName, logoUrl, brandColours, toneOfVoice, brandStory } = await req.json();
-    console.log('Generating brand kit for:', brandName);
+    const { brandId, brandName, logoUrl, colours, toneOfVoice, brandStory, brandImages } = await req.json();
+    console.log('Generating Brand DNA for:', brandName);
 
     const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
     if (!openAIApiKey) {
       throw new Error('OPENAI_API_KEY is not configured');
     }
 
-    const prompt = `You are a brand strategist. Based on the following information, create a comprehensive Brand Kit JSON that captures the essence, voice, and content style of this brand.
+    // Build structured brand data for AI
+    const brandData = {
+      name: brandName,
+      logo: logoUrl || 'Not provided',
+      colors: colours || 'Not specified',
+      tone: toneOfVoice || 'Not specified',
+      story: brandStory || 'Not provided',
+      imageCount: brandImages?.length || 0
+    };
 
-Brand Name: ${brandName}
-Logo URL: ${logoUrl || 'Not provided'}
-Brand Colours: ${brandColours || 'Not specified'}
-Tone of Voice: ${toneOfVoice || 'Not specified'}
-Brand Story: ${brandStory || 'Not provided'}
+    const prompt = `You are a world-class brand strategist. Based on the following brand information, create a comprehensive Brand DNA document (2-3 detailed paragraphs) that will serve as the foundation for all future content creation.
 
-Create a detailed brand kit covering:
-1. Voice and tone characteristics
-2. Brand purpose and values
-3. Target audience and their needs
-4. Content style and approach
-5. Visual identity guidelines
+Brand Information:
+- Brand Name: ${brandData.name}
+- Brand Colors: ${brandData.colors}
+- Tone of Voice: ${brandData.tone}
+- Brand Story: ${brandData.story}
+- Visual Assets: ${brandData.imageCount} brand images, ${brandData.logo !== 'Not provided' ? 'logo provided' : 'no logo'}
 
-Make it specific, actionable, and unique to this brand.`;
+Your Brand DNA should include:
+
+1. BRAND ESSENCE (First Paragraph):
+   - Core brand purpose and mission
+   - Unique value proposition
+   - Brand personality traits and characteristics
+   - Emotional connection points with the audience
+
+2. TARGET AUDIENCE & VOICE (Second Paragraph):
+   - Detailed target audience profile
+   - Communication style and tone guidelines
+   - Language preferences and vocabulary
+   - Content themes and messaging pillars
+
+3. CONTENT STRATEGY & VISUAL IDENTITY (Third Paragraph):
+   - Content creation approach and style
+   - Visual identity guidelines based on provided colors
+   - How to maintain brand consistency
+   - Key differentiators in the market
+
+Make it specific, actionable, and rich with detail. This Brand DNA will be used to generate all future content, so ensure it captures the essence of ${brandData.name} comprehensively.`;
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -45,10 +69,13 @@ Make it specific, actionable, and unique to this brand.`;
       body: JSON.stringify({
         model: 'gpt-5-mini-2025-08-07',
         messages: [
-          { role: 'system', content: 'You are an expert brand strategist who creates compelling brand kit descriptions.' },
+          { 
+            role: 'system', 
+            content: 'You are an expert brand strategist who creates comprehensive, detailed brand DNA documents that serve as the foundation for all brand communications.' 
+          },
           { role: 'user', content: prompt }
         ],
-        max_completion_tokens: 800,
+        max_completion_tokens: 1200,
       }),
     });
 
@@ -59,9 +86,9 @@ Make it specific, actionable, and unique to this brand.`;
     }
 
     const data = await response.json();
-    const brandKitJson = data.choices[0].message.content;
+    const brandDNA = data.choices[0].message.content;
 
-    // Update the brand with the generated kit
+    // Update the brand with the generated DNA
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
@@ -69,7 +96,7 @@ Make it specific, actionable, and unique to this brand.`;
 
     const { error: updateError } = await supabase
       .from('brands')
-      .update({ brand_kit_json: brandKitJson })
+      .update({ brand_kit_json: brandDNA })
       .eq('id', brandId);
 
     if (updateError) {
@@ -77,10 +104,10 @@ Make it specific, actionable, and unique to this brand.`;
       throw updateError;
     }
 
-    console.log('Successfully generated brand kit');
+    console.log('Successfully generated Brand DNA');
 
     return new Response(
-      JSON.stringify({ brandKitJson }),
+      JSON.stringify({ brandDNA }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {

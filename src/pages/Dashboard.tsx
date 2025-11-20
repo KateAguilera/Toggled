@@ -143,7 +143,7 @@ export default function Dashboard() {
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12">
                 <p className="text-muted-foreground mb-4">No content generated yet.</p>
-                <Button onClick={() => navigate("/generate")}>
+                <Button onClick={() => navigate("/create")}>
                   <Plus className="h-4 w-4 mr-2" />
                   Generate Content
                 </Button>

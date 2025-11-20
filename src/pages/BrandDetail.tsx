@@ -18,18 +18,10 @@ interface Brand {
   brand_images: string;
 }
 
-interface Idea {
-  id: string;
-  idea_text: string;
-  source: string;
-  created_at: string;
-}
-
 export default function BrandDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [brand, setBrand] = useState<Brand | null>(null);
-  const [ideas, setIdeas] = useState<Idea[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -40,15 +32,15 @@ export default function BrandDetail() {
 
   const fetchBrandDetails = async () => {
     try {
-      const [brandResult, ideasResult] = await Promise.all([
-        supabase.from("brands").select("*").eq("id", id).single(),
-        supabase.from("post_ideas").select("*").eq("brand_id", id).order("created_at", { ascending: false })
-      ]);
+      const { data: brandData, error: brandError } = await supabase
+        .from("brands")
+        .select("*")
+        .eq("id", id)
+        .single();
 
-      if (brandResult.error) throw brandResult.error;
+      if (brandError) throw brandError;
       
-      setBrand(brandResult.data);
-      setIdeas(ideasResult.data || []);
+      setBrand(brandData);
     } catch (error: any) {
       toast.error("Error loading brand details");
       navigate("/dashboard");
@@ -105,9 +97,9 @@ export default function BrandDetail() {
             <Button onClick={() => navigate(`/brands/${id}/kit`)} className="flex-1">
               View Brand Kit & DNA
             </Button>
-            <Button onClick={() => navigate("/ideas/new", { state: { brandId: id } })} variant="outline" className="flex-1">
+            <Button onClick={() => navigate("/create")} variant="outline" className="flex-1">
               <Plus className="h-4 w-4 mr-2" />
-              Add Content Idea
+              Create Content
             </Button>
           </div>
 
@@ -180,40 +172,6 @@ export default function BrandDetail() {
             </CardContent>
           </Card>
 
-          {/* Ideas Section */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle>Content Ideas</CardTitle>
-                  <CardDescription>Ideas for this brand</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {ideas.length === 0 ? (
-                <div className="text-center py-8">
-                  <p className="text-muted-foreground mb-4">No ideas yet. Add your first idea!</p>
-                  <Button onClick={() => navigate("/ideas/new", { state: { brandId: id } })}>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add First Idea
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {ideas.map((idea) => (
-                    <div key={idea.id} className="p-4 border rounded-lg hover:bg-muted/50 transition-colors">
-                      <p className="text-sm mb-2">{idea.idea_text}</p>
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>Source: {idea.source}</span>
-                        <span>{new Date(idea.created_at).toLocaleDateString()}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
         </div>
       </div>
     </AppLayout>

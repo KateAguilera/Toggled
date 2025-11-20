@@ -10,10 +10,10 @@ import Dashboard from "./pages/Dashboard";
 import NewBrand from "./pages/NewBrand";
 import BrandDetail from "./pages/BrandDetail";
 import BrandKit from "./pages/BrandKit";
-import Ideas from "./pages/Ideas";
-import NewIdea from "./pages/NewIdea";
-import Generate from "./pages/Generate";
+import Create from "./pages/Create";
 import Content from "./pages/Content";
+import ContentDetail from "./pages/ContentDetail";
+import MyRequests from "./pages/MyRequests";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -32,10 +32,10 @@ const App = () => (
             <Route path="/brands/new" element={<ProtectedRoute><NewBrand /></ProtectedRoute>} />
             <Route path="/brands/:id" element={<ProtectedRoute><BrandDetail /></ProtectedRoute>} />
             <Route path="/brands/:id/kit" element={<ProtectedRoute><BrandKit /></ProtectedRoute>} />
-            <Route path="/ideas" element={<ProtectedRoute><Ideas /></ProtectedRoute>} />
-            <Route path="/ideas/new" element={<ProtectedRoute><NewIdea /></ProtectedRoute>} />
-            <Route path="/generate" element={<ProtectedRoute><Generate /></ProtectedRoute>} />
+            <Route path="/create" element={<ProtectedRoute><Create /></ProtectedRoute>} />
             <Route path="/content" element={<ProtectedRoute><Content /></ProtectedRoute>} />
+            <Route path="/content/:id" element={<ProtectedRoute><ContentDetail /></ProtectedRoute>} />
+            <Route path="/requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

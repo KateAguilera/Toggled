@@ -123,7 +123,15 @@ Return ONLY a JSON object with this exact structure:
       throw new Error('Empty content from OpenAI API');
     }
 
-    const contentJson = JSON.parse(messageContent);
+    // Strip markdown code fences if present (Gemini sometimes wraps JSON in ```json...```)
+    let cleanedContent = messageContent.trim();
+    if (cleanedContent.startsWith('```json')) {
+      cleanedContent = cleanedContent.replace(/^```json\n?/, '').replace(/\n?```$/, '');
+    } else if (cleanedContent.startsWith('```')) {
+      cleanedContent = cleanedContent.replace(/^```\n?/, '').replace(/\n?```$/, '');
+    }
+    
+    const contentJson = JSON.parse(cleanedContent);
     console.log('Parsed content JSON:', JSON.stringify(contentJson));
 
     // Find matching template based on recommendedTemplate

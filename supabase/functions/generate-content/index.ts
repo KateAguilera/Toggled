@@ -89,7 +89,7 @@ Return ONLY a JSON object with this exact structure:
           },
           { role: 'user', content: prompt }
         ],
-        max_completion_tokens: 1000,
+        max_completion_tokens: 2000,
         response_format: { type: "json_object" }
       }),
     });

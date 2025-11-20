@@ -52,10 +52,11 @@ export default function NewIdea() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.from("ideas").insert({
+      const { error } = await supabase.from("post_ideas").insert({
         user_id: user.id,
         brand_id: selectedBrandId,
         idea_text: ideaText,
+        source: 'user',
       });
 
       if (error) throw error;

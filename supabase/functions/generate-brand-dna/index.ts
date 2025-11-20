@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -11,27 +12,28 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { brandName, websiteUrl, brandColours, brandTone, brandStory } = await req.json();
-    console.log('Generating brand DNA for:', brandName);
+    const { brandId, brandName, logoUrl, brandColours, toneOfVoice, brandStory } = await req.json();
+    console.log('Generating brand kit for:', brandName);
 
     const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
     if (!openAIApiKey) {
       throw new Error('OPENAI_API_KEY is not configured');
     }
 
-    const prompt = `You are a brand strategist. Based on the following information, create a comprehensive Brand DNA that captures the essence, voice, and content style of this brand.
+    const prompt = `You are a brand strategist. Based on the following information, create a comprehensive Brand Kit JSON that captures the essence, voice, and content style of this brand.
 
 Brand Name: ${brandName}
-Website: ${websiteUrl || 'Not provided'}
+Logo URL: ${logoUrl || 'Not provided'}
 Brand Colours: ${brandColours || 'Not specified'}
-Brand Tone: ${brandTone || 'Not specified'}
+Tone of Voice: ${toneOfVoice || 'Not specified'}
 Brand Story: ${brandStory || 'Not provided'}
 
-Create a 2-3 paragraph Brand DNA that covers:
+Create a detailed brand kit covering:
 1. Voice and tone characteristics
 2. Brand purpose and values
 3. Target audience and their needs
 4. Content style and approach
+5. Visual identity guidelines
 
 Make it specific, actionable, and unique to this brand.`;
 
@@ -44,10 +46,10 @@ Make it specific, actionable, and unique to this brand.`;
       body: JSON.stringify({
         model: 'gpt-5-mini-2025-08-07',
         messages: [
-          { role: 'system', content: 'You are an expert brand strategist who creates compelling brand DNA descriptions.' },
+          { role: 'system', content: 'You are an expert brand strategist who creates compelling brand kit descriptions.' },
           { role: 'user', content: prompt }
         ],
-        max_completion_tokens: 500,
+        max_completion_tokens: 800,
       }),
     });
 
@@ -58,12 +60,28 @@ Make it specific, actionable, and unique to this brand.`;
     }
 
     const data = await response.json();
-    const brandDNA = data.choices[0].message.content;
+    const brandKitJson = data.choices[0].message.content;
 
-    console.log('Successfully generated brand DNA');
+    // Update the brand with the generated kit
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
+    const { error: updateError } = await supabase
+      .from('brands')
+      .update({ brand_kit_json: brandKitJson })
+      .eq('id', brandId);
+
+    if (updateError) {
+      console.error('Error updating brand:', updateError);
+      throw updateError;
+    }
+
+    console.log('Successfully generated brand kit');
 
     return new Response(
-      JSON.stringify({ brandDNA }),
+      JSON.stringify({ brandKitJson }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {

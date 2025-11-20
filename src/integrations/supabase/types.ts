@@ -16,123 +16,87 @@ export type Database = {
     Tables: {
       brands: {
         Row: {
-          brand_colours: string | null
-          brand_dna: string | null
+          brand_images: string | null
+          brand_kit_json: string | null
           brand_name: string
           brand_story: string | null
-          brand_tone: string | null
+          colours: string | null
           created_at: string | null
           id: string
-          updated_at: string | null
+          logo_url: string | null
+          tone_of_voice: string | null
           user_id: string
-          website_url: string | null
         }
         Insert: {
-          brand_colours?: string | null
-          brand_dna?: string | null
+          brand_images?: string | null
+          brand_kit_json?: string | null
           brand_name: string
           brand_story?: string | null
-          brand_tone?: string | null
+          colours?: string | null
           created_at?: string | null
           id?: string
-          updated_at?: string | null
+          logo_url?: string | null
+          tone_of_voice?: string | null
           user_id: string
-          website_url?: string | null
         }
         Update: {
-          brand_colours?: string | null
-          brand_dna?: string | null
+          brand_images?: string | null
+          brand_kit_json?: string | null
           brand_name?: string
           brand_story?: string | null
-          brand_tone?: string | null
+          colours?: string | null
           created_at?: string | null
           id?: string
-          updated_at?: string | null
+          logo_url?: string | null
+          tone_of_voice?: string | null
           user_id?: string
-          website_url?: string | null
         }
         Relationships: []
-      }
-      content_requests: {
-        Row: {
-          brand_id: string
-          created_at: string | null
-          extra_instructions: string | null
-          id: string
-          idea_id: string
-          status: string
-          user_id: string
-        }
-        Insert: {
-          brand_id: string
-          created_at?: string | null
-          extra_instructions?: string | null
-          id?: string
-          idea_id: string
-          status?: string
-          user_id: string
-        }
-        Update: {
-          brand_id?: string
-          created_at?: string | null
-          extra_instructions?: string | null
-          id?: string
-          idea_id?: string
-          status?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "content_requests_brand_id_fkey"
-            columns: ["brand_id"]
-            isOneToOne: false
-            referencedRelation: "brands"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "content_requests_idea_id_fkey"
-            columns: ["idea_id"]
-            isOneToOne: false
-            referencedRelation: "ideas"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       generated_content: {
         Row: {
           brand_id: string
           caption: string
-          content_request_id: string | null
           created_at: string | null
           cta: string
+          generated_image_url: string | null
           hashtags: string
+          headline: string | null
           id: string
           idea_id: string
           image_prompt: string
+          subheadline: string | null
+          template_id: string | null
           user_id: string
         }
         Insert: {
           brand_id: string
           caption: string
-          content_request_id?: string | null
           created_at?: string | null
           cta: string
+          generated_image_url?: string | null
           hashtags: string
+          headline?: string | null
           id?: string
           idea_id: string
           image_prompt: string
+          subheadline?: string | null
+          template_id?: string | null
           user_id: string
         }
         Update: {
           brand_id?: string
           caption?: string
-          content_request_id?: string | null
           created_at?: string | null
           cta?: string
+          generated_image_url?: string | null
           hashtags?: string
+          headline?: string | null
           id?: string
           idea_id?: string
           image_prompt?: string
+          subheadline?: string | null
+          template_id?: string | null
           user_id?: string
         }
         Relationships: [
@@ -144,27 +108,52 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "generated_content_content_request_id_fkey"
-            columns: ["content_request_id"]
-            isOneToOne: false
-            referencedRelation: "content_requests"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "generated_content_idea_id_fkey"
             columns: ["idea_id"]
             isOneToOne: false
-            referencedRelation: "ideas"
+            referencedRelation: "post_ideas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_content_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "static_templates"
             referencedColumns: ["id"]
           },
         ]
       }
-      ideas: {
+      media_assets: {
+        Row: {
+          created_at: string | null
+          file_url: string
+          id: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          file_url: string
+          id?: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          file_url?: string
+          id?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      post_ideas: {
         Row: {
           brand_id: string
           created_at: string | null
           id: string
           idea_text: string
+          source: string
           user_id: string
         }
         Insert: {
@@ -172,6 +161,7 @@ export type Database = {
           created_at?: string | null
           id?: string
           idea_text: string
+          source?: string
           user_id: string
         }
         Update: {
@@ -179,6 +169,7 @@ export type Database = {
           created_at?: string | null
           id?: string
           idea_text?: string
+          source?: string
           user_id?: string
         }
         Relationships: [
@@ -190,6 +181,97 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      scheduled_posts: {
+        Row: {
+          brand_id: string
+          content_type: string
+          created_at: string | null
+          error_message: string | null
+          generated_content_id: string | null
+          id: string
+          platform: string
+          scheduled_date: string
+          scheduled_time: string
+          status: string
+          user_id: string
+          video_content_id: string | null
+        }
+        Insert: {
+          brand_id: string
+          content_type: string
+          created_at?: string | null
+          error_message?: string | null
+          generated_content_id?: string | null
+          id?: string
+          platform: string
+          scheduled_date: string
+          scheduled_time: string
+          status?: string
+          user_id: string
+          video_content_id?: string | null
+        }
+        Update: {
+          brand_id?: string
+          content_type?: string
+          created_at?: string | null
+          error_message?: string | null
+          generated_content_id?: string | null
+          id?: string
+          platform?: string
+          scheduled_date?: string
+          scheduled_time?: string
+          status?: string
+          user_id?: string
+          video_content_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "scheduled_posts_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scheduled_posts_generated_content_id_fkey"
+            columns: ["generated_content_id"]
+            isOneToOne: false
+            referencedRelation: "generated_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scheduled_posts_video_content_id_fkey"
+            columns: ["video_content_id"]
+            isOneToOne: false
+            referencedRelation: "video_content"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      static_templates: {
+        Row: {
+          created_at: string | null
+          id: string
+          template_image_preview_url: string | null
+          template_json: string
+          template_name: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          template_image_preview_url?: string | null
+          template_json: string
+          template_name: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          template_image_preview_url?: string | null
+          template_json?: string
+          template_name?: string
+        }
+        Relationships: []
       }
       user_roles: {
         Row: {
@@ -211,6 +293,50 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      video_content: {
+        Row: {
+          ai_caption: string | null
+          ai_hashtags: string | null
+          ai_hook: string | null
+          brand_id: string
+          cover_image_url: string | null
+          created_at: string | null
+          file_url: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          ai_caption?: string | null
+          ai_hashtags?: string | null
+          ai_hook?: string | null
+          brand_id: string
+          cover_image_url?: string | null
+          created_at?: string | null
+          file_url: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          ai_caption?: string | null
+          ai_hashtags?: string | null
+          ai_hook?: string | null
+          brand_id?: string
+          cover_image_url?: string | null
+          created_at?: string | null
+          file_url?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "video_content_brand_id_fkey"
+            columns: ["brand_id"]
+            isOneToOne: false
+            referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {

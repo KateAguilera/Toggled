@@ -11,13 +11,14 @@ import { toast } from "sonner";
 interface Brand {
   id: string;
   brand_name: string;
-  brand_tone: string;
-  brand_colours: string;
+  tone_of_voice: string;
+  colours: string;
   created_at: string;
 }
 
 interface GeneratedContent {
   id: string;
+  headline: string;
   caption: string;
   created_at: string;
 }
@@ -40,12 +41,12 @@ export default function Dashboard() {
       const [brandsResult, contentResult] = await Promise.all([
         supabase
           .from("brands")
-          .select("id, brand_name, brand_tone, brand_colours, created_at")
+          .select("id, brand_name, tone_of_voice, colours, created_at")
           .order("created_at", { ascending: false })
           .limit(4),
         supabase
           .from("generated_content")
-          .select("id, caption, created_at")
+          .select("id, headline, caption, created_at")
           .order("created_at", { ascending: false })
           .limit(3)
       ]);
@@ -107,13 +108,13 @@ export default function Dashboard() {
                   <CardHeader>
                     <CardTitle className="text-lg">{brand.brand_name}</CardTitle>
                     <CardDescription className="line-clamp-2">
-                      {brand.brand_tone && `Tone: ${brand.brand_tone}`}
+                      {brand.tone_of_voice && `Tone: ${brand.tone_of_voice}`}
                     </CardDescription>
                   </CardHeader>
-                  {brand.brand_colours && (
+                  {brand.colours && (
                     <CardContent>
                       <div className="flex gap-2">
-                        {brand.brand_colours.split(',').slice(0, 3).map((color, idx) => (
+                        {brand.colours.split(',').slice(0, 3).map((color, idx) => (
                           <div
                             key={idx}
                             className="w-8 h-8 rounded-full border"
@@ -153,6 +154,7 @@ export default function Dashboard() {
               {recentContent.map((content) => (
                 <Card key={content.id}>
                   <CardContent className="pt-6">
+                    {content.headline && <h3 className="font-semibold mb-2">{content.headline}</h3>}
                     <p className="text-sm line-clamp-2">{content.caption}</p>
                     <p className="text-xs text-muted-foreground mt-2">
                       {new Date(content.created_at).toLocaleDateString()}

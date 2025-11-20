@@ -9,15 +9,18 @@ import { toast } from "sonner";
 
 interface Content {
   id: string;
+  headline: string;
+  subheadline: string;
   caption: string;
   hashtags: string;
   cta: string;
   image_prompt: string;
+  generated_image_url: string;
   created_at: string;
   brands: {
     brand_name: string;
   };
-  ideas: {
+  post_ideas: {
     idea_text: string;
   };
 }
@@ -39,15 +42,18 @@ export default function Content() {
         .from("generated_content")
         .select(`
           id,
+          headline,
+          subheadline,
           caption,
           hashtags,
           cta,
           image_prompt,
+          generated_image_url,
           created_at,
           brands (
             brand_name
           ),
-          ideas (
+          post_ideas (
             idea_text
           )
         `)
@@ -103,7 +109,7 @@ export default function Content() {
                     <div className="flex-1">
                       <CardTitle className="text-lg">{item.brands?.brand_name}</CardTitle>
                       <CardDescription className="mt-1 line-clamp-2">
-                        {item.ideas?.idea_text}
+                        {item.post_ideas?.idea_text}
                       </CardDescription>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -112,6 +118,38 @@ export default function Content() {
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {item.headline && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <Label className="text-sm font-semibold">Headline</Label>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => copyToClipboard(item.headline, "Headline")}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <p className="text-base font-medium">{item.headline}</p>
+                    </div>
+                  )}
+
+                  {item.subheadline && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <Label className="text-sm font-semibold">Subheadline</Label>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => copyToClipboard(item.subheadline, "Subheadline")}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <p className="text-sm text-muted-foreground">{item.subheadline}</p>
+                    </div>
+                  )}
+
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <Label className="text-sm font-semibold">Caption</Label>
@@ -167,6 +205,13 @@ export default function Content() {
                     </div>
                     <p className="text-sm text-muted-foreground italic">{item.image_prompt}</p>
                   </div>
+
+                  {item.generated_image_url && (
+                    <div>
+                      <Label className="text-sm font-semibold mb-2 block">Generated Image</Label>
+                      <img src={item.generated_image_url} alt="Generated content" className="rounded-lg max-w-full" />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}

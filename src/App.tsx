@@ -14,6 +14,8 @@ import Create from "./pages/Create";
 import Content from "./pages/Content";
 import ContentDetail from "./pages/ContentDetail";
 import MyRequests from "./pages/MyRequests";
+import Templates from "./pages/Templates";
+import TemplateDetail from "./pages/TemplateDetail";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -36,6 +38,8 @@ const App = () => (
             <Route path="/content" element={<ProtectedRoute><Content /></ProtectedRoute>} />
             <Route path="/content/:id" element={<ProtectedRoute><ContentDetail /></ProtectedRoute>} />
             <Route path="/requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
+            <Route path="/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
+            <Route path="/templates/:id" element={<ProtectedRoute><TemplateDetail /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

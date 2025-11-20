@@ -100,84 +100,114 @@ export default function BrandDetail() {
         </div>
 
         <div className="space-y-6">
-          {brand.brand_kit_json && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Brand Kit</CardTitle>
-                <CardDescription>AI-generated brand profile</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">{brand.brand_kit_json}</p>
-              </CardContent>
-            </Card>
-          )}
+          {/* Quick Actions */}
+          <div className="flex gap-4">
+            <Button onClick={() => navigate(`/brands/${id}/kit`)} className="flex-1">
+              View Brand Kit & DNA
+            </Button>
+            <Button onClick={() => navigate("/ideas/new", { state: { brandId: id } })} variant="outline" className="flex-1">
+              <Plus className="h-4 w-4 mr-2" />
+              Add Content Idea
+            </Button>
+          </div>
 
+          {/* Brand Overview Card */}
           <Card>
             <CardHeader>
-              <CardTitle>Brand Details</CardTitle>
+              <CardTitle>Brand Overview</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-6">
               {brand.logo_url && (
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground mb-2">Logo</p>
-                  <img src={brand.logo_url} alt="Brand logo" className="max-w-xs rounded-lg" />
+                  <p className="text-sm font-medium text-muted-foreground mb-3">Logo</p>
+                  <div className="bg-muted/30 rounded-lg p-4 inline-block">
+                    <img 
+                      src={brand.logo_url} 
+                      alt="Brand logo" 
+                      className="max-h-24 w-auto"
+                    />
+                  </div>
                 </div>
               )}
-              {brand.tone_of_voice && (
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">Tone of Voice</p>
-                  <p>{brand.tone_of_voice}</p>
-                </div>
-              )}
+
               {brand.colours && (
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground mb-2">Colors</p>
-                  <div className="flex gap-2">
+                  <p className="text-sm font-medium text-muted-foreground mb-2">Brand Colors</p>
+                  <div className="flex flex-wrap gap-2">
                     {brand.colours.split(',').map((color, idx) => (
                       <div key={idx} className="flex items-center gap-2">
                         <div
-                          className="w-10 h-10 rounded border"
+                          className="w-10 h-10 rounded border shadow-sm"
                           style={{ backgroundColor: color.trim() }}
                         />
-                        <span className="text-sm">{color.trim()}</span>
+                        <span className="text-sm font-mono">{color.trim()}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
+
+              {brand.tone_of_voice && (
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground mb-2">Tone of Voice</p>
+                  <p className="text-foreground">{brand.tone_of_voice}</p>
+                </div>
+              )}
+
               {brand.brand_story && (
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground">Story</p>
-                  <p className="text-sm leading-relaxed">{brand.brand_story}</p>
+                  <p className="text-sm font-medium text-muted-foreground mb-2">Brand Story</p>
+                  <p className="text-foreground leading-relaxed">{brand.brand_story}</p>
+                </div>
+              )}
+
+              {brand.brand_images && (
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground mb-3">Brand Images</p>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                    {brand.brand_images.split(',').map((imageUrl, idx) => (
+                      <div key={idx} className="aspect-square rounded-lg overflow-hidden border">
+                        <img 
+                          src={imageUrl.trim()} 
+                          alt={`Brand image ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </CardContent>
           </Card>
 
+          {/* Ideas Section */}
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
                 <div>
-                  <CardTitle>Ideas</CardTitle>
-                  <CardDescription>Content ideas for this brand</CardDescription>
+                  <CardTitle>Content Ideas</CardTitle>
+                  <CardDescription>Ideas for this brand</CardDescription>
                 </div>
-                <Button size="sm" onClick={() => navigate("/ideas/new", { state: { brandId: id } })}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Idea
-                </Button>
               </div>
             </CardHeader>
             <CardContent>
               {ideas.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">No ideas yet. Add your first idea!</p>
+                <div className="text-center py-8">
+                  <p className="text-muted-foreground mb-4">No ideas yet. Add your first idea!</p>
+                  <Button onClick={() => navigate("/ideas/new", { state: { brandId: id } })}>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add First Idea
+                  </Button>
+                </div>
               ) : (
                 <div className="space-y-3">
                   {ideas.map((idea) => (
-                    <div key={idea.id} className="p-4 border rounded-lg">
-                      <p className="text-sm">{idea.idea_text}</p>
-                      <p className="text-xs text-muted-foreground mt-2">
-                        Source: {idea.source} • {new Date(idea.created_at).toLocaleDateString()}
-                      </p>
+                    <div key={idea.id} className="p-4 border rounded-lg hover:bg-muted/50 transition-colors">
+                      <p className="text-sm mb-2">{idea.idea_text}</p>
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span>Source: {idea.source}</span>
+                        <span>{new Date(idea.created_at).toLocaleDateString()}</span>
+                      </div>
                     </div>
                   ))}
                 </div>

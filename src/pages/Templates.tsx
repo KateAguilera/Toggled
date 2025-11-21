@@ -6,13 +6,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, Sparkles, LayoutTemplate } from "lucide-react";
+import { Loader2, Sparkles, LayoutTemplate, Image, Video, Layers } from "lucide-react";
 
 interface Template {
   id: string;
-  template_name: string;
-  template_json: string;
-  template_image_preview_url: string | null;
+  name: string;
+  description: string;
+  category: string;
+  preview_image_url: string | null;
+  content_type: string;
+  ai_prompt: string;
   created_at: string;
 }
 
@@ -28,7 +31,7 @@ export default function Templates() {
   const fetchTemplates = async () => {
     try {
       const { data, error } = await supabase
-        .from("static_templates")
+        .from("templates")
         .select("*")
         .order("created_at", { ascending: false });
 
@@ -41,13 +44,25 @@ export default function Templates() {
     }
   };
 
-  const getTemplateType = (templateJson: string) => {
-    try {
-      const parsed = JSON.parse(templateJson);
-      return parsed.style || 'static';
-    } catch {
-      return 'static';
+  const getContentTypeIcon = (contentType: string) => {
+    switch (contentType) {
+      case 'video':
+        return <Video className="h-4 w-4" />;
+      case 'carousel':
+        return <Layers className="h-4 w-4" />;
+      default:
+        return <Image className="h-4 w-4" />;
     }
+  };
+
+  const handleUseTemplate = (template: Template) => {
+    navigate("/create", { 
+      state: { 
+        templatePrompt: template.ai_prompt,
+        contentType: template.content_type,
+        templateName: template.name
+      } 
+    });
   };
 
   if (loading) {
@@ -75,34 +90,62 @@ export default function Templates() {
           {templates.map((template) => (
             <Card 
               key={template.id}
-              className="hover:shadow-lg transition-shadow cursor-pointer overflow-hidden"
-              onClick={() => navigate(`/templates/${template.id}`)}
+              className="card-interactive overflow-hidden group"
             >
-              <div className="aspect-square bg-gradient-to-br from-primary/5 to-primary/20 flex items-center justify-center relative">
-                {template.template_image_preview_url ? (
+              <div className="aspect-square bg-gradient-to-br from-primary/5 to-accent/20 flex items-center justify-center relative overflow-hidden">
+                {template.preview_image_url ? (
                   <img 
-                    src={template.template_image_preview_url} 
-                    alt={template.template_name}
-                    className="w-full h-full object-cover"
+                    src={template.preview_image_url} 
+                    alt={template.name}
+                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                 ) : (
-                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                    <Sparkles className="h-12 w-12" />
-                    <p className="text-sm">Template Preview</p>
+                  <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                    <Sparkles className="h-16 w-16 text-primary/50" />
+                    <p className="text-sm font-medium">Template Preview</p>
                   </div>
                 )}
-                <Badge 
-                  variant="secondary" 
-                  className="absolute top-2 right-2 bg-background/80 backdrop-blur-sm"
-                >
-                  {getTemplateType(template.template_json)}
-                </Badge>
+                <div className="absolute top-3 right-3 flex gap-2">
+                  <Badge 
+                    variant="secondary" 
+                    className="bg-background/90 backdrop-blur-sm shadow-md flex items-center gap-1"
+                  >
+                    {getContentTypeIcon(template.content_type)}
+                    {template.content_type}
+                  </Badge>
+                </div>
+                <div className="absolute bottom-3 left-3">
+                  <Badge 
+                    variant="outline" 
+                    className="bg-background/90 backdrop-blur-sm shadow-md"
+                  >
+                    {template.category}
+                  </Badge>
+                </div>
               </div>
-              <CardHeader>
-                <CardTitle className="text-lg">{template.template_name}</CardTitle>
-                <CardDescription className="text-xs">
-                  {new Date(template.created_at).toLocaleDateString()}
-                </CardDescription>
+              <CardHeader className="space-y-3">
+                <div>
+                  <CardTitle className="text-lg font-heading">{template.name}</CardTitle>
+                  <CardDescription className="text-sm mt-1.5 line-clamp-2">
+                    {template.description}
+                  </CardDescription>
+                </div>
+                <div className="flex gap-2">
+                  <Button 
+                    onClick={() => handleUseTemplate(template)}
+                    className="flex-1"
+                    size="sm"
+                  >
+                    Use Template
+                  </Button>
+                  <Button 
+                    onClick={() => navigate(`/templates/${template.id}`)}
+                    variant="outline"
+                    size="sm"
+                  >
+                    Preview
+                  </Button>
+                </div>
               </CardHeader>
             </Card>
           ))}

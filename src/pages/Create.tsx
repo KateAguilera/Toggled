@@ -567,8 +567,8 @@ export default function Create() {
               disabled={
                 loading || 
                 !selectedBrandId || 
-                (mode === 'ai' && contentPrompt.trim() === '') ||
-                (mode === 'manual' && (!manualImage || headline.trim() === ''))
+                (mode === 'ai' && !contentPrompt.trim()) ||
+                (mode === 'manual' && (!manualImage || !headline.trim()))
               }
               className="flex-1"
               size="lg"

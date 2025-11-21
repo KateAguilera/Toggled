@@ -87,21 +87,26 @@ export default function Create() {
   };
 
   const loadBrandData = async (brandId: string) => {
+    if (!currentWorkspace?.id) {
+      console.log('No workspace selected');
+      return;
+    }
+
     try {
-      // Load brand assets
+      // Load brand assets using workspace_id
       const { data: assetsData } = await supabase
         .from('brand_assets')
         .select('*')
-        .eq('workspace_id', brandId)
+        .eq('workspace_id', currentWorkspace.id)
         .maybeSingle();
 
       setBrandAssets(assetsData);
 
-      // Load brand voice
+      // Load brand voice using workspace_id
       const { data: voiceData } = await supabase
         .from('brand_voice')
         .select('*')
-        .eq('workspace_id', brandId)
+        .eq('workspace_id', currentWorkspace.id)
         .maybeSingle();
 
       setBrandVoice(voiceData);

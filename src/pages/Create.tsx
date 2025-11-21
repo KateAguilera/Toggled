@@ -109,10 +109,14 @@ export default function Create() {
 
       if (error) throw error;
 
-      toast.success("Template rendered successfully!");
-      // Here you would save the generated image and navigate to content
-      // For now, we'll just show success
       console.log("Render result:", data);
+
+      if (data.generatedImages && Object.keys(data.generatedImages).length > 0) {
+        const generatedCount = Object.keys(data.generatedImages).length;
+        toast.success(`Template rendered with ${generatedCount} AI-generated image${generatedCount > 1 ? 's' : ''}!`);
+      } else {
+        toast.success("Template rendered successfully!");
+      }
       
       // Navigate to content page
       navigate("/content");

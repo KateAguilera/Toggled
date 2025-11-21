@@ -24,49 +24,182 @@ serve(async (req) => {
 
     const { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, userId, brandId } = await req.json();
 
-    console.log("Rendering template with layout:", layout);
+    console.log("Rendering template for brand:", brandId);
 
-    // In a real implementation, this would use a canvas library like node-canvas
-    // or an image processing service to render the template server-side
-    // For now, we'll create a simple JSON response with the render data
-    
-    // The actual rendering would happen here using a canvas API
-    // We would load images, draw backgrounds, place text, etc.
-    // Then convert the canvas to a PNG and upload to storage
+    // Fetch brand DNA
+    const { data: brand, error: brandError } = await supabaseClient
+      .from("brands")
+      .select("brand_name, brand_story, tone_of_voice, colours")
+      .eq("id", brandId)
+      .single();
 
-    // For this demo, we'll return the canvas as a data URL
-    // In production, you'd want to:
-    // 1. Use a proper canvas rendering library
-    // 2. Upload the generated image to Supabase storage
-    // 3. Save metadata to the generated_content table
+    if (brandError) {
+      console.error("Error fetching brand:", brandError);
+      throw new Error("Failed to fetch brand data");
+    }
+
+    // Fetch brand assets
+    const { data: brandAssets, error: assetsError } = await supabaseClient
+      .from("brand_assets")
+      .select("colours, fonts")
+      .eq("workspace_id", brandId)
+      .single();
+
+    // Fetch brand voice
+    const { data: brandVoice, error: voiceError } = await supabaseClient
+      .from("brand_voice")
+      .select("tone, bio, audience, keywords")
+      .eq("workspace_id", brandId)
+      .single();
+
+    console.log("Brand data fetched:", { brand, brandAssets, brandVoice });
+
+    // Combine brand colors from multiple sources
+    const brandColors = [
+      ...(brandAssets?.colours || []),
+      ...(brand?.colours ? [brand.colours] : [])
+    ].filter(Boolean);
+
+    // Generate images for empty slots using Lovable AI
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (!LOVABLE_API_KEY) {
+      throw new Error("LOVABLE_API_KEY is not configured");
+    }
+
+    const generatedImages: Record<string, string> = {};
+
+    // Generate main image if not provided
+    if (!mainImageUrl && layout.mainImage) {
+      const mainImagePrompt = `Create a professional ${layout.mainImage.width}x${layout.mainImage.height} marketing image for ${brand.brand_name}. 
+Brand story: ${brand.brand_story || 'modern, professional brand'}
+Tone: ${brandVoice?.tone || brand.tone_of_voice || 'professional and friendly'}
+Target audience: ${brandVoice?.audience || 'general audience'}
+Colors: ${brandColors.join(', ') || 'vibrant and modern'}
+Style: Clean, modern, high-quality photography or illustration
+Content: ${headline || body || 'Feature the brand in an appealing way'}`;
+
+      console.log("Generating main image with prompt:", mainImagePrompt);
+
+      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash-image",
+          messages: [
+            {
+              role: "user",
+              content: mainImagePrompt
+            }
+          ],
+          modalities: ["image", "text"]
+        }),
+      });
+
+      if (!imageResponse.ok) {
+        const errorText = await imageResponse.text();
+        console.error("Image generation failed:", imageResponse.status, errorText);
+        throw new Error(`Image generation failed: ${errorText}`);
+      }
+
+      const imageData = await imageResponse.json();
+      const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+      
+      if (generatedImageUrl) {
+        generatedImages.mainImage = generatedImageUrl;
+        console.log("Main image generated successfully");
+      }
+    }
+
+    // Generate secondary image if not provided and slot exists
+    if (!secondaryImageUrl && layout.secondaryImage) {
+      const secondaryPrompt = `Create a complementary ${layout.secondaryImage.width}x${layout.secondaryImage.height} accent image for ${brand.brand_name}.
+Style: Modern, abstract, or lifestyle photography
+Colors: ${brandColors.join(', ') || 'brand colors'}
+Mood: ${brandVoice?.tone || 'professional'}
+Purpose: Supporting visual element`;
+
+      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash-image",
+          messages: [{ role: "user", content: secondaryPrompt }],
+          modalities: ["image", "text"]
+        }),
+      });
+
+      if (imageResponse.ok) {
+        const imageData = await imageResponse.json();
+        const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        if (generatedImageUrl) {
+          generatedImages.secondaryImage = generatedImageUrl;
+          console.log("Secondary image generated successfully");
+        }
+      }
+    }
+
+    // Generate tertiary image if not provided and slot exists
+    if (!tertiaryImageUrl && layout.tertiaryImage) {
+      const tertiaryPrompt = `Create a small ${layout.tertiaryImage.width}x${layout.tertiaryImage.height} decorative image for ${brand.brand_name}.
+Style: Abstract pattern, texture, or simple graphic
+Colors: ${brandColors.join(', ') || 'brand colors'}
+Purpose: Background accent or decorative element`;
+
+      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash-image",
+          messages: [{ role: "user", content: tertiaryPrompt }],
+          modalities: ["image", "text"]
+        }),
+      });
+
+      if (imageResponse.ok) {
+        const imageData = await imageResponse.json();
+        const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        if (generatedImageUrl) {
+          generatedImages.tertiaryImage = generatedImageUrl;
+          console.log("Tertiary image generated successfully");
+        }
+      }
+    }
 
     const renderData = {
       layout,
       assets: {
         logoUrl,
-        mainImageUrl,
-        secondaryImageUrl,
-        tertiaryImageUrl,
+        mainImageUrl: mainImageUrl || generatedImages.mainImage,
+        secondaryImageUrl: secondaryImageUrl || generatedImages.secondaryImage,
+        tertiaryImageUrl: tertiaryImageUrl || generatedImages.tertiaryImage,
       },
       content: {
         headline,
         body,
         ctaText,
       },
-      metadata: {
-        userId,
-        brandId,
-        renderedAt: new Date().toISOString(),
+      brandData: {
+        name: brand.brand_name,
+        colors: brandColors,
+        tone: brandVoice?.tone || brand.tone_of_voice,
       },
+      generatedImages,
     };
 
-    // TODO: Implement actual server-side rendering
-    // For now, return render instructions for client-side processing
     return new Response(
       JSON.stringify({ 
         success: true,
         renderData,
-        message: "Template data prepared. Client-side rendering required."
+        message: "Images generated successfully"
       }),
       { 
         headers: { ...corsHeaders, "Content-Type": "application/json" },

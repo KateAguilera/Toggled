@@ -559,7 +559,12 @@ export default function Create() {
           <div className="flex gap-4">
             <Button 
               type="submit" 
-              disabled={loading || !selectedBrandId} 
+              disabled={
+                loading || 
+                !selectedBrandId || 
+                (mode === 'ai' && !contentPrompt.trim()) ||
+                (mode === 'manual' && (!manualImage || !headline.trim()))
+              } 
               className="flex-1"
               size="lg"
             >

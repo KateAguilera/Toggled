@@ -149,38 +149,38 @@ export default function ContentDetail() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-5xl mx-auto">
-        <div className="mb-8">
+      <div className="p-8 max-w-5xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => navigate("/content")}
-            className="mb-4"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to All Content
           </Button>
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
-                <Sparkles className="h-8 w-8 text-primary" />
-                {content.brands?.brand_name}
-              </h1>
-              <p className="text-muted-foreground">{content.content_requests?.request_text}</p>
-            </div>
-            <Button onClick={copyAll}>
-              <Copy className="h-4 w-4 mr-2" />
-              Copy All
-            </Button>
+          <Button onClick={copyAll} className="bg-primary hover:bg-primary/90">
+            <Copy className="h-4 w-4 mr-2" />
+            Copy All
+          </Button>
+        </div>
+
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-3xl font-heading font-bold text-foreground mb-2 flex items-center gap-3">
+              <Sparkles className="h-8 w-8 text-primary" />
+              {content.brands?.brand_name}
+            </h1>
+            <p className="text-muted-foreground text-lg">{content.content_requests?.request_text}</p>
           </div>
         </div>
 
         <div className="space-y-6">
           {/* Meta Information */}
-          <Card>
+          <Card className="border-border/50 shadow-md">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
-                <Badge variant="secondary">
+                <Badge variant="secondary" className="bg-primary/10 text-primary border-primary/20">
                   {content.content_requests?.content_type || 'static'}
                 </Badge>
                 <span>•</span>
@@ -188,7 +188,7 @@ export default function ContentDetail() {
                 {content.render_data?.mode && (
                   <>
                     <span>•</span>
-                    <Badge variant="outline">
+                    <Badge variant="outline" className="border-accent/30 text-accent">
                       {content.render_data.mode === 'ai' ? 'AI Generated' : 'Manual Upload'}
                     </Badge>
                   </>
@@ -198,9 +198,9 @@ export default function ContentDetail() {
           </Card>
 
           {/* Generated Content */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Generated Content</CardTitle>
+          <Card className="border-border/50 shadow-md">
+            <CardHeader className="border-b border-border/30">
+              <CardTitle className="text-xl">Generated Content</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               {content.headline && (
@@ -280,10 +280,10 @@ export default function ContentDetail() {
           </Card>
 
           {/* Image Section */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ImageIcon className="h-5 w-5" />
+          <Card className="border-border/50 shadow-md">
+            <CardHeader className="border-b border-border/30">
+              <CardTitle className="flex items-center gap-2 text-xl">
+                <ImageIcon className="h-5 w-5 text-primary" />
                 Visual Assets
               </CardTitle>
             </CardHeader>
@@ -318,7 +318,7 @@ export default function ContentDetail() {
                   <img 
                     src={content.generated_image_url} 
                     alt="Generated content" 
-                    className="rounded-lg max-w-full border shadow-lg"
+                    className="rounded-xl max-w-full border border-border/50 shadow-xl"
                   />
                   {content.render_data && (
                     <div className="mt-2 text-xs text-muted-foreground bg-muted p-2 rounded">
@@ -332,9 +332,9 @@ export default function ContentDetail() {
 
           {/* Scheduling History */}
           {schedulingHistory.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Scheduling History</CardTitle>
+            <Card className="border-border/50 shadow-md">
+              <CardHeader className="border-b border-border/30">
+                <CardTitle className="text-xl">Scheduling History</CardTitle>
                 <CardDescription>View past and upcoming scheduled posts for this content</CardDescription>
               </CardHeader>
               <CardContent>
@@ -374,9 +374,9 @@ export default function ContentDetail() {
           )}
 
           {/* Schedule Post */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Schedule Post</CardTitle>
+          <Card className="border-border/50 shadow-md">
+            <CardHeader className="border-b border-border/30">
+              <CardTitle className="text-xl">Schedule Post</CardTitle>
               <CardDescription>Schedule this content to be posted automatically</CardDescription>
             </CardHeader>
             <CardContent>

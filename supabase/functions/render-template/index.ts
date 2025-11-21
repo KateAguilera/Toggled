@@ -22,7 +22,7 @@ serve(async (req) => {
       }
     );
 
-    const { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, userId, brandId } = await req.json();
+    let { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, userId, brandId, useAI, contentPrompt } = await req.json();
 
     console.log("Rendering template for brand:", brandId);
 
@@ -60,10 +60,95 @@ serve(async (req) => {
       ...(brand?.colours ? [brand.colours] : [])
     ].filter(Boolean);
 
-    // Generate images for empty slots using Lovable AI
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       throw new Error("LOVABLE_API_KEY is not configured");
+    }
+
+    // === AI MODE: Generate everything automatically ===
+    if (useAI && contentPrompt) {
+      console.log("AI Mode: Generating all content automatically");
+
+      // Generate text content first
+      const textPrompt = `You are a marketing copywriter. Generate compelling marketing copy based on this:
+
+Brand: ${brand.brand_name}
+Brand Story: ${brand.brand_story || 'modern, professional brand'}
+Tone: ${brandVoice?.tone || brand.tone_of_voice || 'professional and friendly'}
+Target Audience: ${brandVoice?.audience || 'general audience'}
+Keywords: ${brandVoice?.keywords?.join(', ') || 'professional, quality'}
+
+Content Request: ${contentPrompt}
+
+Template Layout:
+- ${layout.headline ? 'Headline: Short, punchy (max 8 words)' : ''}
+- ${layout.body ? 'Body: Compelling description (2-3 sentences)' : ''}
+- ${layout.cta ? 'CTA: Action-oriented button text (2-4 words)' : ''}
+
+Generate content that matches the brand voice and achieves the content goal.`;
+
+      console.log("Generating text content with AI...");
+
+      const textResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "google/gemini-2.5-flash",
+          messages: [
+            { role: "user", content: textPrompt }
+          ],
+          tools: [{
+            type: "function",
+            function: {
+              name: "generate_marketing_copy",
+              description: "Generate marketing copy for the template",
+              parameters: {
+                type: "object",
+                properties: {
+                  headline: { type: "string", description: "Short punchy headline" },
+                  body: { type: "string", description: "Compelling body text" },
+                  cta: { type: "string", description: "Call to action text" }
+                },
+                required: ["headline", "body", "cta"],
+                additionalProperties: false
+              }
+            }
+          }],
+          tool_choice: { type: "function", function: { name: "generate_marketing_copy" } }
+        }),
+      });
+
+      if (!textResponse.ok) {
+        const errorText = await textResponse.text();
+        console.error("Text generation failed:", textResponse.status, errorText);
+        throw new Error(`Text generation failed: ${errorText}`);
+      }
+
+      const textData = await textResponse.json();
+      const toolCall = textData.choices?.[0]?.message?.tool_calls?.[0];
+      const generatedText = toolCall?.function?.arguments ? JSON.parse(toolCall.function.arguments) : {};
+
+      console.log("Generated text:", generatedText);
+
+      // Override text with AI-generated content
+      headline = generatedText.headline || headline;
+      body = generatedText.body || body;
+      ctaText = generatedText.cta || ctaText;
+
+      // Apply brand colors to template background if gradient
+      if (layout.backgroundStyle === "gradient" && brandColors.length >= 2) {
+        layout.gradientColors = [brandColors[0], brandColors[1]];
+      } else if (layout.backgroundStyle === "solid" && brandColors.length >= 1) {
+        layout.backgroundColor = brandColors[0];
+      }
+
+      // Generate images for empty slots
+      mainImageUrl = mainImageUrl || null;
+      secondaryImageUrl = secondaryImageUrl || null;
+      tertiaryImageUrl = tertiaryImageUrl || null;
     }
 
     const generatedImages: Record<string, string> = {};

@@ -18,8 +18,8 @@ const navigation = [
   { name: "Create", href: "/create", icon: Sparkles },
   { name: "Content", href: "/content", icon: FileText },
   { name: "Calendar", href: "/calendar", icon: CalendarDays },
-  { name: "AI Templates", href: "/templates", icon: LayoutTemplate },
-  { name: "Visual Layouts", href: "/visual-templates", icon: LayoutTemplate },
+  { name: "Templates", href: "/templates", icon: LayoutTemplate },
+  { name: "AI Prompts", href: "/ai-templates", icon: FileText },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 

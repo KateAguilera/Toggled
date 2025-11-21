@@ -10,6 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { VisualTemplateEditor, TemplateRenderData } from "@/components/VisualTemplateEditor";
+import { TemplateSelectionDialog } from "@/components/TemplateSelectionDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -44,6 +45,7 @@ export default function Create() {
   const [templateName, setTemplateName] = useState<string | null>(null);
   const [visualTemplate, setVisualTemplate] = useState<VisualTemplate | null>(null);
   const [useVisualEditor, setUseVisualEditor] = useState(false);
+  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -267,7 +269,14 @@ export default function Create() {
     }
   };
 
+  const handleSelectTemplate = (template: VisualTemplate) => {
+    setVisualTemplate(template);
+    setUseVisualEditor(true);
+    setContentType("static");
+  };
+
   return (
+    <>
     <AppLayout>
       <div className="p-8 max-w-4xl mx-auto animate-fade-in">
         <div className="mb-8">
@@ -353,6 +362,20 @@ export default function Create() {
           {/* AI Generation Flow (only show if not using visual editor) */}
           {!useVisualEditor && (
             <>
+              {/* Template Selection Button */}
+              <div className="mb-4">
+                <Button
+                  type="button"
+                  onClick={() => setShowTemplateDialog(true)}
+                  variant="outline"
+                  className="w-full"
+                  size="lg"
+                >
+                  <LayoutTemplate className="h-5 w-5 mr-2" />
+                  Select Visual Template
+                </Button>
+              </div>
+
               {/* Content Type */}
               <Card>
                 <CardHeader>
@@ -499,5 +522,12 @@ export default function Create() {
         </form>
       </div>
     </AppLayout>
+
+    <TemplateSelectionDialog
+      open={showTemplateDialog}
+      onOpenChange={setShowTemplateDialog}
+      onSelectTemplate={handleSelectTemplate}
+    />
+    </>
   );
 }

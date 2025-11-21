@@ -54,18 +54,36 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
   const themeColor = themeColorEl ? (themeColorEl as any).getAttribute('content') : null;
   if (themeColor) colors.push(themeColor);
   
-  // Extract images
+  // Extract images - be more inclusive
   const images: string[] = [];
   const imgElements = doc.querySelectorAll('img');
   imgElements.forEach((img) => {
     const src = (img as any).getAttribute?.('src');
     if (src) {
-      // Convert relative URLs to absolute
       try {
         const absoluteUrl = new URL(src, url).href;
-        images.push(absoluteUrl);
+        if (!images.includes(absoluteUrl)) {
+          images.push(absoluteUrl);
+        }
       } catch (e) {
         console.log('Invalid image URL:', src);
+      }
+    }
+  });
+
+  // Also check for background images in style attributes
+  const elementsWithStyle = doc.querySelectorAll('[style*="background"]');
+  elementsWithStyle.forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const bgMatch = style.match(/url\(['"]?([^'")]+)['"]?\)/);
+    if (bgMatch && bgMatch[1]) {
+      try {
+        const absoluteUrl = new URL(bgMatch[1], url).href;
+        if (!images.includes(absoluteUrl)) {
+          images.push(absoluteUrl);
+        }
+      } catch (e) {
+        console.log('Invalid background URL:', bgMatch[1]);
       }
     }
   });
@@ -102,22 +120,32 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     });
   }
 
-  // Filter images to exclude logos and get more varied content
+  // Filter images to exclude only obvious logos/icons and get content images
   const contentImages: string[] = [];
   const logoUrlSet = new Set(logoUrls);
   
   imgElements.forEach((img) => {
     const src = (img as any).getAttribute?.('src');
+    const alt = (img as any).getAttribute?.('alt') || '';
+    const className = (img as any).getAttribute?.('class') || '';
+    
     if (src) {
       try {
         const absoluteUrl = new URL(src, url).href;
-        // Skip if it's a logo, icon, or very small image
-        const isLogo = logoUrlSet.has(absoluteUrl) || 
-                       src.includes('logo') || 
-                       src.includes('icon') ||
-                       src.includes('favicon');
+        const srcLower = src.toLowerCase();
+        const altLower = alt.toLowerCase();
+        const classLower = className.toLowerCase();
         
-        if (!isLogo && !images.includes(absoluteUrl)) {
+        // Only skip if it's clearly a logo or icon (be less aggressive)
+        const isLogo = logoUrlSet.has(absoluteUrl) || 
+                       (srcLower.includes('logo') && !srcLower.includes('blog')) ||
+                       srcLower.includes('favicon') ||
+                       srcLower.includes('icon') && srcLower.includes('.svg') ||
+                       altLower.includes('logo') && !altLower.includes('blog') ||
+                       classLower.includes('logo') && !classLower.includes('blog');
+        
+        // Include if it's not a logo and we haven't added it yet
+        if (!isLogo && !contentImages.includes(absoluteUrl)) {
           contentImages.push(absoluteUrl);
         }
       } catch (e) {
@@ -126,17 +154,17 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     }
   });
 
-  // Extract colors from various sources
+  // Extract colors more comprehensively
   const extractedColors: string[] = [];
   
   // Get theme color
   if (themeColor) extractedColors.push(themeColor);
   
-  // Try to extract from inline styles and CSS
+  // Try to extract from inline styles
   const styleElements = doc.querySelectorAll('[style]');
   styleElements.forEach((el) => {
     const style = (el as any).getAttribute('style') || '';
-    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)/g);
+    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)/g);
     if (colorMatches) {
       colorMatches.forEach((color: string) => {
         if (!extractedColors.includes(color)) {
@@ -144,6 +172,15 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
         }
       });
     }
+  });
+  
+  // Extract from common brand color locations
+  const brandElements = doc.querySelectorAll('header, nav, .header, .navbar, .hero, .banner, [class*="brand"]');
+  brandElements.forEach((el) => {
+    const bgStyle = (el as any).style?.backgroundColor;
+    const colorStyle = (el as any).style?.color;
+    if (bgStyle) extractedColors.push(bgStyle);
+    if (colorStyle) extractedColors.push(colorStyle);
   });
 
   // Extract text content from main sections
@@ -154,10 +191,12 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
   console.log('Scraped data:', { 
     title, 
     description, 
-    imageCount: contentImages.length,
+    totalImages: images.length,
+    contentImageCount: contentImages.length,
     logoCount: logoUrls.length,
     logoUrls: logoUrls.slice(0, 3),
     colorCount: extractedColors.length,
+    colors: extractedColors.slice(0, 5),
     textLength: textContent.length 
   });
 
@@ -289,11 +328,13 @@ Content Sample: ${scrapedData.textContent.slice(0, 2000)}
 Detected Colors: ${scrapedData.colors.join(', ')}
 
 Extract:
-- colours: Main brand colors as hex codes (use detected colors as a starting point, refine to actual brand palette)
+- colours: Analyze the content and detected colors to determine the 5 main brand colors as hex codes (primary, secondary, accent, and supporting colors)
 - fonts: Font families used on the website
 - tone: Brand's tone of voice and communication style based on the content
 - bio: A concise brand description (2-3 sentences)
 - keywords: 5 key words that define the brand
+
+IMPORTANT: Return exactly 5 colors in the colours array.
 
 Return only valid JSON, no additional text.`;
     } else if (brand_description) {
@@ -307,11 +348,13 @@ Return only valid JSON, no additional text.`;
 }
 
 Create:
-- colours: Suggest 3-5 brand colors that would fit this brand
+- colours: Suggest exactly 5 brand colors as hex codes that would fit this brand (primary, secondary, accent, and supporting colors)
 - fonts: Suggest 2-3 font families that match the brand's personality
 - tone: Define the brand's tone of voice and communication style
 - bio: Expand the description into a compelling 2-3 sentence brand bio
 - keywords: Extract or create 5 key words that define the brand
+
+IMPORTANT: Return exactly 5 colors in the colours array.
 
 Return only valid JSON, no additional text.`;
     } else {

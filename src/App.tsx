@@ -20,6 +20,7 @@ import UploadVideo from "./pages/UploadVideo";
 import VideoContentDetail from "./pages/VideoContentDetail";
 import Calendar from "./pages/Calendar";
 import Settings from "./pages/Settings";
+import PublishingLogs from "./pages/PublishingLogs";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -48,6 +49,7 @@ const App = () => (
             <Route path="/video/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+            <Route path="/logs" element={<ProtectedRoute><PublishingLogs /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

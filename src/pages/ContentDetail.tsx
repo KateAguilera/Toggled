@@ -40,10 +40,12 @@ export default function ContentDetail() {
   const navigate = useNavigate();
   const [content, setContent] = useState<ContentDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [schedulingHistory, setSchedulingHistory] = useState<any[]>([]);
 
   useEffect(() => {
     if (id) {
       fetchContent();
+      fetchSchedulingHistory();
     }
   }, [id]);
 
@@ -88,10 +90,40 @@ export default function ContentDetail() {
     toast.success("All content copied to clipboard!");
   };
 
+  const fetchSchedulingHistory = async () => {
+    if (!id) return;
+    try {
+      const { data, error } = await supabase
+        .from("scheduled_posts")
+        .select("*")
+        .eq("generated_content_id", id)
+        .order("scheduled_date", { ascending: false });
+
+      if (error) throw error;
+      setSchedulingHistory(data || []);
+    } catch (error: any) {
+      console.error("Error fetching scheduling history:", error);
+    }
+  };
+
+  const handleRetryPost = async (postId: string) => {
+    try {
+      const { error } = await supabase
+        .from("scheduled_posts")
+        .update({ status: "scheduled" })
+        .eq("id", postId);
+
+      if (error) throw error;
+      toast.success("Post queued for retry");
+      fetchSchedulingHistory();
+    } catch (error: any) {
+      toast.error("Failed to retry post");
+    }
+  };
+
   const downloadImage = () => {
     if (!content?.generated_image_url) return;
     
-    // Create a temporary anchor element to trigger download
     const link = document.createElement('a');
     link.href = content.generated_image_url;
     link.download = `${content.brands?.brand_name || 'content'}-${content.id.slice(0, 8)}.png`;
@@ -294,6 +326,49 @@ export default function ContentDetail() {
               )}
             </CardContent>
           </Card>
+
+          {/* Scheduling History */}
+          {schedulingHistory.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Scheduling History</CardTitle>
+                <CardDescription>View past and upcoming scheduled posts for this content</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {schedulingHistory.map((schedule) => (
+                    <div key={schedule.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div className="flex items-center gap-3 flex-1">
+                        <Badge variant={
+                          schedule.status === 'sent' ? 'default' : 
+                          schedule.status === 'failed' ? 'destructive' : 
+                          'secondary'
+                        }>
+                          {schedule.platform}
+                        </Badge>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">
+                            {new Date(`${schedule.scheduled_date}T${schedule.scheduled_time}`).toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground capitalize">
+                            Status: {schedule.status}
+                          </p>
+                          {schedule.error_message && (
+                            <p className="text-xs text-destructive mt-1">{schedule.error_message}</p>
+                          )}
+                        </div>
+                      </div>
+                      {schedule.status === 'failed' && (
+                        <Button size="sm" variant="outline" onClick={() => handleRetryPost(schedule.id)}>
+                          Retry
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Schedule Post */}
           <Card>

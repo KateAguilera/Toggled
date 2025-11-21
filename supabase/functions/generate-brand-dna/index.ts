@@ -538,7 +538,21 @@ Deno.serve(async (req) => {
     // Scrape website if URL provided
     if (website_url) {
       try {
+        console.log('Scraping website:', website_url);
         scrapedData = await scrapeWebsite(website_url);
+        
+        console.log('=== Website Scraping Complete ===');
+        console.log('Data extracted:', {
+          title: scrapedData.title,
+          descriptionLength: scrapedData.description?.length || 0,
+          contentLength: scrapedData.textContent?.length || 0,
+          imagesFound: scrapedData.images.length,
+          logosFound: scrapedData.logoUrls.length,
+          colorsFound: scrapedData.colors.length,
+          fontsFound: scrapedData.fonts.length
+        });
+        console.log('Colors:', scrapedData.colors.slice(0, 10));
+        console.log('Fonts:', scrapedData.fonts);
         
         // Upload all logo variations
         for (let i = 0; i < Math.min(5, scrapedData.logoUrls.length); i++) {
@@ -572,25 +586,25 @@ Deno.serve(async (req) => {
     // Create prompt based on what user provided
     let prompt = '';
     if (website_url && scrapedData) {
+      // Extract domain for better AI context
+      const domain = website_url.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+      
       prompt = `Analyze this brand based on their website data and extract comprehensive brand DNA in JSON format:
 
-Website: ${website_url}
+Website: ${website_url} (${domain})
 Title: ${scrapedData.title}
 Description: ${scrapedData.description}
-Content Sample: ${scrapedData.textContent.slice(0, 2000)}
+Content Sample: ${scrapedData.textContent.slice(0, 3000)}
 
-EXTRACTED DATA FROM WEBSITE:
 EXTRACTED DATA FROM WEBSITE:
 ${scrapedData.colors.length > 0 
   ? `Colors Found: ${scrapedData.colors.slice(0, 15).join(', ')}`
-  : 'Colors Found: None detected (please generate appropriate colors based on the brand)'
+  : `Colors Found: None detected - you must infer appropriate colors from ${domain}'s brand`
 }
 ${scrapedData.fonts.length > 0
-  ? `Fonts Found: ${scrapedData.fonts.join(', ')}`
-  : 'Fonts Found: None detected (please suggest appropriate fonts)'
+  ? `Fonts Found: ${scrapedData.fonts.filter(f => f !== 'unset').join(', ')}`
+  : `Fonts Found: None detected - you must suggest appropriate fonts for ${domain}`
 }
-
-Your task is to refine and structure this data into a cohesive brand DNA.
 
 Extract the following in JSON format:
 {
@@ -604,44 +618,41 @@ Extract the following in JSON format:
   "mission": "description"
 }
 
-CRITICAL REQUIREMENTS:
+REQUIREMENTS for ${domain}:
 
-1. COLOURS (exactly 5 hex codes):
+1. COLOURS - exactly 5 hex codes that reflect ${domain}:
    ${scrapedData.colors.length > 0
-     ? `- Analyze the detected colors: ${scrapedData.colors.slice(0, 15).join(', ')}\n   - Select and refine them into a harmonious 5-color palette`
-     : '- No colors were detected, so generate a harmonious 5-color palette that fits the brand based on the content and title'
+     ? `- Use these detected colors as inspiration: ${scrapedData.colors.slice(0, 15).join(', ')}\n   - Refine them into a professional 5-color palette specific to ${domain}`
+     : `- Create a unique 5-color palette based on ${domain}'s industry, content, and brand personality from "${scrapedData.title}"`
    }
-   - Create colors for:
-     * Primary brand color (most prominent)
-     * Secondary brand color (supporting)
-     * Accent color (calls-to-action, highlights)
-     * Supporting color 1 (backgrounds, sections)
-     * Supporting color 2 (text, borders, subtle elements)
-   - Ensure colors work well together and match the brand's visual identity
-   - Convert all to uppercase hex format (e.g., #FF5733)
+   - Make them SPECIFIC to this brand, NOT generic grays/neutrals
+   - Ensure the palette reflects the actual brand's visual identity
+   - Format: uppercase hex (e.g., #FF5733)
 
-2. FONTS (2-3 font families):
+2. FONTS - 2-3 actual font families for ${domain}:
    ${scrapedData.fonts.length > 0
-     ? `- From detected fonts: ${scrapedData.fonts.join(', ')}\n   - List the primary fonts actually used`
-     : '- No fonts were detected, so suggest 2-3 professional font families that match the brand personality'
+     ? `- Detected: ${scrapedData.fonts.filter(f => f !== 'unset').join(', ')}\n   - Use these or similar professional alternatives`
+     : `- Suggest modern, professional fonts that match ${domain}'s personality and industry`
    }
-   - Exclude generic fallbacks (sans-serif, serif, etc.)
+   - NO generic fonts like Arial/Helvetica unless actually detected
+   - Choose fonts that reflect the brand's character
 
-3. TONE: Brand's tone of voice and communication style (professional, friendly, bold, etc.)
+3. TONE: ${domain}'s specific communication style from the content (NOT "neutral and objective" - be specific!)
 
-4. BIO: Compelling 2-3 sentence brand description based on the website content
+4. BIO: 2-3 sentences about what ${domain} ACTUALLY does based on the website content
 
-5. KEYWORDS: 5 defining keywords that capture the brand essence
+5. KEYWORDS: 5 words that specifically describe ${domain}'s brand (NOT generic terms)
 
-6. AUDIENCE: Target audience description (who they serve)
+6. AUDIENCE: Who ${domain} serves based on the website content
 
-7. VALUES: Core brand values (what they stand for)
+7. VALUES: What ${domain} stands for based on the website
 
-8. MISSION: Mission or vision statement (infer from website content if not explicitly stated)
+8. MISSION: ${domain}'s mission inferred from the content
 
-IMPORTANT: You MUST return valid JSON. Never return null or empty responses. If data is missing, generate appropriate values based on the website content and title.
+CRITICAL: Analyze the ACTUAL website "${scrapedData.title}" at ${domain}. DO NOT return generic neutral data. Make it specific to THIS brand.
 
 Return ONLY valid JSON, no markdown formatting or additional text.`;
+    } else if (brand_description) {
       prompt = `Based on this brand description: "${brand_description}", generate comprehensive brand DNA in JSON format:
 {
   "colours": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5"],

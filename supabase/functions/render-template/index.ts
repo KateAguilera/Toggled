@@ -153,6 +153,38 @@ Generate content that matches the brand voice and achieves the content goal.`;
 
     const generatedImages: Record<string, string> = {};
 
+    // Helper function to upload base64 image to storage
+    const uploadBase64Image = async (base64Data: string, fileName: string): Promise<string | null> => {
+      try {
+        // Remove data URL prefix if present
+        const base64String = base64Data.replace(/^data:image\/\w+;base64,/, '');
+        const buffer = Uint8Array.from(atob(base64String), c => c.charCodeAt(0));
+        
+        const filePath = `${userId}/${Date.now()}-${fileName}.png`;
+        
+        const { error: uploadError } = await supabaseClient.storage
+          .from('brand-assets')
+          .upload(filePath, buffer, {
+            contentType: 'image/png',
+            upsert: false
+          });
+
+        if (uploadError) {
+          console.error("Upload error:", uploadError);
+          return null;
+        }
+
+        const { data: { publicUrl } } = supabaseClient.storage
+          .from('brand-assets')
+          .getPublicUrl(filePath);
+
+        return publicUrl;
+      } catch (error) {
+        console.error("Error uploading image:", error);
+        return null;
+      }
+    };
+
     // Generate main image if not provided
     if (!mainImageUrl && layout.mainImage) {
       const mainImagePrompt = `Create a professional ${layout.mainImage.width}x${layout.mainImage.height} marketing image for ${brand.brand_name}. 
@@ -172,7 +204,7 @@ Content: ${headline || body || 'Feature the brand in an appealing way'}`;
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image",
+          model: "google/gemini-2.5-flash-image-preview",
           messages: [
             {
               role: "user",
@@ -193,8 +225,13 @@ Content: ${headline || body || 'Feature the brand in an appealing way'}`;
       const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
       
       if (generatedImageUrl) {
-        generatedImages.mainImage = generatedImageUrl;
-        console.log("Main image generated successfully");
+        console.log("Main image generated, uploading to storage...");
+        const publicUrl = await uploadBase64Image(generatedImageUrl, 'main-image');
+        if (publicUrl) {
+          generatedImages.mainImage = publicUrl;
+          mainImageUrl = publicUrl;
+          console.log("Main image uploaded successfully:", publicUrl);
+        }
       }
     }
 
@@ -213,7 +250,7 @@ Purpose: Supporting visual element`;
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image",
+          model: "google/gemini-2.5-flash-image-preview",
           messages: [{ role: "user", content: secondaryPrompt }],
           modalities: ["image", "text"]
         }),
@@ -223,8 +260,13 @@ Purpose: Supporting visual element`;
         const imageData = await imageResponse.json();
         const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
         if (generatedImageUrl) {
-          generatedImages.secondaryImage = generatedImageUrl;
-          console.log("Secondary image generated successfully");
+          console.log("Secondary image generated, uploading to storage...");
+          const publicUrl = await uploadBase64Image(generatedImageUrl, 'secondary-image');
+          if (publicUrl) {
+            generatedImages.secondaryImage = publicUrl;
+            secondaryImageUrl = publicUrl;
+            console.log("Secondary image uploaded successfully");
+          }
         }
       }
     }
@@ -243,7 +285,7 @@ Purpose: Background accent or decorative element`;
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image",
+          model: "google/gemini-2.5-flash-image-preview",
           messages: [{ role: "user", content: tertiaryPrompt }],
           modalities: ["image", "text"]
         }),
@@ -253,8 +295,13 @@ Purpose: Background accent or decorative element`;
         const imageData = await imageResponse.json();
         const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
         if (generatedImageUrl) {
-          generatedImages.tertiaryImage = generatedImageUrl;
-          console.log("Tertiary image generated successfully");
+          console.log("Tertiary image generated, uploading to storage...");
+          const publicUrl = await uploadBase64Image(generatedImageUrl, 'tertiary-image');
+          if (publicUrl) {
+            generatedImages.tertiaryImage = publicUrl;
+            tertiaryImageUrl = publicUrl;
+            console.log("Tertiary image uploaded successfully");
+          }
         }
       }
     }
@@ -293,7 +340,7 @@ Purpose: Background accent or decorative element`;
         cta: ctaText || "Learn More",
         hashtags: brandVoice?.keywords?.map((k: string) => `#${k}`).join(" ") || "",
         image_prompt: contentPrompt || `Visual template: ${layout.canvasWidth}x${layout.canvasHeight}`,
-        generated_image_url: null, // Will be updated after client renders
+        generated_image_url: mainImageUrl || null,
       })
       .select()
       .single();

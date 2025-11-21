@@ -208,6 +208,7 @@ export default function BrandDNA() {
       if (data.tone) setTone(data.tone);
       if (data.bio) setBio(data.bio);
       if (data.keywords) setKeywords(data.keywords);
+      if (data.audience) setAudience(data.audience);
 
       // Reload data from database to get uploaded images and logo
       await loadExistingData();
@@ -215,7 +216,7 @@ export default function BrandDNA() {
 
       toast({
         title: "Success",
-        description: "Brand DNA generated with AI - including logo and images"
+        description: "Brand DNA generated with AI - including logo, images, colors, and fonts"
       });
     } catch (error: any) {
       console.error('AI generation error:', error);

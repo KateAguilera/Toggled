@@ -22,7 +22,7 @@ serve(async (req) => {
       }
     );
 
-    let { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, userId, brandId, useAI, contentPrompt } = await req.json();
+    let { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, userId, brandId, workspaceId, useAI, contentPrompt } = await req.json();
 
     console.log("Rendering template for brand:", brandId);
 
@@ -286,7 +286,7 @@ Purpose: Background accent or decorative element`;
       .insert({
         user_id: userId,
         brand_id: brandId,
-        workspace_id: brandId, // Using brandId as workspace_id for now
+        workspace_id: workspaceId || null,
         headline: headline || null,
         subheadline: body || null,
         caption: `${headline}\n\n${body}`,

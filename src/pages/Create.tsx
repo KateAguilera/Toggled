@@ -13,6 +13,7 @@ import { VisualTemplateEditor, TemplateRenderData } from "@/components/VisualTem
 import { TemplateSelectionDialog } from "@/components/TemplateSelectionDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { toast } from "sonner";
 import { Loader2, Sparkles, Upload, Image, Film, Layers, LayoutTemplate } from "lucide-react";
 
@@ -31,6 +32,7 @@ interface VisualTemplate {
 
 export default function Create() {
   const { user } = useAuth();
+  const { currentWorkspace } = useWorkspace();
   const navigate = useNavigate();
   const location = useLocation();
   
@@ -104,6 +106,7 @@ export default function Create() {
           ...renderData,
           userId: user?.id,
           brandId: selectedBrandId,
+          workspaceId: currentWorkspace?.id,
         },
       });
 

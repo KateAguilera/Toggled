@@ -1,21 +1,17 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { VisualTemplateEditor, TemplateRenderData } from "@/components/VisualTemplateEditor";
-import { TemplateSelectionDialog } from "@/components/TemplateSelectionDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { toast } from "sonner";
-import { Loader2, Sparkles, Upload, Image, Film, Layers, LayoutTemplate } from "lucide-react";
+import { Loader2, Sparkles, Upload, Image as ImageIcon, Palette } from "lucide-react";
 
 interface Brand {
   id: string;
@@ -23,53 +19,58 @@ interface Brand {
   logo_url?: string;
 }
 
-interface VisualTemplate {
-  id: string;
-  name: string;
-  category: string;
-  layout: any;
+interface BrandAssets {
+  logo_url?: string;
+  colours?: string[];
+  fonts?: string[];
+  images?: string[];
+}
+
+interface BrandVoice {
+  tone?: string;
+  bio?: string;
+  keywords?: string[];
+  audience?: string;
 }
 
 export default function Create() {
   const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
   const navigate = useNavigate();
-  const location = useLocation();
   
   const [loading, setLoading] = useState(false);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [selectedBrandId, setSelectedBrandId] = useState("");
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
-  const [contentType, setContentType] = useState<"static" | "carousel" | "video">("static");
-  const [requestText, setRequestText] = useState("");
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [templateName, setTemplateName] = useState<string | null>(null);
-  const [visualTemplate, setVisualTemplate] = useState<VisualTemplate | null>(null);
-  const [useVisualEditor, setUseVisualEditor] = useState(false);
-  const [showTemplateDialog, setShowTemplateDialog] = useState(false);
+  const [brandAssets, setBrandAssets] = useState<BrandAssets | null>(null);
+  const [brandVoice, setBrandVoice] = useState<BrandVoice | null>(null);
+  
+  // Mode: manual or ai
+  const [mode, setMode] = useState<'manual' | 'ai'>('ai');
+  
+  // Manual mode state
+  const [manualImage, setManualImage] = useState<File | null>(null);
+  const [manualImagePreview, setManualImagePreview] = useState<string | null>(null);
+  const [headline, setHeadline] = useState('');
+  const [body, setBody] = useState('');
+  const [ctaText, setCtaText] = useState('');
+  
+  // AI mode state
+  const [contentPrompt, setContentPrompt] = useState('');
 
   useEffect(() => {
     if (user) {
       fetchBrands();
     }
-    // Pre-fill from visual template
-    if (location.state?.visualTemplate) {
-      setVisualTemplate(location.state.visualTemplate);
-      setUseVisualEditor(true);
-      setContentType("static");
+  }, [user]);
+
+  useEffect(() => {
+    if (selectedBrandId) {
+      const brand = brands.find(b => b.id === selectedBrandId);
+      setSelectedBrand(brand || null);
+      loadBrandData(selectedBrandId);
     }
-    // Pre-fill from AI template or suggestions
-    else if (location.state?.templatePrompt) {
-      setRequestText(location.state.templatePrompt);
-      setTemplateName(location.state.templateName || null);
-      if (location.state.contentType) {
-        setContentType(location.state.contentType);
-      }
-    } else if (location.state?.suggestedPrompt) {
-      setRequestText(location.state.suggestedPrompt);
-    }
-  }, [user, location.state]);
+  }, [selectedBrandId, brands]);
 
   const fetchBrands = async () => {
     try {
@@ -85,210 +86,171 @@ export default function Create() {
     }
   };
 
-  useEffect(() => {
-    if (selectedBrandId) {
-      const brand = brands.find(b => b.id === selectedBrandId);
-      setSelectedBrand(brand || null);
-    }
-  }, [selectedBrandId, brands]);
-
-  const handleVisualTemplateRender = async (renderData: TemplateRenderData) => {
-    if (!selectedBrandId) {
-      toast.error("Please select a brand first");
-      return;
-    }
-
-    setLoading(true);
+  const loadBrandData = async (brandId: string) => {
     try {
-      // Call render function
-      const { data, error } = await supabase.functions.invoke("render-template", {
-        body: {
-          ...renderData,
-          userId: user?.id,
-          brandId: selectedBrandId,
-          workspaceId: currentWorkspace?.id,
-        },
-      });
+      // Load brand assets
+      const { data: assetsData } = await supabase
+        .from('brand_assets')
+        .select('*')
+        .eq('workspace_id', brandId)
+        .maybeSingle();
 
-      if (error) throw error;
+      setBrandAssets(assetsData);
 
-      console.log("Render result:", data);
+      // Load brand voice
+      const { data: voiceData } = await supabase
+        .from('brand_voice')
+        .select('*')
+        .eq('workspace_id', brandId)
+        .maybeSingle();
 
-      if (data.contentId) {
-        if (data.generatedImages && Object.keys(data.generatedImages).length > 0) {
-          const generatedCount = Object.keys(data.generatedImages).length;
-          toast.success(`Content created with ${generatedCount} AI-generated image${generatedCount > 1 ? 's' : ''}!`);
-        } else {
-          toast.success("Content created successfully!");
-        }
-        
-        // Navigate to the created content
-        navigate(`/content/${data.contentId}`);
-      } else {
-        toast.success("Template rendered successfully!");
-        navigate("/content");
-      }
-    } catch (error: any) {
-      console.error("Error rendering template:", error);
-      toast.error(error.message || "Failed to render template");
-    } finally {
-      setLoading(false);
+      setBrandVoice(voiceData);
+    } catch (error) {
+      console.error('Error loading brand data:', error);
     }
   };
 
-  const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleManualImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("video/")) {
-      toast.error("Please select a video file");
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select an image file");
       return;
     }
 
-    if (file.size > 100 * 1024 * 1024) {
-      toast.error("Video must be less than 100MB");
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("Image must be less than 10MB");
       return;
     }
 
-    setVideoFile(file);
-    toast.success("Video selected!");
+    setManualImage(file);
+    
+    // Create preview
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setManualImagePreview(reader.result as string);
+    };
+    reader.readAsDataURL(file);
+    
+    toast.success("Image selected!");
   };
 
-  const uploadVideo = async (brandId: string): Promise<string> => {
-    if (!videoFile) throw new Error("No video file");
+  const uploadManualImage = async (): Promise<string> => {
+    if (!manualImage) throw new Error("No image file");
 
-    setUploading(true);
-    try {
-      const fileExt = videoFile.name.split(".").pop();
-      const fileName = `${user?.id}/${Date.now()}.${fileExt}`;
+    const fileExt = manualImage.name.split(".").pop();
+    const fileName = `${user?.id}/${Date.now()}.${fileExt}`;
 
-      const { error: uploadError } = await supabase.storage
-        .from("videos")
-        .upload(fileName, videoFile);
+    const { error: uploadError } = await supabase.storage
+      .from("brand-assets")
+      .upload(fileName, manualImage);
 
-      if (uploadError) throw uploadError;
+    if (uploadError) throw uploadError;
 
-      const { data: { publicUrl } } = supabase.storage
-        .from("videos")
-        .getPublicUrl(fileName);
+    const { data: { publicUrl } } = supabase.storage
+      .from("brand-assets")
+      .getPublicUrl(fileName);
 
-      // Save to video_content table
-      const { data: videoData, error: insertError } = await supabase
-        .from("video_content")
-        .insert({
-          user_id: user?.id,
-          brand_id: brandId,
-          file_url: publicUrl,
-        })
-        .select()
-        .single();
-
-      if (insertError) throw insertError;
-
-      return videoData.id;
-    } finally {
-      setUploading(false);
-    }
+    return publicUrl;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const handleManualSubmit = async () => {
     if (!selectedBrandId) {
       toast.error("Please select a brand");
       return;
     }
 
-    if (!requestText.trim() && contentType !== "video") {
-      toast.error("Please describe what you want to create");
+    if (!manualImage) {
+      toast.error("Please upload an image");
       return;
     }
 
-    if (contentType === "video" && !videoFile) {
-      toast.error("Please upload a video file");
+    if (!headline.trim()) {
+      toast.error("Please add a headline");
       return;
     }
 
     setLoading(true);
 
     try {
-      if (contentType === "video") {
-        // Upload video
-        const videoContentId = await uploadVideo(selectedBrandId);
+      // Upload the manual image
+      const uploadedImageUrl = await uploadManualImage();
 
-        // Trigger AI enhancement
-        const { error: functionError } = await supabase.functions.invoke("enhance-video", {
-          body: {
-            videoContentId,
-            brandId: selectedBrandId,
-            requestText: requestText.trim() || "Enhance this video",
-            userId: user?.id,
-          },
-        });
+      // Call the render function in manual mode
+      const { data, error } = await supabase.functions.invoke("generate-brand-post", {
+        body: {
+          mode: 'manual',
+          brandId: selectedBrandId,
+          userId: user?.id,
+          workspaceId: currentWorkspace?.id,
+          mainImageUrl: uploadedImageUrl,
+          headline: headline.trim(),
+          body: body.trim() || null,
+          ctaText: ctaText.trim() || null,
+        },
+      });
 
-        if (functionError) throw functionError;
+      if (error) throw error;
 
-        toast.success("Video uploaded! AI is enhancing it...");
-        navigate(`/video-content/${videoContentId}`);
-      } else {
-        // Create content request
-        const { data: requestData, error: requestError } = await supabase
-          .from("content_requests")
-          .insert({
-            user_id: user?.id,
-            brand_id: selectedBrandId,
-            content_type: contentType,
-            request_text: requestText,
-            status: "pending",
-          })
-          .select()
-          .single();
-
-        if (requestError) throw requestError;
-
-        toast.success("Request submitted! Generating content...");
-
-        // Invoke edge function
-        const { data: contentData, error: functionError } = await supabase.functions.invoke("generate-content", {
-          body: {
-            contentRequestId: requestData.id,
-            brandId: selectedBrandId,
-            requestText,
-            contentType,
-            userId: user?.id,
-          },
-        });
-
-        if (functionError) throw functionError;
-
-        toast.success("Content generated successfully!");
-        navigate(`/content/${contentData.contentId}`);
-      }
+      toast.success("Content created successfully!");
+      navigate(`/content/${data.contentId}`);
     } catch (error: any) {
-      console.error("Error:", error);
+      console.error("Error creating content:", error);
       toast.error(error.message || "Failed to create content");
     } finally {
       setLoading(false);
     }
   };
 
-  const getContentTypeIcon = (type: string) => {
-    switch (type) {
-      case "static": return <Image className="h-5 w-5" />;
-      case "carousel": return <Layers className="h-5 w-5" />;
-      case "video": return <Film className="h-5 w-5" />;
-      default: return <Image className="h-5 w-5" />;
+  const handleAISubmit = async () => {
+    if (!selectedBrandId) {
+      toast.error("Please select a brand");
+      return;
+    }
+
+    if (!contentPrompt.trim()) {
+      toast.error("Please describe what you want to create");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // Call the AI generation function
+      const { data, error } = await supabase.functions.invoke("generate-brand-post", {
+        body: {
+          mode: 'ai',
+          brandId: selectedBrandId,
+          userId: user?.id,
+          workspaceId: currentWorkspace?.id,
+          contentPrompt: contentPrompt.trim(),
+        },
+      });
+
+      if (error) throw error;
+
+      toast.success("Content generated successfully!");
+      navigate(`/content/${data.contentId}`);
+    } catch (error: any) {
+      console.error("Error generating content:", error);
+      toast.error(error.message || "Failed to generate content");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handleSelectTemplate = (template: VisualTemplate) => {
-    setVisualTemplate(template);
-    setUseVisualEditor(true);
-    setContentType("static");
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (mode === 'manual') {
+      handleManualSubmit();
+    } else {
+      handleAISubmit();
+    }
   };
 
   return (
-    <>
     <AppLayout>
       <div className="p-8 max-w-4xl mx-auto animate-fade-in">
         <div className="mb-8">
@@ -298,20 +260,8 @@ export default function Create() {
                 <Sparkles className="h-8 w-8 text-primary" />
                 Create Content
               </h1>
-              <p className="text-muted-foreground">Generate AI-powered social media content for your brand</p>
+              <p className="text-muted-foreground">Generate branded marketing visuals</p>
             </div>
-            {templateName && (
-              <Badge variant="secondary" className="text-sm px-4 py-2">
-                <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                Using: {templateName}
-              </Badge>
-            )}
-            {visualTemplate && (
-              <Badge variant="secondary" className="text-sm px-4 py-2">
-                <LayoutTemplate className="h-3.5 w-3.5 mr-1.5" />
-                Layout: {visualTemplate.name}
-              </Badge>
-            )}
           </div>
         </div>
 
@@ -321,7 +271,7 @@ export default function Create() {
               <div className="flex flex-col items-center gap-4">
                 <Loader2 className="h-12 w-12 animate-spin text-primary" />
                 <p className="text-lg font-medium">
-                  {uploading ? "Uploading video..." : "Generating content..."}
+                  {mode === 'ai' ? 'Generating your branded content...' : 'Creating your post...'}
                 </p>
                 <p className="text-sm text-muted-foreground">This may take a moment</p>
               </div>
@@ -352,194 +302,242 @@ export default function Create() {
             </CardContent>
           </Card>
 
-          {/* Visual Template Editor */}
-          {useVisualEditor && visualTemplate && selectedBrand && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setUseVisualEditor(false)}
-                className="mb-4"
-              >
-                Switch to AI Generation
-              </Button>
-              <VisualTemplateEditor
-                layout={visualTemplate.layout}
-                logoUrl={selectedBrand.logo_url}
-                onRender={handleVisualTemplateRender}
-              />
-            </>
-          )}
-
-          {/* AI Generation Flow (only show if not using visual editor) */}
-          {!useVisualEditor && (
-            <>
-              {/* Template Selection Button */}
-              <div className="mb-4">
-                <Button
-                  type="button"
-                  onClick={() => setShowTemplateDialog(true)}
-                  variant="outline"
-                  className="w-full"
-                  size="lg"
-                >
-                  <LayoutTemplate className="h-5 w-5 mr-2" />
-                  Select Visual Template
-                </Button>
-              </div>
-
-              {/* Content Type */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Content Type</CardTitle>
-                  <CardDescription>Select the type of content to generate</CardDescription>
-                </CardHeader>
-                <CardContent>
-              <RadioGroup value={contentType} onValueChange={(v) => setContentType(v as any)}>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <Label
-                    htmlFor="static"
-                    className={`flex flex-col items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-colors ${
-                      contentType === "static" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                    }`}
-                  >
-                    <RadioGroupItem value="static" id="static" className="sr-only" />
-                    <Image className="h-8 w-8" />
-                    <div className="text-center">
-                      <p className="font-medium">Static Post</p>
-                      <p className="text-xs text-muted-foreground">Single image + caption</p>
-                    </div>
-                  </Label>
-
-                  <Label
-                    htmlFor="carousel"
-                    className={`flex flex-col items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-colors ${
-                      contentType === "carousel" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                    }`}
-                  >
-                    <RadioGroupItem value="carousel" id="carousel" className="sr-only" />
-                    <Layers className="h-8 w-8" />
-                    <div className="text-center">
-                      <p className="font-medium">Carousel</p>
-                      <p className="text-xs text-muted-foreground">Multiple slides</p>
-                    </div>
-                  </Label>
-
-                  <Label
-                    htmlFor="video"
-                    className={`flex flex-col items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-colors ${
-                      contentType === "video" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                    }`}
-                  >
-                    <RadioGroupItem value="video" id="video" className="sr-only" />
-                    <Film className="h-8 w-8" />
-                    <div className="text-center">
-                      <p className="font-medium">Video</p>
-                      <p className="text-xs text-muted-foreground">Upload & enhance</p>
-                    </div>
-                  </Label>
-                </div>
-              </RadioGroup>
-            </CardContent>
-          </Card>
-
-          {/* Video Upload (if video type selected) */}
-          {contentType === "video" && (
-            <Card>
+          {/* Brand Preview Strip */}
+          {selectedBrand && (brandAssets || brandVoice) && (
+            <Card className="border-primary/20 bg-primary/5">
               <CardHeader>
-                <CardTitle>Upload Video</CardTitle>
-                <CardDescription>Select an MP4 video file (max 100MB)</CardDescription>
+                <CardTitle className="text-sm font-medium flex items-center gap-2">
+                  <Palette className="h-4 w-4" />
+                  Brand DNA Preview
+                </CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div
-                    className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-                      videoFile ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                    }`}
-                  >
-                    <Input
-                      type="file"
-                      accept="video/mp4,video/quicktime"
-                      onChange={handleVideoSelect}
-                      className="hidden"
-                      id="video-upload"
-                    />
-                    <Label htmlFor="video-upload" className="cursor-pointer">
-                      <Upload className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                      {videoFile ? (
-                        <div>
-                          <p className="font-medium text-foreground">{videoFile.name}</p>
-                          <p className="text-sm text-muted-foreground mt-1">
-                            {(videoFile.size / (1024 * 1024)).toFixed(2)} MB
-                          </p>
-                        </div>
-                      ) : (
-                        <div>
-                          <p className="font-medium text-foreground">Click to upload video</p>
-                          <p className="text-sm text-muted-foreground mt-1">MP4 or MOV, max 100MB</p>
-                        </div>
-                      )}
-                    </Label>
-                  </div>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  {brandAssets?.logo_url && (
+                    <div>
+                      <p className="text-muted-foreground mb-1">Logo</p>
+                      <img src={brandAssets.logo_url} alt="Logo" className="h-8 object-contain" />
+                    </div>
+                  )}
+                  
+                  {brandAssets?.colours && brandAssets.colours.length > 0 && (
+                    <div>
+                      <p className="text-muted-foreground mb-1">Colors</p>
+                      <div className="flex gap-1">
+                        {brandAssets.colours.slice(0, 5).map((color, i) => (
+                          <div 
+                            key={i} 
+                            className="w-6 h-6 rounded border" 
+                            style={{ backgroundColor: color }}
+                            title={color}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {brandAssets?.fonts && brandAssets.fonts.length > 0 && (
+                    <div>
+                      <p className="text-muted-foreground mb-1">Fonts</p>
+                      <p className="text-xs truncate">{brandAssets.fonts[0]}</p>
+                    </div>
+                  )}
+                  
+                  {brandVoice?.tone && (
+                    <div>
+                      <p className="text-muted-foreground mb-1">Tone</p>
+                      <p className="text-xs truncate">{brandVoice.tone}</p>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
           )}
 
-          {/* Instructions */}
+          {/* Mode Toggle */}
           <Card>
-            <CardHeader>
-              <CardTitle>Content Instructions</CardTitle>
-              <CardDescription>
-                {contentType === "video"
-                  ? "Describe what you want the AI to emphasize (optional)"
-                  : "Describe what you want to create, or let AI use your Brand DNA"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={requestText}
-                onChange={(e) => setRequestText(e.target.value)}
-                placeholder={
-                  contentType === "video"
-                    ? "E.g., Focus on the product features, add energetic music suggestions..."
-                    : "E.g., Create a post about our new product launch highlighting sustainability..."
+            <CardContent className="pt-6">
+              <div className="flex gap-2 p-1 bg-muted rounded-lg w-fit">
+                <Button
+                  type="button"
+                  variant={mode === 'manual' ? 'default' : 'ghost'}
+                  onClick={() => setMode('manual')}
+                  className="flex-1"
+                >
+                  <Upload className="h-4 w-4 mr-2" />
+                  Manual Image
+                </Button>
+                <Button
+                  type="button"
+                  variant={mode === 'ai' ? 'default' : 'ghost'}
+                  onClick={() => setMode('ai')}
+                  className="flex-1"
+                >
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  AI Brand Example
+                </Button>
+              </div>
+              <p className="text-sm text-muted-foreground mt-3">
+                {mode === 'manual' 
+                  ? 'Upload your image and add text - we\'ll compose it with your brand assets'
+                  : 'AI generates a fully branded marketing visual based on your Brand DNA'
                 }
-                className="min-h-[120px]"
-              />
+              </p>
             </CardContent>
           </Card>
 
+          {/* Manual Mode */}
+          {mode === 'manual' && (
+            <>
+              {/* Image Upload */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Upload Image</CardTitle>
+                  <CardDescription>Your hero image for this post</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div
+                    className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+                      manualImagePreview ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleManualImageSelect}
+                      className="hidden"
+                      id="manual-image-upload"
+                    />
+                    <Label htmlFor="manual-image-upload" className="cursor-pointer">
+                      {manualImagePreview ? (
+                        <div>
+                          <img 
+                            src={manualImagePreview} 
+                            alt="Preview" 
+                            className="max-h-48 mx-auto mb-4 rounded"
+                          />
+                          <p className="font-medium text-foreground">{manualImage?.name}</p>
+                          <p className="text-sm text-muted-foreground mt-1">Click to change</p>
+                        </div>
+                      ) : (
+                        <div>
+                          <ImageIcon className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                          <p className="font-medium text-foreground">Click to upload image</p>
+                          <p className="text-sm text-muted-foreground mt-1">PNG, JPG, WEBP - max 10MB</p>
+                        </div>
+                      )}
+                    </Label>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Text Fields */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Text Content</CardTitle>
+                  <CardDescription>Add headline, body text, and call-to-action</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div>
+                    <Label htmlFor="headline">Headline *</Label>
+                    <Input
+                      id="headline"
+                      placeholder="Your main headline..."
+                      value={headline}
+                      onChange={(e) => setHeadline(e.target.value)}
+                      maxLength={80}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">{headline.length}/80 characters</p>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="body">Body Text (optional)</Label>
+                    <Textarea
+                      id="body"
+                      placeholder="Supporting text or description..."
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      rows={3}
+                      maxLength={200}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">{body.length}/200 characters</p>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="cta">Call-to-Action (optional)</Label>
+                    <Input
+                      id="cta"
+                      placeholder="Learn More, Shop Now, etc."
+                      value={ctaText}
+                      onChange={(e) => setCtaText(e.target.value)}
+                      maxLength={20}
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">{ctaText.length}/20 characters</p>
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          )}
+
+          {/* AI Mode */}
+          {mode === 'ai' && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Content Description</CardTitle>
+                <CardDescription>
+                  Describe what you want to create - AI will generate everything (image, text, composition)
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Textarea
+                  value={contentPrompt}
+                  onChange={(e) => setContentPrompt(e.target.value)}
+                  placeholder="E.g., Create a launch announcement for our new eco-friendly product line, featuring nature imagery and emphasizing sustainability..."
+                  className="min-h-[120px]"
+                  maxLength={500}
+                />
+                <p className="text-xs text-muted-foreground mt-2">{contentPrompt.length}/500 characters</p>
+                
+                <div className="mt-4 text-xs text-muted-foreground bg-muted p-3 rounded-md">
+                  <strong>AI will automatically:</strong>
+                  <ul className="list-disc list-inside mt-2 space-y-1">
+                    <li>Generate a hero image based on your description</li>
+                    <li>Create headline, body text, and CTA matching your brand tone</li>
+                    <li>Apply your brand colors and fonts</li>
+                    <li>Add your logo in a consistent position</li>
+                    <li>Compose everything into a polished marketing visual</li>
+                  </ul>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Actions */}
           <div className="flex gap-4">
-            <Button type="submit" disabled={loading} className="flex-1">
+            <Button 
+              type="submit" 
+              disabled={loading || !selectedBrandId} 
+              className="flex-1"
+              size="lg"
+            >
               {loading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Generating...
+                  {mode === 'ai' ? 'Generating...' : 'Creating...'}
                 </>
               ) : (
                 <>
-                  {getContentTypeIcon(contentType)}
-                  <span className="ml-2">Generate Content</span>
+                  {mode === 'ai' ? <Sparkles className="mr-2 h-5 w-5" /> : <Upload className="mr-2 h-5 w-5" />}
+                  {mode === 'ai' ? 'Generate with AI' : 'Create Post'}
                 </>
               )}
             </Button>
-            <Button type="button" variant="outline" onClick={() => navigate("/content")}>
+            <Button type="button" variant="outline" onClick={() => navigate("/content")} size="lg">
               Cancel
             </Button>
           </div>
-            </>
-          )}
         </form>
       </div>
     </AppLayout>
-
-    <TemplateSelectionDialog
-      open={showTemplateDialog}
-      onOpenChange={setShowTemplateDialog}
-      onSelectTemplate={handleSelectTemplate}
-    />
-    </>
   );
 }

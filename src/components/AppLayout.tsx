@@ -1,12 +1,13 @@
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { LayoutDashboard, Sparkles, FileText, FolderOpen, LayoutTemplate, LogOut, CalendarDays, Settings, Moon, Sun } from "lucide-react";
+import { LayoutDashboard, Sparkles, FileText, FolderOpen, LayoutTemplate, LogOut, CalendarDays, Settings, Moon, Sun, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Link, useLocation } from "react-router-dom";
 import { useTheme } from "next-themes";
+import { WorkspaceDrawer } from "./WorkspaceDrawer";
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -22,10 +23,13 @@ const navigation = [
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
+const workspaceItem = { name: "Workspace", icon: Briefcase };
+
 export function AppLayout({ children }: AppLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme, setTheme } = useTheme();
+  const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
 
   const handleSignOut = async () => {
     const { error } = await supabase.auth.signOut();
@@ -50,6 +54,19 @@ export function AppLayout({ children }: AppLayoutProps) {
         </div>
         
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          {/* Workspace Button */}
+          <button
+            onClick={() => setWorkspaceDrawerOpen(true)}
+            className={cn(
+              "flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200 w-full",
+              "text-foreground hover:bg-muted/50 hover:scale-[1.01]"
+            )}
+          >
+            <workspaceItem.icon className="h-4 w-4" />
+            <span className="font-medium text-sm">{workspaceItem.name}</span>
+          </button>
+
+          {/* Navigation Links */}
           {navigation.map((item) => {
             const isActive = location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
             return (
@@ -103,6 +120,9 @@ export function AppLayout({ children }: AppLayoutProps) {
       <main className="flex-1 overflow-auto">
         {children}
       </main>
+
+      {/* Workspace Drawer */}
+      <WorkspaceDrawer open={workspaceDrawerOpen} onOpenChange={setWorkspaceDrawerOpen} />
     </div>
   );
 }

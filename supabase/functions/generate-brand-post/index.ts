@@ -243,34 +243,47 @@ Create an image that matches this brand's identity and the requested content.`;
       }
     }
 
-    // Add gradient overlay for text readability
-    const gradient = ctx.createLinearGradient(0, canvasHeight * 0.6, 0, canvasHeight);
+    // Add gradient overlay for text readability with smoother transition
+    const gradient = ctx.createLinearGradient(0, canvasHeight * 0.5, 0, canvasHeight);
     gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0.7)');
+    gradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.4)');
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, canvasHeight * 0.6, canvasWidth, canvasHeight * 0.4);
+    ctx.fillRect(0, canvasHeight * 0.5, canvasWidth, canvasHeight * 0.5);
 
-    // Draw logo (top left)
+    // Draw logo (top left) with subtle shadow
     if (logoUrl) {
       try {
         const logo = await loadImage(logoUrl);
-        const logoHeight = 60;
+        const logoHeight = 70;
         const logoWidth = (Number(logo.width) / Number(logo.height)) * logoHeight;
-        ctx.drawImage(logo, 40, 40, logoWidth, logoHeight);
+        
+        // Add subtle shadow behind logo
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+        ctx.shadowBlur = 15;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 2;
+        
+        ctx.drawImage(logo, 50, 50, logoWidth, logoHeight);
+        
+        // Reset shadow
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
       } catch (e) {
         console.error('Error loading logo:', e);
       }
     }
 
     // Draw text content (bottom section)
-    const textStartY = canvasHeight * 0.65;
-    const padding = 40;
+    const textStartY = canvasHeight * 0.62;
+    const padding = 60;
     const textMaxWidth = canvasWidth - (padding * 2);
 
-    // Headline
+    // Headline with text shadow for better readability
     if (finalHeadline) {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `bold 56px ${brandFonts[0] || 'Arial'}`;
+      ctx.font = `bold 64px ${brandFonts[0] || 'Arial, sans-serif'}`;
       ctx.textAlign = 'left';
       
       const words = finalHeadline.split(' ');
@@ -289,17 +302,25 @@ Create an image that matches this brand's identity and the requested content.`;
       }
       lines.push(currentLine);
       
+      // Draw text with shadow for depth
       lines.forEach((line, i) => {
-        ctx.fillText(line, padding, textStartY + (i * 70));
+        const yPos = textStartY + (i * 76);
+        
+        // Text shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillText(line, padding + 3, yPos + 3);
+        
+        // Main text
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(line, padding, yPos);
       });
     }
 
-    // Body text
+    // Body text with improved spacing and readability
     if (finalBody) {
-      ctx.fillStyle = '#E0E0E0';
-      ctx.font = `24px ${brandFonts[1] || brandFonts[0] || 'Arial'}`;
+      ctx.font = `28px ${brandFonts[1] || brandFonts[0] || 'Arial, sans-serif'}`;
       
-      const bodyY = textStartY + 80;
+      const bodyY = textStartY + 90;
       const words = finalBody.split(' ');
       let lines: string[] = [];
       let currentLine = words[0];
@@ -317,23 +338,55 @@ Create an image that matches this brand's identity and the requested content.`;
       lines.push(currentLine);
       
       lines.forEach((line, i) => {
-        ctx.fillText(line, padding, bodyY + (i * 36));
+        const yPos = bodyY + (i * 42);
+        
+        // Text shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+        ctx.fillText(line, padding + 2, yPos + 2);
+        
+        // Main text
+        ctx.fillStyle = '#F0F0F0';
+        ctx.fillText(line, padding, yPos);
       });
     }
 
-    // CTA Button
+    // CTA Button with rounded corners and shadow
     if (finalCta) {
-      const ctaY = canvasHeight - 100;
-      const ctaWidth = 200;
-      const ctaHeight = 60;
+      const ctaY = canvasHeight - 120;
+      const ctaWidth = 240;
+      const ctaHeight = 70;
+      const borderRadius = 12;
       
-      // Button background
+      // Button shadow
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+      ctx.shadowBlur = 20;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 4;
+      
+      // Button background with rounded corners (manual path)
       ctx.fillStyle = brandColors[1] || brandColors[0] || '#4C8BF5';
-      ctx.fillRect(padding, ctaY, ctaWidth, ctaHeight);
+      ctx.beginPath();
+      ctx.moveTo(padding + borderRadius, ctaY);
+      ctx.lineTo(padding + ctaWidth - borderRadius, ctaY);
+      ctx.arcTo(padding + ctaWidth, ctaY, padding + ctaWidth, ctaY + borderRadius, borderRadius);
+      ctx.lineTo(padding + ctaWidth, ctaY + ctaHeight - borderRadius);
+      ctx.arcTo(padding + ctaWidth, ctaY + ctaHeight, padding + ctaWidth - borderRadius, ctaY + ctaHeight, borderRadius);
+      ctx.lineTo(padding + borderRadius, ctaY + ctaHeight);
+      ctx.arcTo(padding, ctaY + ctaHeight, padding, ctaY + ctaHeight - borderRadius, borderRadius);
+      ctx.lineTo(padding, ctaY + borderRadius);
+      ctx.arcTo(padding, ctaY, padding + borderRadius, ctaY, borderRadius);
+      ctx.closePath();
+      ctx.fill();
+      
+      // Reset shadow
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
       
       // Button text
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `bold 20px ${brandFonts[0] || 'Arial'}`;
+      ctx.font = `bold 24px ${brandFonts[0] || 'Arial, sans-serif'}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(finalCta, padding + (ctaWidth / 2), ctaY + (ctaHeight / 2));

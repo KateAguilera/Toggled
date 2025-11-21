@@ -258,8 +258,8 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
   const finalContentImages = contentImages.slice(0, 10).map(img => img.url);
   console.log(`Final content images selected: ${finalContentImages.length}`);
 
-  // === PHASE 5: COLOR EXTRACTION ===
-  console.log('Starting color extraction...');
+  // === PHASE 5: ENHANCED COLOR EXTRACTION ===
+  console.log('Starting enhanced color extraction...');
   const rawColors: string[] = [];
 
   // 5.1: Theme color
@@ -270,23 +270,37 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     console.log('Theme color found:', themeColor);
   }
 
-  // 5.2: CSS Variables from style tags
+  // 5.2: ALL CSS variables from style tags (broader search)
   styleTags.forEach((styleTag) => {
     const cssText = styleTag.textContent || '';
-    const varMatches = cssText.matchAll(/--(?:primary|secondary|accent|brand|theme|color)[^:]*:\s*([^;]+);/gi);
+    // Look for ANY CSS variable with a color value
+    const varMatches = cssText.matchAll(/--[^:]*:\s*([^;]+);/gi);
     for (const match of varMatches) {
       const colorValue = match[1].trim();
-      if (colorValue.startsWith('#') || colorValue.startsWith('rgb')) {
+      if (colorValue.startsWith('#') || colorValue.startsWith('rgb') || colorValue.startsWith('hsl')) {
+        rawColors.push(colorValue);
+      }
+    }
+    
+    // Also extract any hex/rgb colors from CSS rules
+    const colorMatches = cssText.matchAll(/(background-color|color|border-color|fill|stroke):\s*([^;{}]+)/gi);
+    for (const match of colorMatches) {
+      const colorValue = match[2].trim();
+      if (colorValue.startsWith('#') || colorValue.startsWith('rgb') || colorValue.startsWith('hsl')) {
         rawColors.push(colorValue);
       }
     }
   });
 
-  // 5.3: Inline styles from major UI elements
-  const majorElements = doc.querySelectorAll('header, nav, .hero, .header, .navbar, .banner, footer, button, a');
-  majorElements.forEach((el) => {
+  // 5.3: Inline styles from ALL elements (more comprehensive)
+  const allElements = doc.querySelectorAll('*');
+  let elementCount = 0;
+  allElements.forEach((el) => {
+    if (elementCount > 500) return; // Limit to first 500 elements for performance
+    elementCount++;
+    
     const style = (el as any).getAttribute('style') || '';
-    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)/g);
+    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)|hsl\([^)]+\)/gi);
     if (colorMatches) {
       rawColors.push(...colorMatches);
     }
@@ -301,6 +315,7 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     if (color.startsWith('rgb')) {
       hex = rgbToHex(color);
     }
+    // Note: Skip hsl conversion for now as it's complex, AI will handle it
     if (hex.match(/^#[0-9A-Fa-f]{6}$/)) {
       hexColors.add(hex.toUpperCase());
     } else if (hex.match(/^#[0-9A-Fa-f]{3}$/)) {
@@ -310,9 +325,16 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     }
   });
 
-  const extractedColors = Array.from(hexColors);
+  // Filter out pure white, pure black, and very light grays (likely backgrounds)
+  const filteredColors = Array.from(hexColors).filter(color => {
+    return color !== '#FFFFFF' && color !== '#000000' && 
+           color !== '#FAFAFA' && color !== '#F5F5F5' &&
+           color !== '#EEEEEE' && color !== '#E0E0E0';
+  });
+
+  const extractedColors = filteredColors;
   console.log(`Unique hex colors: ${extractedColors.length}`);
-  console.log('Color palette preview:', extractedColors.slice(0, 10));
+  console.log('Color palette preview:', extractedColors.slice(0, 15));
 
   // === PHASE 6: FONT EXTRACTION ===
   console.log('Starting font extraction...');
@@ -620,13 +642,15 @@ Extract the following in JSON format:
 
 REQUIREMENTS for ${domain}:
 
-1. COLOURS - exactly 5 hex codes that reflect ${domain}:
+1. COLOURS - exactly 5 hex codes that MUST reflect ${domain}'s actual brand colors:
    ${scrapedData.colors.length > 0
-     ? `- Use these detected colors as inspiration: ${scrapedData.colors.slice(0, 15).join(', ')}\n   - Refine them into a professional 5-color palette specific to ${domain}`
-     : `- Create a unique 5-color palette based on ${domain}'s industry, content, and brand personality from "${scrapedData.title}"`
+     ? `- DETECTED COLORS FROM WEBSITE: ${scrapedData.colors.slice(0, 15).join(', ')}\n   - You MUST use these as your primary reference\n   - Select the 5 most prominent brand colors from this list\n   - If there are fewer than 5, add complementary colors that match the brand`
+     : `- WARNING: No colors detected from scraping\n   - Research ${domain}'s actual brand identity and industry\n   - DO NOT use generic grays - infer real brand colors from the company type and content`
    }
-   - Make them SPECIFIC to this brand, NOT generic grays/neutrals
-   - Ensure the palette reflects the actual brand's visual identity
+   - CRITICAL: Colors must match ${domain}'s visual identity and industry
+   - If it's a tech company, use modern blues/purples
+   - If it's gaming, use vibrant energetic colors
+   - If it's professional services, use sophisticated colors
    - Format: uppercase hex (e.g., #FF5733)
 
 2. FONTS - 2-3 actual font families for ${domain}:

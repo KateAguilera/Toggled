@@ -57,33 +57,59 @@ export default function BrandDNA() {
     if (!currentWorkspace) return;
 
     try {
+      console.log('Loading existing Brand DNA data for workspace:', currentWorkspace.id);
+      
       // Load brand assets
-      const { data: assetsData } = await supabase
+      const { data: assetsData, error: assetsError } = await supabase
         .from('brand_assets')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
         .single();
 
+      if (assetsError) {
+        console.log('No existing brand assets found or error:', assetsError);
+      }
+
       if (assetsData) {
+        console.log('Loaded brand assets:', {
+          colorsCount: assetsData.colours?.length || 0,
+          fontsCount: assetsData.fonts?.length || 0,
+          hasLogo: !!assetsData.logo_url,
+          imagesCount: assetsData.images?.length || 0
+        });
         setColours(assetsData.colours || ['']);
         setFonts(assetsData.fonts || ['']);
         setLogoUrl(assetsData.logo_url);
         setExistingImages(assetsData.images || []);
+      } else {
+        console.log('No brand assets data returned');
       }
 
       // Load brand voice
-      const { data: voiceData } = await supabase
+      const { data: voiceData, error: voiceError } = await supabase
         .from('brand_voice')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
         .single();
 
+      if (voiceError) {
+        console.log('No existing brand voice found or error:', voiceError);
+      }
+
       if (voiceData) {
+        console.log('Loaded brand voice:', {
+          hasTone: !!voiceData.tone,
+          hasBio: !!voiceData.bio,
+          keywordsCount: voiceData.keywords?.length || 0,
+          hasAudience: !!voiceData.audience
+        });
         setTone(voiceData.tone || '');
         setBio(voiceData.bio || '');
         setKeywords(voiceData.keywords || ['']);
         setAudience(voiceData.audience || '');
         setCompetitors(voiceData.competitors || ['']);
+      } else {
+        console.log('No brand voice data returned');
       }
     } catch (error) {
       console.error('Error loading data:', error);
@@ -193,7 +219,10 @@ export default function BrandDNA() {
       setAiLoading(true);
 
       // Clear all existing state before generating new data
-      console.log('Resetting UI state before AI generation...');
+      console.log('=== Starting fresh Brand DNA generation ===');
+      console.log('Website URL:', websiteUrl);
+      console.log('Clearing existing UI state...');
+      
       setLogoUrl(null);
       setExistingImages([]);
       setColours(['']);
@@ -204,6 +233,8 @@ export default function BrandDNA() {
       setAudience('');
       setCompetitors(['']);
 
+      console.log('Calling generate-brand-dna edge function...');
+      
       // Call edge function - it will handle database reset and fresh generation
       const { data, error } = await supabase.functions.invoke('generate-brand-dna', {
         body: {
@@ -213,20 +244,36 @@ export default function BrandDNA() {
         }
       });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Edge function error:', error);
+        throw error;
+      }
 
-      console.log('AI generation completed, reloading fresh data from database...');
+      console.log('Edge function completed successfully');
+      console.log('Generated data preview:', {
+        colorsCount: data?.colours?.length || 0,
+        fontsCount: data?.fonts?.length || 0,
+        hasLogoUrl: !!data?.logo_url,
+        imagesCount: data?.images?.length || 0
+      });
+
+      // Wait a moment for database to fully update
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      console.log('Reloading fresh data from database...');
 
       // Reload FRESH data from database (after backend has reset and populated it)
       await loadExistingData();
       await refreshWorkspaces();
+
+      console.log('=== Brand DNA generation complete ===');
 
       toast({
         title: "Success",
         description: "Brand DNA generated with AI - all data has been refreshed"
       });
     } catch (error: any) {
-      console.error('AI generation error:', error);
+      console.error('=== AI generation error ===', error);
       toast({
         title: "Error",
         description: error.message || "Failed to generate Brand DNA",

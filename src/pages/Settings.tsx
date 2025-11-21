@@ -55,15 +55,14 @@ export default function Settings() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const { data, error } = await supabase
-        .from('user_integrations')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('platform', 'linkedin')
-        .maybeSingle();
+      // Use the secure RPC function that doesn't expose access tokens
+      const { data, error } = await supabase.rpc('get_user_integrations_safe');
 
       if (error) throw error;
-      setLinkedinIntegration(data);
+      
+      // Find the LinkedIn integration from the safe data
+      const linkedinData = data?.find((integration: any) => integration.platform === 'linkedin');
+      setLinkedinIntegration(linkedinData || null);
     } catch (error) {
       console.error('Error fetching integrations:', error);
     } finally {

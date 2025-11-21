@@ -395,6 +395,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_user_integrations_safe: {
+        Args: never
+        Returns: {
+          created_at: string
+          expires_at: string
+          id: string
+          platform: string
+          platform_user_id: string
+          platform_username: string
+          updated_at: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

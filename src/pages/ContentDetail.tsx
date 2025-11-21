@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download, LayoutTemplate } from "lucide-react";
 import { SchedulePostDialog } from "@/components/SchedulePostDialog";
+import { TemplateRenderer } from "@/components/TemplateRenderer";
 
 interface ContentDetail {
   id: string;

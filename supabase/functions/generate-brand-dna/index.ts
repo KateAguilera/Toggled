@@ -457,8 +457,77 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
+    // === STEP 1: COMPLETE DATA RESET ===
+    console.log('=== STEP 1: Resetting existing Brand DNA data ===');
+    
+    // Delete existing brand_assets
+    const { error: deleteAssetsError } = await supabase
+      .from('brand_assets')
+      .delete()
+      .eq('workspace_id', workspace_id);
+    
+    if (deleteAssetsError) {
+      console.error('Error deleting brand_assets:', deleteAssetsError);
+    } else {
+      console.log('✓ Deleted existing brand_assets');
+    }
+
+    // Delete existing brand_voice
+    const { error: deleteVoiceError } = await supabase
+      .from('brand_voice')
+      .delete()
+      .eq('workspace_id', workspace_id);
+    
+    if (deleteVoiceError) {
+      console.error('Error deleting brand_voice:', deleteVoiceError);
+    } else {
+      console.log('✓ Deleted existing brand_voice');
+    }
+
+    // === STEP 2: CREATE FRESH BLANK ROWS ===
+    console.log('=== STEP 2: Creating fresh blank rows ===');
+    
+    // Create blank brand_assets row
+    const { error: insertAssetsError } = await supabase
+      .from('brand_assets')
+      .insert({
+        workspace_id,
+        logo_url: null,
+        images: [],
+        colours: [],
+        fonts: []
+      });
+    
+    if (insertAssetsError) {
+      console.error('Error creating blank brand_assets:', insertAssetsError);
+      throw new Error(`Failed to create blank brand_assets: ${insertAssetsError.message}`);
+    } else {
+      console.log('✓ Created blank brand_assets row');
+    }
+
+    // Create blank brand_voice row
+    const { error: insertVoiceError } = await supabase
+      .from('brand_voice')
+      .insert({
+        workspace_id,
+        tone: null,
+        keywords: [],
+        bio: null,
+        audience: null,
+        competitors: null
+      });
+    
+    if (insertVoiceError) {
+      console.error('Error creating blank brand_voice:', insertVoiceError);
+      throw new Error(`Failed to create blank brand_voice: ${insertVoiceError.message}`);
+    } else {
+      console.log('✓ Created blank brand_voice row');
+    }
+
     console.log('API Key found, preparing prompt...');
 
+    // === STEP 3: SCRAPE WEBSITE (FRESH DATA ONLY) ===
+    console.log('=== STEP 3: Starting fresh website scraping ===');
     let scrapedData: ScrapedData | null = null;
     let uploadedLogoUrls: string[] = [];
     let uploadedImageUrls: string[] = [];
@@ -638,44 +707,54 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
       throw new Error(`Failed to parse AI response as JSON: ${errorMsg}`);
     }
 
-    console.log('Updating database...');
+    // === STEP 4: UPDATE BLANK ROWS WITH FRESH DATA ===
+    console.log('=== STEP 4: Updating database with fresh scraped data ===');
 
-    // Upsert brand assets
-    console.log('Upserting brand_assets...');
+    // Update brand_assets with fresh data
+    console.log('Updating brand_assets...');
     const { error: assetsError } = await supabase
       .from('brand_assets')
-      .upsert({
-        workspace_id: workspace_id,
+      .update({
         colours: brandData.colours || [],
         fonts: brandData.fonts || [],
         logo_url: uploadedLogoUrls[0] || null,
         images: uploadedImageUrls,
-      }, { onConflict: 'workspace_id' });
+      })
+      .eq('workspace_id', workspace_id);
 
     if (assetsError) {
       console.error('Error updating brand_assets:', assetsError);
       throw new Error(`Database error (brand_assets): ${assetsError.message}`);
     }
+    console.log('✓ Updated brand_assets with fresh data');
 
-    // Upsert brand voice
-    console.log('Upserting brand_voice...');
+    // === STEP 5: UPDATE BRAND VOICE WITH AI-GENERATED DATA ===
+    console.log('=== STEP 5: Updating brand_voice with AI-generated data ===');
     const { error: voiceError } = await supabase
       .from('brand_voice')
-      .upsert({
-        workspace_id: workspace_id,
+      .update({
         tone: brandData.tone || null,
         bio: brandData.bio || null,
         keywords: brandData.keywords || [],
         audience: brandData.audience || null,
         competitors: null,
-      }, { onConflict: 'workspace_id' });
+      })
+      .eq('workspace_id', workspace_id);
 
     if (voiceError) {
       console.error('Error updating brand_voice:', voiceError);
       throw new Error(`Database error (brand_voice): ${voiceError.message}`);
     }
+    console.log('✓ Updated brand_voice with fresh data');
 
     console.log('=== Brand DNA Generation Completed Successfully ===');
+    console.log('Final Summary:', {
+      logosUploaded: uploadedLogoUrls.length,
+      imagesUploaded: uploadedImageUrls.length,
+      colorsSet: brandData.colours?.length || 0,
+      fontsSet: brandData.fonts?.length || 0,
+      voiceDataSet: !!(brandData.tone && brandData.bio && brandData.audience)
+    });
 
     return new Response(
       JSON.stringify({

@@ -34,11 +34,15 @@ Deno.serve(async (req) => {
     }
 
     // Exchange code for access token
-    const clientId = Deno.env.get('LINKEDIN_CLIENT_ID');
+    const clientId = '78fh5zcxm5bwq5'; // LinkedIn OAuth Client ID (public, consistent with frontend)
     const clientSecret = Deno.env.get('LINKEDIN_CLIENT_SECRET');
     const redirectUri = `${Deno.env.get('SUPABASE_URL')}/functions/v1/linkedin-oauth-callback`;
 
-    console.log('Exchanging code for token with redirect_uri:', redirectUri);
+    console.log('Token exchange configuration:', {
+      clientId,
+      redirectUri,
+      hasClientSecret: !!clientSecret
+    });
 
     const tokenResponse = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
       method: 'POST',

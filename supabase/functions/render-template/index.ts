@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
+import { createCanvas, loadImage } from "https://deno.land/x/canvas@v1.4.1/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -327,6 +328,176 @@ Purpose: Background accent or decorative element`;
       generatedImages,
     };
 
+    // Composite the final rendered template
+    console.log("Compositing template with all elements...");
+    let finalRenderedImageUrl = null;
+
+    try {
+      const canvas = createCanvas(layout.canvasWidth, layout.canvasHeight);
+      const ctx = canvas.getContext("2d");
+
+      // Draw background
+      if (layout.backgroundStyle === "solid") {
+        ctx.fillStyle = layout.backgroundColor || brandColors[0] || "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else if (layout.backgroundStyle === "gradient" && layout.gradientColors?.length === 2) {
+        const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        gradient.addColorStop(0, layout.gradientColors[0]);
+        gradient.addColorStop(1, layout.gradientColors[1]);
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      // Helper to wrap text
+      const wrapText = (text: string, maxWidth: number): string[] => {
+        const words = text.split(" ");
+        const lines: string[] = [];
+        let currentLine = words[0];
+
+        for (let i = 1; i < words.length; i++) {
+          const word = words[i];
+          const width = ctx.measureText(currentLine + " " + word).width;
+          if (width < maxWidth) {
+            currentLine += " " + word;
+          } else {
+            lines.push(currentLine);
+            currentLine = word;
+          }
+        }
+        lines.push(currentLine);
+        return lines;
+      };
+
+      // Draw main image
+      if (renderData.assets.mainImageUrl && layout.mainImage) {
+        const img = await loadImage(renderData.assets.mainImageUrl);
+        ctx.drawImage(
+          img,
+          layout.mainImage.x,
+          layout.mainImage.y,
+          layout.mainImage.width,
+          layout.mainImage.height
+        );
+      }
+
+      // Draw secondary image
+      if (renderData.assets.secondaryImageUrl && layout.secondaryImage) {
+        const img = await loadImage(renderData.assets.secondaryImageUrl);
+        ctx.drawImage(
+          img,
+          layout.secondaryImage.x,
+          layout.secondaryImage.y,
+          layout.secondaryImage.width,
+          layout.secondaryImage.height
+        );
+      }
+
+      // Draw tertiary image
+      if (renderData.assets.tertiaryImageUrl && layout.tertiaryImage) {
+        const img = await loadImage(renderData.assets.tertiaryImageUrl);
+        ctx.drawImage(
+          img,
+          layout.tertiaryImage.x,
+          layout.tertiaryImage.y,
+          layout.tertiaryImage.width,
+          layout.tertiaryImage.height
+        );
+      }
+
+      // Draw logo
+      if (renderData.assets.logoUrl && layout.logo) {
+        const img = await loadImage(renderData.assets.logoUrl);
+        ctx.drawImage(
+          img,
+          layout.logo.x,
+          layout.logo.y,
+          layout.logo.width,
+          layout.logo.height
+        );
+      }
+
+      // Draw headline
+      if (headline && layout.headline) {
+        ctx.fillStyle = layout.headline.color || brandColors[0] || "#000000";
+        ctx.font = `${layout.headline.fontSize || 32}px ${layout.headline.fontFamily || "Arial"}`;
+        ctx.textAlign = layout.headline.textAlign || "left";
+        
+        const lines = wrapText(headline, layout.headline.width || 400);
+        lines.forEach((line, i) => {
+          ctx.fillText(
+            line,
+            layout.headline.x,
+            layout.headline.y + i * (layout.headline.fontSize || 32) * 1.2
+          );
+        });
+      }
+
+      // Draw body
+      if (body && layout.body) {
+        ctx.fillStyle = layout.body.color || brandColors[1] || "#333333";
+        ctx.font = `${layout.body.fontSize || 16}px ${layout.body.fontFamily || "Arial"}`;
+        ctx.textAlign = layout.body.textAlign || "left";
+        
+        const lines = wrapText(body, layout.body.width || 400);
+        lines.forEach((line, i) => {
+          ctx.fillText(
+            line,
+            layout.body.x,
+            layout.body.y + i * (layout.body.fontSize || 16) * 1.4
+          );
+        });
+      }
+
+      // Draw CTA
+      if (ctaText && layout.cta) {
+        // Draw CTA background
+        ctx.fillStyle = layout.cta.backgroundColor || brandColors[2] || "#0066cc";
+        ctx.fillRect(
+          layout.cta.x,
+          layout.cta.y,
+          layout.cta.width || 150,
+          layout.cta.height || 40
+        );
+
+        // Draw CTA text
+        ctx.fillStyle = layout.cta.color || "#ffffff";
+        ctx.font = `${layout.cta.fontSize || 18}px ${layout.cta.fontFamily || "Arial"}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(
+          ctaText,
+          layout.cta.x + (layout.cta.width || 150) / 2,
+          layout.cta.y + (layout.cta.height || 40) / 2
+        );
+      }
+
+      // Convert canvas to buffer
+      const buffer = canvas.toBuffer("image/png");
+      
+      // Upload final composited image
+      const finalImagePath = `${userId}/${Date.now()}-final-rendered.png`;
+      
+      const { error: uploadError } = await supabaseClient.storage
+        .from('brand-assets')
+        .upload(finalImagePath, buffer, {
+          contentType: 'image/png',
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error("Failed to upload final rendered image:", uploadError);
+      } else {
+        const { data: { publicUrl } } = supabaseClient.storage
+          .from('brand-assets')
+          .getPublicUrl(finalImagePath);
+        
+        finalRenderedImageUrl = publicUrl;
+        console.log("Final rendered template uploaded:", publicUrl);
+      }
+    } catch (error) {
+      console.error("Error compositing template:", error);
+    }
+
     // Save to generated_content table
     const { data: contentRecord, error: insertError } = await supabaseClient
       .from("generated_content")
@@ -340,7 +511,7 @@ Purpose: Background accent or decorative element`;
         cta: ctaText || "Learn More",
         hashtags: brandVoice?.keywords?.map((k: string) => `#${k}`).join(" ") || "",
         image_prompt: contentPrompt || `Visual template: ${layout.canvasWidth}x${layout.canvasHeight}`,
-        generated_image_url: mainImageUrl || null,
+        generated_image_url: finalRenderedImageUrl || mainImageUrl || null,
         template_id: null,
         render_data: renderData,
       })
@@ -359,7 +530,8 @@ Purpose: Background accent or decorative element`;
         success: true,
         contentId: contentRecord.id,
         renderData,
-        message: "Images generated successfully"
+        finalImageUrl: finalRenderedImageUrl,
+        message: "Template rendered successfully"
       }),
       { 
         headers: { ...corsHeaders, "Content-Type": "application/json" },

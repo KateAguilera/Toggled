@@ -11,103 +11,140 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { brandId, brandName, logoUrl, colours, toneOfVoice, brandStory, brandImages } = await req.json();
-    console.log('Generating Brand DNA for:', brandName);
+    const { workspace_id, website_url, brand_description } = await req.json();
+    
+    console.log('Generating Brand DNA for workspace:', workspace_id);
 
-    const openAIApiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openAIApiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    if (!workspace_id) {
+      throw new Error('workspace_id is required');
     }
 
-    // Build structured brand data for AI
-    const brandData = {
-      name: brandName,
-      logo: logoUrl || 'Not provided',
-      colors: colours || 'Not specified',
-      tone: toneOfVoice || 'Not specified',
-      story: brandStory || 'Not provided',
-      imageCount: brandImages?.length || 0
-    };
+    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
+    if (!lovableApiKey) {
+      throw new Error('LOVABLE_API_KEY is not configured');
+    }
 
-    const prompt = `You are a world-class brand strategist. Based on the following brand information, create a comprehensive Brand DNA document (2-3 detailed paragraphs) that will serve as the foundation for all future content creation.
+    // Create prompt based on what user provided
+    let prompt = '';
+    if (website_url) {
+      prompt = `Analyze the brand at ${website_url} and extract the following information in JSON format:
+{
+  "colours": ["color1", "color2", "color3"],
+  "fonts": ["font1", "font2"],
+  "tone": "description of tone and voice",
+  "bio": "short brand description",
+  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"]
+}
 
-Brand Information:
-- Brand Name: ${brandData.name}
-- Brand Colors: ${brandData.colors}
-- Tone of Voice: ${brandData.tone}
-- Brand Story: ${brandData.story}
-- Visual Assets: ${brandData.imageCount} brand images, ${brandData.logo !== 'Not provided' ? 'logo provided' : 'no logo'}
+Extract:
+- colours: Main brand colors (hex codes or color names)
+- fonts: Font families used
+- tone: Brand's tone of voice and communication style
+- bio: A concise brand description (2-3 sentences)
+- keywords: 5 key words that define the brand
 
-Your Brand DNA should include:
+Return only valid JSON, no additional text.`;
+    } else if (brand_description) {
+      prompt = `Based on this brand description: "${brand_description}", generate brand DNA information in JSON format:
+{
+  "colours": ["color1", "color2", "color3"],
+  "fonts": ["font1", "font2"],
+  "tone": "description of tone and voice",
+  "bio": "enhanced brand description",
+  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"]
+}
 
-1. BRAND ESSENCE (First Paragraph):
-   - Core brand purpose and mission
-   - Unique value proposition
-   - Brand personality traits and characteristics
-   - Emotional connection points with the audience
+Create:
+- colours: Suggest 3-5 brand colors that would fit this brand
+- fonts: Suggest 2-3 font families that match the brand's personality
+- tone: Define the brand's tone of voice and communication style
+- bio: Expand the description into a compelling 2-3 sentence brand bio
+- keywords: Extract or create 5 key words that define the brand
 
-2. TARGET AUDIENCE & VOICE (Second Paragraph):
-   - Detailed target audience profile
-   - Communication style and tone guidelines
-   - Language preferences and vocabulary
-   - Content themes and messaging pillars
+Return only valid JSON, no additional text.`;
+    } else {
+      throw new Error('Either website_url or brand_description is required');
+    }
 
-3. CONTENT STRATEGY & VISUAL IDENTITY (Third Paragraph):
-   - Content creation approach and style
-   - Visual identity guidelines based on provided colors
-   - How to maintain brand consistency
-   - Key differentiators in the market
-
-Make it specific, actionable, and rich with detail. This Brand DNA will be used to generate all future content, so ensure it captures the essence of ${brandData.name} comprehensively.`;
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${openAIApiKey}`,
+        'Authorization': `Bearer ${lovableApiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
+        model: 'google/gemini-2.5-flash',
         messages: [
           { 
             role: 'system', 
-            content: 'You are an expert brand strategist who creates comprehensive, detailed brand DNA documents that serve as the foundation for all brand communications.' 
+            content: 'You are a brand strategist who extracts and generates brand DNA information. Always return valid JSON only.' 
           },
           { role: 'user', content: prompt }
         ],
-        max_completion_tokens: 1200,
       }),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('OpenAI API error:', response.status, errorText);
-      throw new Error(`OpenAI API error: ${response.status}`);
+      console.error('Lovable AI API error:', response.status, errorText);
+      throw new Error(`AI API error: ${response.status}`);
     }
 
     const data = await response.json();
-    const brandDNA = data.choices[0].message.content;
+    const aiResponse = data.choices[0].message.content;
+    
+    console.log('AI Response:', aiResponse);
 
-    // Update the brand with the generated DNA
+    // Parse the JSON response
+    let brandData;
+    try {
+      // Remove markdown code blocks if present
+      const jsonStr = aiResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+      brandData = JSON.parse(jsonStr);
+    } catch (parseError) {
+      console.error('Failed to parse AI response:', aiResponse);
+      throw new Error('Failed to parse AI response as JSON');
+    }
+
+    // Update database with the generated brand DNA
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    const { error: updateError } = await supabase
-      .from('brands')
-      .update({ brand_kit_json: brandDNA })
-      .eq('id', brandId);
+    // Upsert brand assets
+    const { error: assetsError } = await supabase
+      .from('brand_assets')
+      .upsert({
+        workspace_id: workspace_id,
+        colours: brandData.colours || [],
+        fonts: brandData.fonts || []
+      }, { onConflict: 'workspace_id' });
 
-    if (updateError) {
-      console.error('Error updating brand:', updateError);
-      throw updateError;
+    if (assetsError) {
+      console.error('Error updating brand_assets:', assetsError);
+      throw assetsError;
     }
 
-    console.log('Successfully generated Brand DNA');
+    // Upsert brand voice
+    const { error: voiceError } = await supabase
+      .from('brand_voice')
+      .upsert({
+        workspace_id: workspace_id,
+        tone: brandData.tone || null,
+        bio: brandData.bio || null,
+        keywords: brandData.keywords || []
+      }, { onConflict: 'workspace_id' });
+
+    if (voiceError) {
+      console.error('Error updating brand_voice:', voiceError);
+      throw voiceError;
+    }
+
+    console.log('Successfully generated and saved Brand DNA');
 
     return new Response(
-      JSON.stringify({ brandDNA }),
+      JSON.stringify(brandData),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {

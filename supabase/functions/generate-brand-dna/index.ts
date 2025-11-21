@@ -11,6 +11,7 @@ interface ScrapedData {
   description: string;
   images: string[];
   logoUrl: string | null;
+  logoUrls: string[];
   textContent: string;
   colors: string[];
 }
@@ -69,46 +70,105 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     }
   });
 
-  // Look for logo (common patterns)
-  let logoUrl: string | null = null;
+  // Look for logo (common patterns) - get all variations
+  const logoUrls: string[] = [];
   const logoSelectors = [
     'img[alt*="logo" i]',
     'img[class*="logo" i]',
     'img[id*="logo" i]',
     '.logo img',
     '#logo img',
-    'header img:first-of-type',
+    'header img',
+    'nav img',
+    '[class*="header"] img',
   ];
 
+  const seenLogoUrls = new Set<string>();
   for (const selector of logoSelectors) {
-    const logoEl = doc.querySelector(selector);
-    if (logoEl) {
+    const logoElements = doc.querySelectorAll(selector);
+    logoElements.forEach((logoEl) => {
       const src = (logoEl as any).getAttribute?.('src');
       if (src) {
         try {
-          logoUrl = new URL(src, url).href;
-          break;
+          const absoluteUrl = new URL(src, url).href;
+          if (!seenLogoUrls.has(absoluteUrl)) {
+            seenLogoUrls.add(absoluteUrl);
+            logoUrls.push(absoluteUrl);
+          }
         } catch (e) {
           console.log('Invalid logo URL:', src);
         }
       }
-    }
+    });
   }
+
+  // Filter images to exclude logos and get more varied content
+  const contentImages: string[] = [];
+  const logoUrlSet = new Set(logoUrls);
+  
+  imgElements.forEach((img) => {
+    const src = (img as any).getAttribute?.('src');
+    if (src) {
+      try {
+        const absoluteUrl = new URL(src, url).href;
+        // Skip if it's a logo, icon, or very small image
+        const isLogo = logoUrlSet.has(absoluteUrl) || 
+                       src.includes('logo') || 
+                       src.includes('icon') ||
+                       src.includes('favicon');
+        
+        if (!isLogo && !images.includes(absoluteUrl)) {
+          contentImages.push(absoluteUrl);
+        }
+      } catch (e) {
+        console.log('Invalid image URL:', src);
+      }
+    }
+  });
+
+  // Extract colors from various sources
+  const extractedColors: string[] = [];
+  
+  // Get theme color
+  if (themeColor) extractedColors.push(themeColor);
+  
+  // Try to extract from inline styles and CSS
+  const styleElements = doc.querySelectorAll('[style]');
+  styleElements.forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)/g);
+    if (colorMatches) {
+      colorMatches.forEach((color: string) => {
+        if (!extractedColors.includes(color)) {
+          extractedColors.push(color);
+        }
+      });
+    }
+  });
 
   // Extract text content from main sections
   const mainContent = doc.querySelector('main')?.textContent || 
                       doc.querySelector('body')?.textContent || '';
   const textContent = mainContent.slice(0, 5000); // Limit to first 5000 chars
 
-  console.log('Scraped data:', { title, description, imageCount: images.length, logoUrl, textLength: textContent.length });
+  console.log('Scraped data:', { 
+    title, 
+    description, 
+    imageCount: contentImages.length,
+    logoCount: logoUrls.length,
+    logoUrls: logoUrls.slice(0, 3),
+    colorCount: extractedColors.length,
+    textLength: textContent.length 
+  });
 
   return {
     title,
     description,
-    images: images.slice(0, 10), // Limit to first 10 images
-    logoUrl,
+    images: contentImages.slice(0, 10), // Get 10 content images
+    logoUrl: logoUrls[0] || null, // Primary logo
+    logoUrls: logoUrls.slice(0, 5), // Up to 5 logo variations
     textContent,
-    colors,
+    colors: extractedColors.slice(0, 10), // Limit colors
   };
 }
 
@@ -180,7 +240,7 @@ Deno.serve(async (req) => {
     console.log('API Key found, preparing prompt...');
 
     let scrapedData: ScrapedData | null = null;
-    let uploadedLogoUrl: string | null = null;
+    let uploadedLogoUrls: string[] = [];
     let uploadedImageUrls: string[] = [];
 
     // Scrape website if URL provided
@@ -188,18 +248,19 @@ Deno.serve(async (req) => {
       try {
         scrapedData = await scrapeWebsite(website_url);
         
-        // Upload logo if found
-        if (scrapedData.logoUrl) {
-          uploadedLogoUrl = await uploadImageToStorage(
+        // Upload all logo variations
+        for (let i = 0; i < Math.min(5, scrapedData.logoUrls.length); i++) {
+          const uploadedUrl = await uploadImageToStorage(
             supabase,
-            scrapedData.logoUrl,
+            scrapedData.logoUrls[i],
             workspace_id,
-            'logo.png'
+            `logo-${i + 1}.png`
           );
+          if (uploadedUrl) uploadedLogoUrls.push(uploadedUrl);
         }
 
-        // Upload first 3 images
-        for (let i = 0; i < Math.min(3, scrapedData.images.length); i++) {
+        // Upload 10 content images
+        for (let i = 0; i < Math.min(10, scrapedData.images.length); i++) {
           const uploadedUrl = await uploadImageToStorage(
             supabase,
             scrapedData.images[i],
@@ -209,7 +270,7 @@ Deno.serve(async (req) => {
           if (uploadedUrl) uploadedImageUrls.push(uploadedUrl);
         }
 
-        console.log('Assets uploaded:', { logoUrl: uploadedLogoUrl, imageCount: uploadedImageUrls.length });
+        console.log('Assets uploaded:', { logoCount: uploadedLogoUrls.length, imageCount: uploadedImageUrls.length });
       } catch (scrapeError) {
         console.error('Error scraping website:', scrapeError);
         // Continue with AI analysis even if scraping fails
@@ -225,20 +286,12 @@ Website: ${website_url}
 Title: ${scrapedData.title}
 Description: ${scrapedData.description}
 Content Sample: ${scrapedData.textContent.slice(0, 2000)}
+Detected Colors: ${scrapedData.colors.join(', ')}
 
 Extract:
-{
-  "colours": ["color1", "color2", "color3"],
-  "fonts": ["font1", "font2"],
-  "tone": "description of tone and voice",
-  "bio": "short brand description",
-  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"]
-}
-
-Extract:
-- colours: Main brand colors (hex codes or color names)
-- fonts: Font families used
-- tone: Brand's tone of voice and communication style
+- colours: Main brand colors as hex codes (use detected colors as a starting point, refine to actual brand palette)
+- fonts: Font families used on the website
+- tone: Brand's tone of voice and communication style based on the content
 - bio: A concise brand description (2-3 sentences)
 - keywords: 5 key words that define the brand
 
@@ -330,7 +383,7 @@ Return only valid JSON, no additional text.`;
         workspace_id: workspace_id,
         colours: brandData.colours || [],
         fonts: brandData.fonts || [],
-        logo_url: uploadedLogoUrl,
+        logo_url: uploadedLogoUrls[0] || null,
         images: uploadedImageUrls,
       }, { onConflict: 'workspace_id' });
 
@@ -360,7 +413,8 @@ Return only valid JSON, no additional text.`;
     return new Response(
       JSON.stringify({
         ...brandData,
-        logo_url: uploadedLogoUrl,
+        logo_url: uploadedLogoUrls[0] || null,
+        logo_urls: uploadedLogoUrls,
         images: uploadedImageUrls,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

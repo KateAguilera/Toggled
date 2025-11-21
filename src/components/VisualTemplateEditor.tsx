@@ -57,7 +57,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
     reader.readAsDataURL(file);
   };
 
-  const renderPreview = () => {
+  const renderPreview = async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -90,26 +90,36 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
       );
     }
 
-    // Helper to draw image
-    const drawImage = (imageUrl: string | null, slot: any) => {
-      if (!imageUrl || !slot) return;
-      
-      const img = new Image();
-      img.onload = () => {
-        if (slot.opacity !== undefined) {
-          ctx.globalAlpha = slot.opacity;
+    // Helper to draw image with promise
+    const drawImage = (imageUrl: string | null, slot: any): Promise<void> => {
+      return new Promise((resolve) => {
+        if (!imageUrl || !slot) {
+          resolve();
+          return;
         }
-        ctx.drawImage(img, slot.x, slot.y, slot.width, slot.height);
-        ctx.globalAlpha = 1;
-      };
-      img.src = imageUrl;
+        
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          if (slot.opacity !== undefined) {
+            ctx.globalAlpha = slot.opacity;
+          }
+          ctx.drawImage(img, slot.x, slot.y, slot.width, slot.height);
+          ctx.globalAlpha = 1;
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = imageUrl;
+      });
     };
 
-    // Draw images
-    if (mainImage && layout.mainImage) drawImage(mainImage, layout.mainImage);
-    if (secondaryImage && layout.secondaryImage) drawImage(secondaryImage, layout.secondaryImage);
-    if (tertiaryImage && layout.tertiaryImage) drawImage(tertiaryImage, layout.tertiaryImage);
-    if (logoUrl && layout.logo) drawImage(logoUrl, layout.logo);
+    // Draw images - wait for all to load
+    await Promise.all([
+      mainImage && layout.mainImage ? drawImage(mainImage, layout.mainImage) : Promise.resolve(),
+      secondaryImage && layout.secondaryImage ? drawImage(secondaryImage, layout.secondaryImage) : Promise.resolve(),
+      tertiaryImage && layout.tertiaryImage ? drawImage(tertiaryImage, layout.tertiaryImage) : Promise.resolve(),
+      logoUrl && layout.logo ? drawImage(logoUrl, layout.logo) : Promise.resolve(),
+    ]);
 
     // Helper to draw text
     const drawText = (text: string, slot: any) => {
@@ -141,42 +151,40 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
       ctx.fillText(line, x, y + yOffset);
     };
 
-    // Draw text with slight delay to ensure images load first
-    setTimeout(() => {
-      if (headline && layout.headline) drawText(headline, layout.headline);
-      if (body && layout.body) drawText(body, layout.body);
+    // Draw text after images are loaded
+    if (headline && layout.headline) drawText(headline, layout.headline);
+    if (body && layout.body) drawText(body, layout.body);
+    
+    // Draw CTA button if exists
+    if (ctaText && layout.cta) {
+      ctx.fillStyle = layout.cta.backgroundColor || "#667eea";
+      ctx.fillRect(layout.cta.x, layout.cta.y, layout.cta.width, layout.cta.height);
       
-      // Draw CTA button if exists
-      if (ctaText && layout.cta) {
-        ctx.fillStyle = layout.cta.backgroundColor || "#667eea";
-        ctx.fillRect(layout.cta.x, layout.cta.y, layout.cta.width, layout.cta.height);
-        
-        ctx.fillStyle = layout.cta.color || "#ffffff";
-        ctx.font = `${layout.cta.fontWeight || 'bold'} ${layout.cta.fontSize || 18}px Inter`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(
-          ctaText,
-          layout.cta.x + layout.cta.width / 2,
-          layout.cta.y + layout.cta.height / 2
+      ctx.fillStyle = layout.cta.color || "#ffffff";
+      ctx.font = `${layout.cta.fontWeight || 'bold'} ${layout.cta.fontSize || 18}px Inter`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        ctaText,
+        layout.cta.x + layout.cta.width / 2,
+        layout.cta.y + layout.cta.height / 2
+      );
+    }
+
+    // Draw text overlay if exists
+    if (headline && layout.textOverlay) {
+      if (layout.textOverlay.backgroundColor) {
+        ctx.fillStyle = layout.textOverlay.backgroundColor;
+        const padding = layout.textOverlay.padding || 0;
+        ctx.fillRect(
+          layout.textOverlay.x - padding,
+          layout.textOverlay.y - padding,
+          layout.textOverlay.width + padding * 2,
+          layout.textOverlay.height + padding * 2
         );
       }
-
-      // Draw text overlay if exists
-      if (headline && layout.textOverlay) {
-        if (layout.textOverlay.backgroundColor) {
-          ctx.fillStyle = layout.textOverlay.backgroundColor;
-          const padding = layout.textOverlay.padding || 0;
-          ctx.fillRect(
-            layout.textOverlay.x - padding,
-            layout.textOverlay.y - padding,
-            layout.textOverlay.width + padding * 2,
-            layout.textOverlay.height + padding * 2
-          );
-        }
-        drawText(headline, layout.textOverlay);
-      }
-    }, 100);
+      drawText(headline, layout.textOverlay);
+    }
   };
 
   const handleGenerate = () => {

@@ -1,5 +1,11 @@
 project_id = "aunzzwkqjnyevbofqnch"
 
+[functions.linkedin-analytics]
+verify_jwt = true
+
+[functions.generate-post-suggestions]
+verify_jwt = true
+
 [functions.generate-brand-dna]
 verify_jwt = true
 

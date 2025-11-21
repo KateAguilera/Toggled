@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +19,7 @@ interface Brand {
 
 export default function Create() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [brands, setBrands] = useState<Brand[]>([]);
@@ -30,7 +31,12 @@ export default function Create() {
     if (user) {
       fetchBrands();
     }
-  }, [user]);
+    
+    // Check if we have a suggested prompt from navigation
+    if (location.state?.suggestedPrompt) {
+      setRequestText(location.state.suggestedPrompt);
+    }
+  }, [user, location]);
 
   const fetchBrands = async () => {
     try {

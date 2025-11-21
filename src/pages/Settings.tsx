@@ -83,16 +83,7 @@ export default function Settings() {
         return;
       }
 
-      const clientId = import.meta.env.VITE_LINKEDIN_CLIENT_ID; // LinkedIn client ID (public, not secret)
-      
-      if (!clientId) {
-        toast({
-          title: "Configuration Missing",
-          description: "LinkedIn client ID is not configured. Please add VITE_LINKEDIN_CLIENT_ID to your environment.",
-          variant: "destructive",
-        });
-        return;
-      }
+      const clientId = '78fh5zcxm5bwq5'; // LinkedIn OAuth Client ID (public)
       
       const redirectUri = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/linkedin-oauth-callback`;
       const scope = 'openid profile email w_member_social';

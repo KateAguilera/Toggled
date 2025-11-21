@@ -17,6 +17,7 @@ interface EventDetailModalProps {
   onClose: () => void;
   onDelete: () => void;
   onUpdate: () => void;
+  onStatusChange?: (newStatus: string) => void;
 }
 
 const PLATFORM_ICONS: Record<string, any> = {
@@ -25,7 +26,7 @@ const PLATFORM_ICONS: Record<string, any> = {
   LinkedIn: Linkedin,
 };
 
-export function EventDetailModal({ event, open, onClose, onDelete, onUpdate }: EventDetailModalProps) {
+export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onStatusChange }: EventDetailModalProps) {
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [editDate, setEditDate] = useState(format(event.start, "yyyy-MM-dd"));
@@ -185,6 +186,27 @@ export function EventDetailModal({ event, open, onClose, onDelete, onUpdate }: E
                   <span>{format(event.start, "HH:mm")}</span>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Status Change */}
+          {onStatusChange && (
+            <div>
+              <Label htmlFor="status">Change Status</Label>
+              <Select 
+                value={scheduledPost.status} 
+                onValueChange={(value) => onStatusChange(value)}
+              >
+                <SelectTrigger id="status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="scheduled">Scheduled</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="sent">Sent</SelectItem>
+                  <SelectItem value="failed">Failed</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
 

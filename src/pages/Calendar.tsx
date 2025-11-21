@@ -1,21 +1,31 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { Calendar as BigCalendar, momentLocalizer, View, Views } from "react-big-calendar";
+import withDragAndDrop from "react-big-calendar/lib/addons/dragAndDrop";
 import moment from "moment";
 import "react-big-calendar/lib/css/react-big-calendar.css";
+import "react-big-calendar/lib/addons/dragAndDrop/styles.css";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2, Instagram, Facebook, Linkedin } from "lucide-react";
+import { Loader2, Linkedin, Clock, CheckCircle, XCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EventDetailModal } from "@/components/EventDetailModal";
 import "./calendar.css";
 
 const localizer = momentLocalizer(moment);
+const DragAndDropCalendar = withDragAndDrop(BigCalendar);
 
 const PLATFORM_ICONS: Record<string, any> = {
-  Instagram: Instagram,
-  Facebook: Facebook,
-  LinkedIn: Linkedin,
+  linkedin: Linkedin,
+};
+
+const STATUS_CONFIG = {
+  scheduled: { icon: Clock, color: "bg-blue-500/10 text-blue-500 border-blue-500/20", label: "Scheduled" },
+  sent: { icon: CheckCircle, color: "bg-green-500/10 text-green-500 border-green-500/20", label: "Sent" },
+  failed: { icon: XCircle, color: "bg-red-500/10 text-red-500 border-red-500/20", label: "Failed" },
+  pending: { icon: Clock, color: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20", label: "Pending" },
 };
 
 interface Brand {
@@ -68,7 +78,6 @@ export default function Calendar() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      // Fetch brands
       const { data: brandsData, error: brandsError } = await supabase
         .from("brands")
         .select("id, brand_name, colours")
@@ -77,7 +86,6 @@ export default function Calendar() {
       if (brandsError) throw brandsError;
       setBrands(brandsData || []);
 
-      // Fetch scheduled posts
       const { data: postsData, error: postsError } = await supabase
         .from("scheduled_posts")
         .select("*")
@@ -86,10 +94,8 @@ export default function Calendar() {
       if (postsError) throw postsError;
       setScheduledPosts(postsData || []);
 
-      // Fetch content details
       const contentMap = new Map();
       
-      // Fetch generated content
       const generatedIds = postsData?.filter(p => p.generated_content_id).map(p => p.generated_content_id) || [];
       if (generatedIds.length > 0) {
         const { data: generatedData } = await supabase
@@ -100,7 +106,6 @@ export default function Calendar() {
         generatedData?.forEach(item => contentMap.set(item.id, item));
       }
 
-      // Fetch video content
       const videoIds = postsData?.filter(p => p.video_content_id).map(p => p.video_content_id) || [];
       if (videoIds.length > 0) {
         const { data: videoData } = await supabase
@@ -125,7 +130,7 @@ export default function Calendar() {
       const [year, month, day] = post.scheduled_date.split('-').map(Number);
       const [hour, minute] = post.scheduled_time.split(':').map(Number);
       const startDate = new Date(year, month - 1, day, hour, minute);
-      const endDate = new Date(startDate.getTime() + 60 * 60 * 1000); // 1 hour duration
+      const endDate = new Date(startDate.getTime() + 60 * 60 * 1000);
 
       const brand = brands.find(b => b.id === post.brand_id) || null;
       const contentId = post.generated_content_id || post.video_content_id;
@@ -146,36 +151,58 @@ export default function Calendar() {
   }, [scheduledPosts, brands, contents]);
 
   const eventStyleGetter = (event: CalendarEvent) => {
-    const brand = event.resource.brand;
     const status = event.resource.scheduledPost.status;
     
-    let backgroundColor = '#3174ad';
+    let backgroundColor = '#3b82f6';
     
-    if (brand?.colours) {
-      const colors = brand.colours.split(',').map(c => c.trim());
-      backgroundColor = colors[0] || backgroundColor;
-    }
-
-    // Status-based colors
     if (status === 'sent') {
-      backgroundColor = '#10b981'; // green
+      backgroundColor = '#10b981';
     } else if (status === 'failed') {
-      backgroundColor = '#ef4444'; // red
+      backgroundColor = '#ef4444';
     } else if (status === 'scheduled') {
-      backgroundColor = '#3b82f6'; // blue
+      backgroundColor = '#3b82f6';
     }
 
     return {
       style: {
         backgroundColor,
-        borderRadius: '4px',
+        borderRadius: '6px',
         opacity: 0.9,
         color: 'white',
         border: '0px',
         display: 'block',
+        fontSize: '12px',
+        padding: '2px 5px',
       },
     };
   };
+
+  const handleEventDrop = useCallback(async ({ event, start, end }: any) => {
+    try {
+      const newDate = moment(start).format('YYYY-MM-DD');
+      const newTime = moment(start).format('HH:mm:ss');
+
+      const { error } = await supabase
+        .from("scheduled_posts")
+        .update({
+          scheduled_date: newDate,
+          scheduled_time: newTime,
+        })
+        .eq("id", event.id);
+
+      if (error) throw error;
+
+      toast.success("Post rescheduled successfully!");
+      fetchData();
+    } catch (error: any) {
+      console.error("Error rescheduling:", error);
+      toast.error("Failed to reschedule post");
+    }
+  }, []);
+
+  const handleEventResize = useCallback(async ({ event, start, end }: any) => {
+    handleEventDrop({ event, start, end });
+  }, [handleEventDrop]);
 
   const handleSelectEvent = (event: CalendarEvent) => {
     setSelectedEvent(event);
@@ -201,6 +228,46 @@ export default function Calendar() {
     }
   };
 
+  const handleStatusChange = async (postId: string, newStatus: string) => {
+    try {
+      const { error } = await supabase
+        .from("scheduled_posts")
+        .update({ status: newStatus })
+        .eq("id", postId);
+
+      if (error) throw error;
+
+      toast.success("Status updated!");
+      fetchData();
+    } catch (error: any) {
+      console.error("Error updating status:", error);
+      toast.error("Failed to update status");
+    }
+  };
+
+  const CustomEvent = ({ event }: { event: CalendarEvent }) => {
+    const PlatformIcon = PLATFORM_ICONS[event.resource.scheduledPost.platform.toLowerCase()];
+    const statusConfig = STATUS_CONFIG[event.resource.scheduledPost.status as keyof typeof STATUS_CONFIG];
+    const StatusIcon = statusConfig?.icon;
+
+    return (
+      <div className="flex items-center gap-1 text-xs">
+        {PlatformIcon && <PlatformIcon className="h-3 w-3 flex-shrink-0" />}
+        {StatusIcon && <StatusIcon className="h-3 w-3 flex-shrink-0" />}
+        <span className="truncate">{event.resource.brand?.brand_name}</span>
+      </div>
+    );
+  };
+
+  const postsByStatus = useMemo(() => {
+    return scheduledPosts.reduce((acc, post) => {
+      const status = post.status;
+      if (!acc[status]) acc[status] = [];
+      acc[status].push(post);
+      return acc;
+    }, {} as Record<string, ScheduledPost[]>);
+  }, [scheduledPosts]);
+
   if (loading) {
     return (
       <AppLayout>
@@ -213,40 +280,109 @@ export default function Calendar() {
 
   return (
     <AppLayout>
-      <div className="p-8">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-foreground mb-2">Content Calendar</h1>
-          <p className="text-muted-foreground">View and manage all your scheduled posts</p>
+      <div className="p-8 flex gap-6">
+        {/* Status Panels */}
+        <div className="w-80 flex-shrink-0 space-y-4">
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-foreground mb-1">Status Panels</h2>
+            <p className="text-sm text-muted-foreground">Drag posts to change status</p>
+          </div>
+
+          {Object.entries(STATUS_CONFIG).map(([status, config]) => {
+            const posts = postsByStatus[status] || [];
+            const StatusIcon = config.icon;
+
+            return (
+              <Card key={status} className="border-2">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <StatusIcon className="h-4 w-4" />
+                    {config.label}
+                    <Badge variant="secondary" className="ml-auto">
+                      {posts.length}
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {posts.length === 0 ? (
+                    <p className="text-xs text-muted-foreground text-center py-4">No posts</p>
+                  ) : (
+                    posts.map((post) => {
+                      const brand = brands.find(b => b.id === post.brand_id);
+                      const PlatformIcon = PLATFORM_ICONS[post.platform.toLowerCase()];
+                      
+                      return (
+                        <div
+                          key={post.id}
+                          className="p-2 bg-muted/50 rounded border cursor-pointer hover:bg-muted transition-colors"
+                          onClick={() => {
+                            const event = events.find(e => e.id === post.id);
+                            if (event) handleSelectEvent(event);
+                          }}
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            {PlatformIcon && <PlatformIcon className="h-3 w-3" />}
+                            <span className="text-xs font-medium truncate">
+                              {brand?.brand_name || 'Unknown'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {moment(`${post.scheduled_date} ${post.scheduled_time}`).format('MMM D, h:mm A')}
+                          </p>
+                        </div>
+                      );
+                    })
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
 
-        <div className="bg-card rounded-lg border p-4" style={{ height: 'calc(100vh - 250px)', minHeight: '600px' }}>
-          <BigCalendar
-            localizer={localizer}
-            events={events}
-            startAccessor="start"
-            endAccessor="end"
-            view={view}
-            onView={setView}
-            date={date}
-            onNavigate={setDate}
-            eventPropGetter={eventStyleGetter}
-            onSelectEvent={handleSelectEvent}
-            views={[Views.MONTH, Views.WEEK, Views.DAY]}
-            popup
-            className="calendar-custom"
-          />
-        </div>
+        {/* Calendar */}
+        <div className="flex-1">
+          <div className="mb-6">
+            <h1 className="text-3xl font-bold text-foreground mb-2">Content Calendar</h1>
+            <p className="text-muted-foreground">Drag posts to reschedule or change status</p>
+          </div>
 
-        {selectedEvent && (
-          <EventDetailModal
-            event={selectedEvent}
-            open={!!selectedEvent}
-            onClose={() => setSelectedEvent(null)}
-            onDelete={handleDeleteEvent}
-            onUpdate={fetchData}
-          />
-        )}
+          <div className="bg-card rounded-lg border p-4" style={{ height: 'calc(100vh - 250px)', minHeight: '600px' }}>
+            <DragAndDropCalendar
+              localizer={localizer}
+              events={events}
+              startAccessor="start"
+              endAccessor="end"
+              view={view}
+              onView={setView}
+              date={date}
+              onNavigate={setDate}
+              eventPropGetter={eventStyleGetter}
+              onSelectEvent={handleSelectEvent}
+              onEventDrop={handleEventDrop}
+              onEventResize={handleEventResize}
+              views={[Views.MONTH, Views.WEEK, Views.DAY]}
+              popup
+              resizable
+              draggableAccessor={() => true}
+              className="calendar-custom"
+              components={{
+                event: CustomEvent,
+              }}
+            />
+          </div>
+        </div>
       </div>
+
+      {selectedEvent && (
+        <EventDetailModal
+          event={selectedEvent}
+          open={!!selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+          onDelete={handleDeleteEvent}
+          onUpdate={fetchData}
+          onStatusChange={(newStatus) => handleStatusChange(selectedEvent.id, newStatus)}
+        />
+      )}
     </AppLayout>
   );
 }

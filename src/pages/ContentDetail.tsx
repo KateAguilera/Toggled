@@ -22,6 +22,7 @@ interface ContentDetail {
   recommended_template_id: string;
   template_id: string;
   created_at: string;
+  render_data?: any;
   brands: {
     brand_name: string;
   };
@@ -305,7 +306,7 @@ export default function ContentDetail() {
                 <p className="text-sm text-muted-foreground italic">{content.image_prompt}</p>
               </div>
 
-              {content.generated_image_url && (
+              {content.generated_image_url && !content.render_data && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <Label className="text-sm font-semibold">Generated Image</Label>
@@ -322,6 +323,27 @@ export default function ContentDetail() {
                     src={content.generated_image_url} 
                     alt="Generated content" 
                     className="rounded-lg max-w-full border"
+                  />
+                </div>
+              )}
+
+              {content.render_data && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <Label className="text-sm font-semibold">Rendered Template</Label>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={downloadImage}
+                    >
+                      <Download className="h-4 w-4 mr-2" />
+                      Download
+                    </Button>
+                  </div>
+                  <TemplateRenderer
+                    layout={content.render_data.layout}
+                    assets={content.render_data.assets}
+                    content={content.render_data.content}
                   />
                 </div>
               )}

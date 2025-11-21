@@ -199,6 +199,7 @@ export type Database = {
           id: string
           image_prompt: string
           recommended_template_id: string | null
+          render_data: Json | null
           subheadline: string | null
           template_id: string | null
           user_id: string
@@ -216,6 +217,7 @@ export type Database = {
           id?: string
           image_prompt: string
           recommended_template_id?: string | null
+          render_data?: Json | null
           subheadline?: string | null
           template_id?: string | null
           user_id: string
@@ -233,6 +235,7 @@ export type Database = {
           id?: string
           image_prompt?: string
           recommended_template_id?: string | null
+          render_data?: Json | null
           subheadline?: string | null
           template_id?: string | null
           user_id?: string

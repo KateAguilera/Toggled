@@ -548,6 +548,33 @@ export type Database = {
           },
         ]
       }
+      visual_templates: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          layout: Json
+          name: string
+          preview_image_url: string | null
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          id?: string
+          layout: Json
+          name: string
+          preview_image_url?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          layout?: Json
+          name?: string
+          preview_image_url?: string | null
+        }
+        Relationships: []
+      }
       workspaces: {
         Row: {
           created_at: string

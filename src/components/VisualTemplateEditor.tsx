@@ -1,0 +1,339 @@
+import { useRef, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Upload, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+
+interface TemplateEditorProps {
+  layout: any;
+  logoUrl?: string;
+  onRender: (data: TemplateRenderData) => void;
+}
+
+export interface TemplateRenderData {
+  layout: any;
+  logoUrl?: string;
+  mainImageUrl?: string;
+  secondaryImageUrl?: string;
+  tertiaryImageUrl?: string;
+  headline: string;
+  body: string;
+  ctaText?: string;
+}
+
+export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEditorProps) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [mainImage, setMainImage] = useState<string | null>(null);
+  const [secondaryImage, setSecondaryImage] = useState<string | null>(null);
+  const [tertiaryImage, setTertiaryImage] = useState<string | null>(null);
+  const [headline, setHeadline] = useState(layout.headline?.placeholder || "");
+  const [body, setBody] = useState(layout.body?.placeholder || "");
+  const [ctaText, setCtaText] = useState(layout.cta?.placeholder || "");
+
+  useEffect(() => {
+    renderPreview();
+  }, [layout, logoUrl, mainImage, secondaryImage, tertiaryImage, headline, body, ctaText]);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, slot: 'main' | 'secondary' | 'tertiary') => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select an image file");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const imageUrl = event.target?.result as string;
+      if (slot === 'main') setMainImage(imageUrl);
+      if (slot === 'secondary') setSecondaryImage(imageUrl);
+      if (slot === 'tertiary') setTertiaryImage(imageUrl);
+      toast.success("Image loaded!");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const renderPreview = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    canvas.width = layout.canvasWidth;
+    canvas.height = layout.canvasHeight;
+
+    // Draw background
+    if (layout.backgroundStyle === "gradient" && layout.gradientColors) {
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      layout.gradientColors.forEach((color: string, i: number) => {
+        gradient.addColorStop(i / (layout.gradientColors.length - 1), color);
+      });
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.fillStyle = layout.backgroundColor || "#ffffff";
+    }
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Draw header bar if exists
+    if (layout.headerBar) {
+      ctx.fillStyle = layout.headerBar.backgroundColor;
+      ctx.fillRect(
+        layout.headerBar.x,
+        layout.headerBar.y,
+        layout.headerBar.width,
+        layout.headerBar.height
+      );
+    }
+
+    // Helper to draw image
+    const drawImage = (imageUrl: string | null, slot: any) => {
+      if (!imageUrl || !slot) return;
+      
+      const img = new Image();
+      img.onload = () => {
+        if (slot.opacity !== undefined) {
+          ctx.globalAlpha = slot.opacity;
+        }
+        ctx.drawImage(img, slot.x, slot.y, slot.width, slot.height);
+        ctx.globalAlpha = 1;
+      };
+      img.src = imageUrl;
+    };
+
+    // Draw images
+    if (mainImage && layout.mainImage) drawImage(mainImage, layout.mainImage);
+    if (secondaryImage && layout.secondaryImage) drawImage(secondaryImage, layout.secondaryImage);
+    if (tertiaryImage && layout.tertiaryImage) drawImage(tertiaryImage, layout.tertiaryImage);
+    if (logoUrl && layout.logo) drawImage(logoUrl, layout.logo);
+
+    // Helper to draw text
+    const drawText = (text: string, slot: any) => {
+      if (!text || !slot) return;
+
+      ctx.fillStyle = slot.color || "#000000";
+      ctx.font = `${slot.fontWeight || 'normal'} ${slot.fontSize || 20}px Inter`;
+      ctx.textAlign = (slot.align || 'left') as CanvasTextAlign;
+      
+      const x = slot.align === 'center' ? slot.x + slot.width / 2 : slot.x;
+      const y = slot.y + slot.fontSize;
+      
+      // Word wrap
+      const words = text.split(' ');
+      let line = '';
+      let yOffset = 0;
+      
+      for (const word of words) {
+        const testLine = line + word + ' ';
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > slot.width && line !== '') {
+          ctx.fillText(line, x, y + yOffset);
+          line = word + ' ';
+          yOffset += (slot.fontSize || 20) * (slot.lineHeight || 1.2);
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line, x, y + yOffset);
+    };
+
+    // Draw text with slight delay to ensure images load first
+    setTimeout(() => {
+      if (headline && layout.headline) drawText(headline, layout.headline);
+      if (body && layout.body) drawText(body, layout.body);
+      
+      // Draw CTA button if exists
+      if (ctaText && layout.cta) {
+        ctx.fillStyle = layout.cta.backgroundColor || "#667eea";
+        ctx.fillRect(layout.cta.x, layout.cta.y, layout.cta.width, layout.cta.height);
+        
+        ctx.fillStyle = layout.cta.color || "#ffffff";
+        ctx.font = `${layout.cta.fontWeight || 'bold'} ${layout.cta.fontSize || 18}px Inter`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          ctaText,
+          layout.cta.x + layout.cta.width / 2,
+          layout.cta.y + layout.cta.height / 2
+        );
+      }
+
+      // Draw text overlay if exists
+      if (headline && layout.textOverlay) {
+        if (layout.textOverlay.backgroundColor) {
+          ctx.fillStyle = layout.textOverlay.backgroundColor;
+          const padding = layout.textOverlay.padding || 0;
+          ctx.fillRect(
+            layout.textOverlay.x - padding,
+            layout.textOverlay.y - padding,
+            layout.textOverlay.width + padding * 2,
+            layout.textOverlay.height + padding * 2
+          );
+        }
+        drawText(headline, layout.textOverlay);
+      }
+    }, 100);
+  };
+
+  const handleGenerate = () => {
+    const data: TemplateRenderData = {
+      layout,
+      logoUrl,
+      mainImageUrl: mainImage || undefined,
+      secondaryImageUrl: secondaryImage || undefined,
+      tertiaryImageUrl: tertiaryImage || undefined,
+      headline,
+      body,
+      ctaText: ctaText || undefined,
+    };
+    onRender(data);
+  };
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      {/* Editor Panel */}
+      <div className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading">Content</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {layout.headline && (
+              <div>
+                <Label htmlFor="headline">Headline</Label>
+                <Input
+                  id="headline"
+                  value={headline}
+                  onChange={(e) => setHeadline(e.target.value)}
+                  placeholder={layout.headline.placeholder}
+                  className="mt-2"
+                />
+              </div>
+            )}
+
+            {layout.body && (
+              <div>
+                <Label htmlFor="body">Body Text</Label>
+                <Textarea
+                  id="body"
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  placeholder={layout.body.placeholder}
+                  className="mt-2 min-h-[100px]"
+                />
+              </div>
+            )}
+
+            {layout.cta && (
+              <div>
+                <Label htmlFor="cta">Call to Action</Label>
+                <Input
+                  id="cta"
+                  value={ctaText}
+                  onChange={(e) => setCtaText(e.target.value)}
+                  placeholder={layout.cta.placeholder}
+                  className="mt-2"
+                />
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading">Images</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {layout.mainImage && (
+              <div>
+                <Label htmlFor="mainImage">Main Image</Label>
+                <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                  <Input
+                    type="file"
+                    id="mainImage"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, 'main')}
+                    className="hidden"
+                  />
+                  <Label htmlFor="mainImage" className="cursor-pointer">
+                    <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">
+                      {mainImage ? "Change image" : "Click to upload"}
+                    </p>
+                  </Label>
+                </div>
+              </div>
+            )}
+
+            {layout.secondaryImage && (
+              <div>
+                <Label htmlFor="secondaryImage">Secondary Image</Label>
+                <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                  <Input
+                    type="file"
+                    id="secondaryImage"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, 'secondary')}
+                    className="hidden"
+                  />
+                  <Label htmlFor="secondaryImage" className="cursor-pointer">
+                    <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-xs text-muted-foreground">
+                      {secondaryImage ? "Change image" : "Click to upload"}
+                    </p>
+                  </Label>
+                </div>
+              </div>
+            )}
+
+            {layout.tertiaryImage && (
+              <div>
+                <Label htmlFor="tertiaryImage">Tertiary Image</Label>
+                <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                  <Input
+                    type="file"
+                    id="tertiaryImage"
+                    accept="image/*"
+                    onChange={(e) => handleImageUpload(e, 'tertiary')}
+                    className="hidden"
+                  />
+                  <Label htmlFor="tertiaryImage" className="cursor-pointer">
+                    <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+                    <p className="text-xs text-muted-foreground">
+                      {tertiaryImage ? "Change image" : "Click to upload"}
+                    </p>
+                  </Label>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Button onClick={handleGenerate} className="w-full shadow-glow" size="lg">
+          <Sparkles className="h-4 w-4 mr-2" />
+          Generate Final Image
+        </Button>
+      </div>
+
+      {/* Preview Panel */}
+      <div className="lg:sticky lg:top-8 h-fit">
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading">Live Preview</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <canvas
+              ref={canvasRef}
+              className="w-full h-auto rounded-lg shadow-xl border border-border"
+              style={{ aspectRatio: `${layout.canvasWidth} / ${layout.canvasHeight}` }}
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+};

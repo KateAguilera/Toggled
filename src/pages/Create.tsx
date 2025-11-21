@@ -9,14 +9,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { VisualTemplateEditor, TemplateRenderData } from "@/components/VisualTemplateEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2, Sparkles, Upload, Image, Film, Layers } from "lucide-react";
+import { Loader2, Sparkles, Upload, Image, Film, Layers, LayoutTemplate } from "lucide-react";
 
 interface Brand {
   id: string;
   brand_name: string;
+  logo_url?: string;
+}
+
+interface VisualTemplate {
+  id: string;
+  name: string;
+  category: string;
+  layout: any;
 }
 
 export default function Create() {
@@ -27,18 +36,27 @@ export default function Create() {
   const [loading, setLoading] = useState(false);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [selectedBrandId, setSelectedBrandId] = useState("");
+  const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
   const [contentType, setContentType] = useState<"static" | "carousel" | "video">("static");
   const [requestText, setRequestText] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [templateName, setTemplateName] = useState<string | null>(null);
+  const [visualTemplate, setVisualTemplate] = useState<VisualTemplate | null>(null);
+  const [useVisualEditor, setUseVisualEditor] = useState(false);
 
   useEffect(() => {
     if (user) {
       fetchBrands();
     }
-    // Pre-fill from template or AI suggestions
-    if (location.state?.templatePrompt) {
+    // Pre-fill from visual template
+    if (location.state?.visualTemplate) {
+      setVisualTemplate(location.state.visualTemplate);
+      setUseVisualEditor(true);
+      setContentType("static");
+    }
+    // Pre-fill from AI template or suggestions
+    else if (location.state?.templatePrompt) {
       setRequestText(location.state.templatePrompt);
       setTemplateName(location.state.templateName || null);
       if (location.state.contentType) {
@@ -53,13 +71,54 @@ export default function Create() {
     try {
       const { data, error } = await supabase
         .from("brands")
-        .select("id, brand_name")
+        .select("id, brand_name, logo_url")
         .eq("user_id", user?.id);
 
       if (error) throw error;
       setBrands(data || []);
     } catch (error: any) {
       toast.error("Error loading brands");
+    }
+  };
+
+  useEffect(() => {
+    if (selectedBrandId) {
+      const brand = brands.find(b => b.id === selectedBrandId);
+      setSelectedBrand(brand || null);
+    }
+  }, [selectedBrandId, brands]);
+
+  const handleVisualTemplateRender = async (renderData: TemplateRenderData) => {
+    if (!selectedBrandId) {
+      toast.error("Please select a brand first");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      // Call render function
+      const { data, error } = await supabase.functions.invoke("render-template", {
+        body: {
+          ...renderData,
+          userId: user?.id,
+          brandId: selectedBrandId,
+        },
+      });
+
+      if (error) throw error;
+
+      toast.success("Template rendered successfully!");
+      // Here you would save the generated image and navigate to content
+      // For now, we'll just show success
+      console.log("Render result:", data);
+      
+      // Navigate to content page
+      navigate("/content");
+    } catch (error: any) {
+      console.error("Error rendering template:", error);
+      toast.error(error.message || "Failed to render template");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -226,6 +285,12 @@ export default function Create() {
                 Using: {templateName}
               </Badge>
             )}
+            {visualTemplate && (
+              <Badge variant="secondary" className="text-sm px-4 py-2">
+                <LayoutTemplate className="h-3.5 w-3.5 mr-1.5" />
+                Layout: {visualTemplate.name}
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -266,13 +331,35 @@ export default function Create() {
             </CardContent>
           </Card>
 
-          {/* Content Type */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Content Type</CardTitle>
-              <CardDescription>Select the type of content to generate</CardDescription>
-            </CardHeader>
-            <CardContent>
+          {/* Visual Template Editor */}
+          {useVisualEditor && visualTemplate && selectedBrand && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setUseVisualEditor(false)}
+                className="mb-4"
+              >
+                Switch to AI Generation
+              </Button>
+              <VisualTemplateEditor
+                layout={visualTemplate.layout}
+                logoUrl={selectedBrand.logo_url}
+                onRender={handleVisualTemplateRender}
+              />
+            </>
+          )}
+
+          {/* AI Generation Flow (only show if not using visual editor) */}
+          {!useVisualEditor && (
+            <>
+              {/* Content Type */}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Content Type</CardTitle>
+                  <CardDescription>Select the type of content to generate</CardDescription>
+                </CardHeader>
+                <CardContent>
               <RadioGroup value={contentType} onValueChange={(v) => setContentType(v as any)}>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <Label
@@ -407,6 +494,8 @@ export default function Create() {
               Cancel
             </Button>
           </div>
+            </>
+          )}
         </form>
       </div>
     </AppLayout>

@@ -17,6 +17,8 @@ import ContentDetail from "./pages/ContentDetail";
 import MyRequests from "./pages/MyRequests";
 import Templates from "./pages/Templates";
 import TemplateDetail from "./pages/TemplateDetail";
+import VisualTemplates from "./pages/VisualTemplates";
+import VisualTemplateDetail from "./pages/VisualTemplateDetail";
 import UploadVideo from "./pages/UploadVideo";
 import VideoContentDetail from "./pages/VideoContentDetail";
 import Calendar from "./pages/Calendar";
@@ -49,6 +51,8 @@ const App = () => (
             <Route path="/requests" element={<Navigate to="/content" replace />} />
             <Route path="/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
             <Route path="/templates/:id" element={<ProtectedRoute><TemplateDetail /></ProtectedRoute>} />
+            <Route path="/visual-templates" element={<ProtectedRoute><VisualTemplates /></ProtectedRoute>} />
+            <Route path="/visual-templates/:id" element={<ProtectedRoute><VisualTemplateDetail /></ProtectedRoute>} />
             <Route path="/video-content/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />

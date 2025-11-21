@@ -5,11 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Upload } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export default function BrandDNA() {
   const { currentWorkspace, refreshWorkspaces } = useWorkspace();
@@ -20,6 +18,8 @@ export default function BrandDNA() {
   // Manual setup state
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [existingImages, setExistingImages] = useState<string[]>([]);
   const [colours, setColours] = useState<string[]>(['']);
   const [fonts, setFonts] = useState<string[]>(['']);
   const [tone, setTone] = useState('');
@@ -52,6 +52,8 @@ export default function BrandDNA() {
       if (assetsData) {
         setColours(assetsData.colours || ['']);
         setFonts(assetsData.fonts || ['']);
+        setLogoUrl(assetsData.logo_url);
+        setExistingImages(assetsData.images || []);
       }
 
       // Load brand voice
@@ -228,257 +230,242 @@ export default function BrandDNA() {
           Define your brand's identity and personality
         </p>
 
-        <Tabs defaultValue="manual" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="manual">Manual Setup</TabsTrigger>
-            <TabsTrigger value="ai">AI Setup</TabsTrigger>
-          </TabsList>
+        {/* AI Generation Section */}
+        <Card className="mb-8">
+          <CardHeader>
+            <CardTitle>Generate with AI</CardTitle>
+            <CardDescription>Enter your website URL to automatically extract brand DNA</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-2">
+              <Input
+                type="url"
+                placeholder="www.example.com"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                className="flex-1"
+              />
+              <Button 
+                onClick={handleAISetup}
+                disabled={aiLoading || !websiteUrl}
+              >
+                {aiLoading ? 'Generating...' : 'Generate with AI'}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
 
-          <TabsContent value="manual" className="space-y-6 mt-6">
-            {/* Logo Upload */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Logo</CardTitle>
-                <CardDescription>Upload your brand logo</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Brand Images */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Brand Images</CardTitle>
-                <CardDescription>Upload images that represent your brand</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(e) => setImageFiles(Array.from(e.target.files || []))}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Colors */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Brand Colors</CardTitle>
-                <CardDescription>Add your brand color palette</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {colours.map((color, index) => (
-                  <Input
-                    key={index}
-                    type="text"
-                    placeholder="#000000 or rgb(0,0,0)"
-                    value={color}
-                    onChange={(e) => updateArrayField(index, e.target.value, setColours)}
-                  />
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => addArrayField(setColours)}
-                >
-                  Add Color
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Fonts */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Brand Fonts</CardTitle>
-                <CardDescription>Specify your brand typography</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {fonts.map((font, index) => (
-                  <Input
-                    key={index}
-                    type="text"
-                    placeholder="Font name (e.g., Inter, Roboto)"
-                    value={font}
-                    onChange={(e) => updateArrayField(index, e.target.value, setFonts)}
-                  />
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => addArrayField(setFonts)}
-                >
-                  Add Font
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Tone of Voice */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Tone of Voice</CardTitle>
-                <CardDescription>Describe your brand's communication style</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  placeholder="E.g., Professional, friendly, innovative..."
-                  value={tone}
-                  onChange={(e) => setTone(e.target.value)}
-                  rows={3}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Bio */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Brand Bio</CardTitle>
-                <CardDescription>Short description of your brand</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  placeholder="Tell us about your brand..."
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  rows={4}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Keywords */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Keywords</CardTitle>
-                <CardDescription>Words that define your brand</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {keywords.map((keyword, index) => (
-                  <Input
-                    key={index}
-                    type="text"
-                    placeholder="Keyword"
-                    value={keyword}
-                    onChange={(e) => updateArrayField(index, e.target.value, setKeywords)}
-                  />
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => addArrayField(setKeywords)}
-                >
-                  Add Keyword
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Target Audience */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Target Audience</CardTitle>
-                <CardDescription>Who is your brand for?</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  placeholder="Describe your target audience..."
-                  value={audience}
-                  onChange={(e) => setAudience(e.target.value)}
-                  rows={3}
-                />
-              </CardContent>
-            </Card>
-
-            {/* Competitors */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Competitors</CardTitle>
-                <CardDescription>List your main competitors</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {competitors.map((competitor, index) => (
-                  <Input
-                    key={index}
-                    type="text"
-                    placeholder="Competitor name"
-                    value={competitor}
-                    onChange={(e) => updateArrayField(index, e.target.value, setCompetitors)}
-                  />
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => addArrayField(setCompetitors)}
-                >
-                  Add Competitor
-                </Button>
-              </CardContent>
-            </Card>
-
-            <Button
-              onClick={handleManualSave}
-              disabled={loading}
-              size="lg"
-              className="w-full"
-            >
-              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Brand DNA
-            </Button>
-          </TabsContent>
-
-          <TabsContent value="ai" className="space-y-6 mt-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>AI-Powered Brand DNA</CardTitle>
-                <CardDescription>
-                  Let AI extract your brand's DNA from your website or description
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="website">Website URL</Label>
-                  <Input
-                    id="website"
-                    type="url"
-                    placeholder="https://yourbrand.com"
-                    value={websiteUrl}
-                    onChange={(e) => setWebsiteUrl(e.target.value)}
-                  />
+        {/* Brand Assets Form */}
+        <div className="space-y-6">
+          {/* Logo Upload */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Logo</CardTitle>
+              <CardDescription>Upload your brand logo or use AI-generated</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {logoUrl && (
+                <div className="mb-4">
+                  <p className="text-sm text-muted-foreground mb-2">Current Logo:</p>
+                  <img src={logoUrl} alt="Brand logo" className="max-h-24 object-contain" />
                 </div>
+              )}
+              <Input
+                type="file"
+                accept="image/*"
+                onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+              />
+            </CardContent>
+          </Card>
 
-                <div className="text-center text-muted-foreground">OR</div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="description">Brand Description</Label>
-                  <Textarea
-                    id="description"
-                    placeholder="Describe your brand, what you do, your values, and style..."
-                    value={brandDescription}
-                    onChange={(e) => setBrandDescription(e.target.value)}
-                    rows={6}
-                  />
+          {/* Brand Images */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Brand Images</CardTitle>
+              <CardDescription>Upload images that represent your brand or use AI-extracted</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {existingImages && existingImages.length > 0 && (
+                <div className="mb-4">
+                  <p className="text-sm text-muted-foreground mb-2">Current Images:</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {existingImages.map((img, idx) => (
+                      <img key={idx} src={img} alt={`Brand ${idx + 1}`} className="h-24 w-full object-cover rounded" />
+                    ))}
+                  </div>
                 </div>
+              )}
+              <Input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => setImageFiles(Array.from(e.target.files || []))}
+              />
+            </CardContent>
+          </Card>
 
-                <Button
-                  onClick={handleAISetup}
-                  disabled={aiLoading || (!websiteUrl && !brandDescription)}
-                  size="lg"
-                  className="w-full"
-                >
-                  {aiLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Generate with AI
-                </Button>
+          {/* Colors */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Brand Colors</CardTitle>
+              <CardDescription>Add your brand color palette</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {colours.map((color, index) => (
+                <Input
+                  key={index}
+                  type="text"
+                  placeholder="#000000 or rgb(0,0,0)"
+                  value={color}
+                  onChange={(e) => updateArrayField(index, e.target.value, setColours)}
+                />
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => addArrayField(setColours)}
+              >
+                Add Color
+              </Button>
+            </CardContent>
+          </Card>
 
-                <p className="text-xs text-muted-foreground text-center">
-                  AI will analyze your input and extract colors, fonts, tone, keywords, and more
-                </p>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+          {/* Fonts */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Brand Fonts</CardTitle>
+              <CardDescription>Specify your brand typography</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {fonts.map((font, index) => (
+                <Input
+                  key={index}
+                  type="text"
+                  placeholder="Font name (e.g., Inter, Roboto)"
+                  value={font}
+                  onChange={(e) => updateArrayField(index, e.target.value, setFonts)}
+                />
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => addArrayField(setFonts)}
+              >
+                Add Font
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Tone of Voice */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Tone of Voice</CardTitle>
+              <CardDescription>Describe your brand's communication style</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Textarea
+                placeholder="E.g., Professional, friendly, innovative..."
+                value={tone}
+                onChange={(e) => setTone(e.target.value)}
+                rows={3}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Bio */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Brand Bio</CardTitle>
+              <CardDescription>Short description of your brand</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Textarea
+                placeholder="Tell us about your brand..."
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                rows={4}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Keywords */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Keywords</CardTitle>
+              <CardDescription>Words that define your brand</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {keywords.map((keyword, index) => (
+                <Input
+                  key={index}
+                  type="text"
+                  placeholder="Keyword"
+                  value={keyword}
+                  onChange={(e) => updateArrayField(index, e.target.value, setKeywords)}
+                />
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => addArrayField(setKeywords)}
+              >
+                Add Keyword
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Target Audience */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Target Audience</CardTitle>
+              <CardDescription>Who is your brand for?</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Textarea
+                placeholder="Describe your target audience..."
+                value={audience}
+                onChange={(e) => setAudience(e.target.value)}
+                rows={3}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Competitors */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Competitors</CardTitle>
+              <CardDescription>List your main competitors</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {competitors.map((competitor, index) => (
+                <Input
+                  key={index}
+                  type="text"
+                  placeholder="Competitor name"
+                  value={competitor}
+                  onChange={(e) => updateArrayField(index, e.target.value, setCompetitors)}
+                />
+              ))}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => addArrayField(setCompetitors)}
+              >
+                Add Competitor
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Button
+            onClick={handleManualSave}
+            disabled={loading}
+            size="lg"
+            className="w-full"
+          >
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Save Brand DNA
+          </Button>
+        </div>
       </div>
     </AppLayout>
   );

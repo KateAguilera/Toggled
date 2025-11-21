@@ -341,7 +341,8 @@ Purpose: Background accent or decorative element`;
         hashtags: brandVoice?.keywords?.map((k: string) => `#${k}`).join(" ") || "",
         image_prompt: contentPrompt || `Visual template: ${layout.canvasWidth}x${layout.canvasHeight}`,
         generated_image_url: mainImageUrl || null,
-        template_id: null, // Visual templates don't use template_id
+        template_id: null,
+        render_data: renderData,
       })
       .select()
       .single();

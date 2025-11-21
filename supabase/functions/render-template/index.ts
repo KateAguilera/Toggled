@@ -280,9 +280,35 @@ Purpose: Background accent or decorative element`;
       generatedImages,
     };
 
+    // Save to generated_content table
+    const { data: contentRecord, error: insertError } = await supabaseClient
+      .from("generated_content")
+      .insert({
+        user_id: userId,
+        brand_id: brandId,
+        workspace_id: brandId, // Using brandId as workspace_id for now
+        headline: headline || null,
+        subheadline: body || null,
+        caption: `${headline}\n\n${body}`,
+        cta: ctaText || "Learn More",
+        hashtags: brandVoice?.keywords?.map((k: string) => `#${k}`).join(" ") || "",
+        image_prompt: contentPrompt || `Visual template: ${layout.canvasWidth}x${layout.canvasHeight}`,
+        generated_image_url: null, // Will be updated after client renders
+      })
+      .select()
+      .single();
+
+    if (insertError) {
+      console.error("Error saving content:", insertError);
+      throw new Error(`Failed to save content: ${insertError.message}`);
+    }
+
+    console.log("Content saved with ID:", contentRecord.id);
+
     return new Response(
       JSON.stringify({ 
         success: true,
+        contentId: contentRecord.id,
         renderData,
         message: "Images generated successfully"
       }),

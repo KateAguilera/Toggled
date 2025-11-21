@@ -122,9 +122,10 @@ export default function BrandDNA() {
     try {
       setLoading(true);
 
-      let logoUrl = null;
+      // Start with existing logo URL (preserve AI-generated logo)
+      let finalLogoUrl = logoUrl;
 
-      // Upload logo if provided
+      // Upload logo if a new file is provided
       if (logoFile) {
         const fileExt = logoFile.name.split('.').pop();
         const fileName = `${currentWorkspace.id}/logo.${fileExt}`;
@@ -139,11 +140,13 @@ export default function BrandDNA() {
           .from('brand-assets')
           .getPublicUrl(fileName);
         
-        logoUrl = publicUrl;
+        finalLogoUrl = publicUrl;
       }
 
-      // Upload additional images
-      const imageUrls: string[] = [];
+      // Start with existing images (preserve AI-generated images)
+      let finalImageUrls: string[] = [...existingImages];
+
+      // Upload additional images if provided
       for (const file of imageFiles) {
         const fileExt = file.name.split('.').pop();
         const fileName = `${currentWorkspace.id}/images/${Date.now()}-${Math.random()}.${fileExt}`;
@@ -156,17 +159,24 @@ export default function BrandDNA() {
           const { data: { publicUrl } } = supabase.storage
             .from('brand-assets')
             .getPublicUrl(fileName);
-          imageUrls.push(publicUrl);
+          finalImageUrls.push(publicUrl);
         }
       }
+
+      console.log('Saving brand assets:', {
+        logo_url: finalLogoUrl,
+        images_count: finalImageUrls.length,
+        colours_count: colours.filter(c => c.trim()).length,
+        fonts_count: fonts.filter(f => f.trim()).length
+      });
 
       // Upsert brand assets
       const { error: assetsError } = await supabase
         .from('brand_assets')
         .upsert({
           workspace_id: currentWorkspace.id,
-          logo_url: logoUrl,
-          images: imageUrls,
+          logo_url: finalLogoUrl,
+          images: finalImageUrls,
           colours: colours.filter(c => c.trim()),
           fonts: fonts.filter(f => f.trim())
         }, { onConflict: 'workspace_id' });
@@ -188,6 +198,13 @@ export default function BrandDNA() {
       if (voiceError) throw voiceError;
 
       await refreshWorkspaces();
+
+      // Clear file inputs after successful save
+      setLogoFile(null);
+      setImageFiles([]);
+
+      // Reload data to reflect saved state
+      await loadExistingData();
 
       toast({
         title: "Success",

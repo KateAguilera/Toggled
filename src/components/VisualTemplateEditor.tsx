@@ -4,7 +4,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Upload, Sparkles } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Upload, Sparkles, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 
 interface TemplateEditorProps {
@@ -22,16 +23,20 @@ export interface TemplateRenderData {
   headline: string;
   body: string;
   ctaText?: string;
+  useAI?: boolean;
+  contentPrompt?: string;
 }
 
 export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEditorProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [mode, setMode] = useState<"manual" | "ai">("manual");
   const [mainImage, setMainImage] = useState<string | null>(null);
   const [secondaryImage, setSecondaryImage] = useState<string | null>(null);
   const [tertiaryImage, setTertiaryImage] = useState<string | null>(null);
   const [headline, setHeadline] = useState(layout.headline?.placeholder || "");
   const [body, setBody] = useState(layout.body?.placeholder || "");
   const [ctaText, setCtaText] = useState(layout.cta?.placeholder || "");
+  const [contentPrompt, setContentPrompt] = useState("");
 
   useEffect(() => {
     renderPreview();
@@ -197,6 +202,8 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
       headline,
       body,
       ctaText: ctaText || undefined,
+      useAI: mode === "ai",
+      contentPrompt: mode === "ai" ? contentPrompt : undefined,
     };
     onRender(data);
   };
@@ -207,123 +214,190 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="font-heading">Content</CardTitle>
+            <CardTitle className="font-heading">Generation Mode</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {layout.headline && (
-              <div>
-                <Label htmlFor="headline">Headline</Label>
-                <Input
-                  id="headline"
-                  value={headline}
-                  onChange={(e) => setHeadline(e.target.value)}
-                  placeholder={layout.headline.placeholder}
-                  className="mt-2"
-                />
-              </div>
-            )}
+          <CardContent>
+            <Tabs value={mode} onValueChange={(v) => setMode(v as "manual" | "ai")}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="manual">
+                  <Upload className="h-4 w-4 mr-2" />
+                  Manual
+                </TabsTrigger>
+                <TabsTrigger value="ai">
+                  <Wand2 className="h-4 w-4 mr-2" />
+                  AI Generation
+                </TabsTrigger>
+              </TabsList>
 
-            {layout.body && (
-              <div>
-                <Label htmlFor="body">Body Text</Label>
-                <Textarea
-                  id="body"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder={layout.body.placeholder}
-                  className="mt-2 min-h-[100px]"
-                />
-              </div>
-            )}
+              {/* Manual Mode */}
+              <TabsContent value="manual" className="space-y-6 mt-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="font-heading text-base">Content</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {layout.headline && (
+                      <div>
+                        <Label htmlFor="headline">Headline</Label>
+                        <Input
+                          id="headline"
+                          value={headline}
+                          onChange={(e) => setHeadline(e.target.value)}
+                          placeholder={layout.headline.placeholder}
+                          className="mt-2"
+                        />
+                      </div>
+                    )}
 
-            {layout.cta && (
-              <div>
-                <Label htmlFor="cta">Call to Action</Label>
-                <Input
-                  id="cta"
-                  value={ctaText}
-                  onChange={(e) => setCtaText(e.target.value)}
-                  placeholder={layout.cta.placeholder}
-                  className="mt-2"
-                />
-              </div>
-            )}
+                    {layout.body && (
+                      <div>
+                        <Label htmlFor="body">Body Text</Label>
+                        <Textarea
+                          id="body"
+                          value={body}
+                          onChange={(e) => setBody(e.target.value)}
+                          placeholder={layout.body.placeholder}
+                          className="mt-2 min-h-[100px]"
+                        />
+                      </div>
+                    )}
+
+                    {layout.cta && (
+                      <div>
+                        <Label htmlFor="cta">Call to Action</Label>
+                        <Input
+                          id="cta"
+                          value={ctaText}
+                          onChange={(e) => setCtaText(e.target.value)}
+                          placeholder={layout.cta.placeholder}
+                          className="mt-2"
+                        />
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="font-heading text-base">Images</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {layout.mainImage && (
+                      <div>
+                        <Label htmlFor="mainImage">Main Image</Label>
+                        <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                          <Input
+                            type="file"
+                            id="mainImage"
+                            accept="image/*"
+                            onChange={(e) => handleImageUpload(e, 'main')}
+                            className="hidden"
+                          />
+                          <Label htmlFor="mainImage" className="cursor-pointer">
+                            <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-sm text-muted-foreground">
+                              {mainImage ? "Change image" : "Click to upload"}
+                            </p>
+                          </Label>
+                        </div>
+                      </div>
+                    )}
+
+                    {layout.secondaryImage && (
+                      <div>
+                        <Label htmlFor="secondaryImage">Secondary Image</Label>
+                        <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                          <Input
+                            type="file"
+                            id="secondaryImage"
+                            accept="image/*"
+                            onChange={(e) => handleImageUpload(e, 'secondary')}
+                            className="hidden"
+                          />
+                          <Label htmlFor="secondaryImage" className="cursor-pointer">
+                            <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-xs text-muted-foreground">
+                              {secondaryImage ? "Change image" : "Click to upload"}
+                            </p>
+                          </Label>
+                        </div>
+                      </div>
+                    )}
+
+                    {layout.tertiaryImage && (
+                      <div>
+                        <Label htmlFor="tertiaryImage">Tertiary Image</Label>
+                        <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
+                          <Input
+                            type="file"
+                            id="tertiaryImage"
+                            accept="image/*"
+                            onChange={(e) => handleImageUpload(e, 'tertiary')}
+                            className="hidden"
+                          />
+                          <Label htmlFor="tertiaryImage" className="cursor-pointer">
+                            <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
+                            <p className="text-xs text-muted-foreground">
+                              {tertiaryImage ? "Change image" : "Click to upload"}
+                            </p>
+                          </Label>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              {/* AI Mode */}
+              <TabsContent value="ai" className="space-y-6 mt-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="font-heading text-base">AI Content Generation</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div>
+                      <Label htmlFor="contentPrompt">What should this post be about?</Label>
+                      <Textarea
+                        id="contentPrompt"
+                        value={contentPrompt}
+                        onChange={(e) => setContentPrompt(e.target.value)}
+                        placeholder="E.g., Announce our new product launch, promote our summer sale, share a customer success story..."
+                        className="mt-2 min-h-[120px]"
+                      />
+                      <p className="text-xs text-muted-foreground mt-2">
+                        AI will generate images, headline, body text, and CTA based on your brand DNA and this prompt.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <div className="rounded-lg bg-muted/50 p-4 border border-border">
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="h-5 w-5 text-primary mt-0.5" />
+                    <div className="flex-1">
+                      <h4 className="font-semibold text-sm mb-1">AI will automatically:</h4>
+                      <ul className="text-sm text-muted-foreground space-y-1">
+                        <li>• Generate images that match your brand style</li>
+                        <li>• Create compelling copy using your brand voice</li>
+                        <li>• Apply your brand colors to the template</li>
+                        <li>• Place your logo in the layout</li>
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-heading">Images</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {layout.mainImage && (
-              <div>
-                <Label htmlFor="mainImage">Main Image</Label>
-                <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
-                  <Input
-                    type="file"
-                    id="mainImage"
-                    accept="image/*"
-                    onChange={(e) => handleImageUpload(e, 'main')}
-                    className="hidden"
-                  />
-                  <Label htmlFor="mainImage" className="cursor-pointer">
-                    <Upload className="h-8 w-8 mx-auto mb-2 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">
-                      {mainImage ? "Change image" : "Click to upload"}
-                    </p>
-                  </Label>
-                </div>
-              </div>
-            )}
-
-            {layout.secondaryImage && (
-              <div>
-                <Label htmlFor="secondaryImage">Secondary Image</Label>
-                <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
-                  <Input
-                    type="file"
-                    id="secondaryImage"
-                    accept="image/*"
-                    onChange={(e) => handleImageUpload(e, 'secondary')}
-                    className="hidden"
-                  />
-                  <Label htmlFor="secondaryImage" className="cursor-pointer">
-                    <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-                    <p className="text-xs text-muted-foreground">
-                      {secondaryImage ? "Change image" : "Click to upload"}
-                    </p>
-                  </Label>
-                </div>
-              </div>
-            )}
-
-            {layout.tertiaryImage && (
-              <div>
-                <Label htmlFor="tertiaryImage">Tertiary Image</Label>
-                <div className="mt-2 border-2 border-dashed border-border rounded-lg p-4 text-center hover:border-primary/50 transition-colors">
-                  <Input
-                    type="file"
-                    id="tertiaryImage"
-                    accept="image/*"
-                    onChange={(e) => handleImageUpload(e, 'tertiary')}
-                    className="hidden"
-                  />
-                  <Label htmlFor="tertiaryImage" className="cursor-pointer">
-                    <Upload className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
-                    <p className="text-xs text-muted-foreground">
-                      {tertiaryImage ? "Change image" : "Click to upload"}
-                    </p>
-                  </Label>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Button onClick={handleGenerate} className="w-full shadow-glow" size="lg">
+        <Button 
+          onClick={handleGenerate} 
+          className="w-full shadow-glow" 
+          size="lg"
+          disabled={mode === "ai" && !contentPrompt.trim()}
+        >
           <Sparkles className="h-4 w-4 mr-2" />
-          Generate Final Image
+          {mode === "ai" ? "Generate with AI" : "Generate Final Image"}
         </Button>
       </div>
 

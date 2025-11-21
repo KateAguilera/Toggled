@@ -2,19 +2,12 @@ import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Loader2 } from "lucide-react";
+import { Sparkles, FileText, Calendar, Loader2, TrendingUp } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { toast } from "sonner";
-
-interface Brand {
-  id: string;
-  brand_name: string;
-  tone_of_voice: string;
-  colours: string;
-  created_at: string;
-}
 
 interface GeneratedContent {
   id: string;
@@ -23,40 +16,61 @@ interface GeneratedContent {
   created_at: string;
 }
 
+interface Stats {
+  totalContent: number;
+  scheduledPosts: number;
+  recentContent: number;
+}
+
 export default function Dashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [brands, setBrands] = useState<Brand[]>([]);
+  const { currentWorkspace } = useWorkspace();
   const [recentContent, setRecentContent] = useState<GeneratedContent[]>([]);
+  const [stats, setStats] = useState<Stats>({ totalContent: 0, scheduledPosts: 0, recentContent: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (user) {
+    if (user && currentWorkspace) {
       fetchDashboardData();
     }
-  }, [user]);
+  }, [user, currentWorkspace]);
 
   const fetchDashboardData = async () => {
+    if (!currentWorkspace) return;
+
     try {
-      const [brandsResult, contentResult] = await Promise.all([
-        supabase
-          .from("brands")
-          .select("id, brand_name, tone_of_voice, colours, created_at")
-          .order("created_at", { ascending: false })
-          .limit(4),
+      // Fetch recent content
+      const { data: contentData, error: contentError } = await supabase
+        .from("generated_content")
+        .select("id, headline, caption, created_at")
+        .eq("workspace_id", currentWorkspace.id)
+        .order("created_at", { ascending: false })
+        .limit(5);
+
+      if (contentError) throw contentError;
+      setRecentContent(contentData || []);
+
+      // Fetch stats
+      const [totalContentResult, scheduledResult] = await Promise.all([
         supabase
           .from("generated_content")
-          .select("id, headline, caption, created_at")
-          .order("created_at", { ascending: false })
-          .limit(3)
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", currentWorkspace.id),
+        supabase
+          .from("scheduled_posts")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", currentWorkspace.id)
+          .eq("status", "scheduled")
       ]);
 
-      if (brandsResult.error) throw brandsResult.error;
-      if (contentResult.error) throw contentResult.error;
-
-      setBrands(brandsResult.data || []);
-      setRecentContent(contentResult.data || []);
+      setStats({
+        totalContent: totalContentResult.count || 0,
+        scheduledPosts: scheduledResult.count || 0,
+        recentContent: contentData?.length || 0
+      });
     } catch (error: any) {
+      console.error("Dashboard error:", error);
       toast.error("Error loading dashboard data");
     } finally {
       setLoading(false);
@@ -78,85 +92,113 @@ export default function Dashboard() {
       <div className="p-8 max-w-7xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">Dashboard</h1>
-          <p className="text-muted-foreground">Welcome back! Here's what's happening with your content.</p>
+          <p className="text-muted-foreground">Welcome back! Here's your content overview.</p>
         </div>
 
-        {/* Brands Section */}
+        {/* Stats Cards */}
+        <div className="grid gap-6 md:grid-cols-3 mb-8">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Total Content</CardTitle>
+              <FileText className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{stats.totalContent}</div>
+              <p className="text-xs text-muted-foreground">Content pieces created</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">Scheduled Posts</CardTitle>
+              <Calendar className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{stats.scheduledPosts}</div>
+              <p className="text-xs text-muted-foreground">Posts ready to publish</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">This Week</CardTitle>
+              <TrendingUp className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{stats.recentContent}</div>
+              <p className="text-xs text-muted-foreground">New content this week</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Quick Actions */}
         <section className="mb-8">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold">Your Brands</h2>
-            <Button onClick={() => navigate("/brands/new")} size="sm">
-              <Plus className="h-4 w-4 mr-2" />
-              Create Brand
-            </Button>
-          </div>
-          
-          {brands.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <p className="text-muted-foreground mb-4">No brands yet. Create your first brand to get started!</p>
-                <Button onClick={() => navigate("/brands/new")}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Your First Brand
-                </Button>
-              </CardContent>
+          <h2 className="text-xl font-semibold mb-4">Quick Actions</h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow" onClick={() => navigate("/create")}>
+              <CardHeader>
+                <Sparkles className="h-8 w-8 text-primary mb-2" />
+                <CardTitle>Create Content</CardTitle>
+                <CardDescription>Generate new AI-powered content</CardDescription>
+              </CardHeader>
             </Card>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {brands.map((brand) => (
-                <Card key={brand.id} className="cursor-pointer hover:shadow-lg transition-shadow" onClick={() => navigate(`/brands/${brand.id}`)}>
-                  <CardHeader>
-                    <CardTitle className="text-lg">{brand.brand_name}</CardTitle>
-                    <CardDescription className="line-clamp-2">
-                      {brand.tone_of_voice && `Tone: ${brand.tone_of_voice}`}
-                    </CardDescription>
-                  </CardHeader>
-                  {brand.colours && (
-                    <CardContent>
-                      <div className="flex gap-2">
-                        {brand.colours.split(',').slice(0, 3).map((color, idx) => (
-                          <div
-                            key={idx}
-                            className="w-8 h-8 rounded-full border"
-                            style={{ backgroundColor: color.trim() }}
-                          />
-                        ))}
-                      </div>
-                    </CardContent>
-                  )}
-                </Card>
-              ))}
-            </div>
-          )}
+
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow" onClick={() => navigate("/content")}>
+              <CardHeader>
+                <FileText className="h-8 w-8 text-primary mb-2" />
+                <CardTitle>View Content</CardTitle>
+                <CardDescription>Browse your content library</CardDescription>
+              </CardHeader>
+            </Card>
+
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow" onClick={() => navigate("/calendar")}>
+              <CardHeader>
+                <Calendar className="h-8 w-8 text-primary mb-2" />
+                <CardTitle>Calendar</CardTitle>
+                <CardDescription>Schedule and manage posts</CardDescription>
+              </CardHeader>
+            </Card>
+          </div>
         </section>
 
-        {/* Recent Content Section */}
+        {/* Recent Content */}
         <section>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-semibold">Recent Content</h2>
-            <Button variant="outline" size="sm" onClick={() => navigate("/content")}>
+            <Button onClick={() => navigate("/content")} variant="outline" size="sm">
               View All
             </Button>
           </div>
-          
+
           {recentContent.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12">
-                <p className="text-muted-foreground mb-4">No content generated yet.</p>
+                <Sparkles className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-4">No content yet. Start creating!</p>
                 <Button onClick={() => navigate("/create")}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Generate Content
+                  <Sparkles className="h-4 w-4 mr-2" />
+                  Create Your First Content
                 </Button>
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {recentContent.map((content) => (
-                <Card key={content.id}>
-                  <CardContent className="pt-6">
-                    {content.headline && <h3 className="font-semibold mb-2">{content.headline}</h3>}
-                    <p className="text-sm line-clamp-2">{content.caption}</p>
-                    <p className="text-xs text-muted-foreground mt-2">
+                <Card
+                  key={content.id}
+                  className="cursor-pointer hover:shadow-lg transition-shadow"
+                  onClick={() => navigate(`/content/${content.id}`)}
+                >
+                  <CardHeader>
+                    <CardTitle className="text-base line-clamp-2">
+                      {content.headline || "Untitled"}
+                    </CardTitle>
+                    <CardDescription className="line-clamp-2">
+                      {content.caption}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-xs text-muted-foreground">
                       {new Date(content.created_at).toLocaleDateString()}
                     </p>
                   </CardContent>

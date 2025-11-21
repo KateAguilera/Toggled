@@ -14,6 +14,91 @@ export type Database = {
   }
   public: {
     Tables: {
+      brand_assets: {
+        Row: {
+          colours: string[] | null
+          created_at: string
+          fonts: string[] | null
+          id: string
+          images: string[] | null
+          logo_url: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          colours?: string[] | null
+          created_at?: string
+          fonts?: string[] | null
+          id?: string
+          images?: string[] | null
+          logo_url?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          colours?: string[] | null
+          created_at?: string
+          fonts?: string[] | null
+          id?: string
+          images?: string[] | null
+          logo_url?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brand_assets_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brand_voice: {
+        Row: {
+          audience: string | null
+          bio: string | null
+          competitors: string[] | null
+          created_at: string
+          id: string
+          keywords: string[] | null
+          tone: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          audience?: string | null
+          bio?: string | null
+          competitors?: string[] | null
+          created_at?: string
+          id?: string
+          keywords?: string[] | null
+          tone?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          audience?: string | null
+          bio?: string | null
+          competitors?: string[] | null
+          created_at?: string
+          id?: string
+          keywords?: string[] | null
+          tone?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brand_voice_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       brands: {
         Row: {
           brand_images: string | null
@@ -62,6 +147,7 @@ export type Database = {
           request_text: string
           status: string
           user_id: string
+          workspace_id: string | null
         }
         Insert: {
           brand_id: string
@@ -71,6 +157,7 @@ export type Database = {
           request_text: string
           status?: string
           user_id: string
+          workspace_id?: string | null
         }
         Update: {
           brand_id?: string
@@ -80,6 +167,7 @@ export type Database = {
           request_text?: string
           status?: string
           user_id?: string
+          workspace_id?: string | null
         }
         Relationships: [
           {
@@ -87,6 +175,13 @@ export type Database = {
             columns: ["brand_id"]
             isOneToOne: false
             referencedRelation: "brands"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "content_requests_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
         ]
@@ -107,6 +202,7 @@ export type Database = {
           subheadline: string | null
           template_id: string | null
           user_id: string
+          workspace_id: string | null
         }
         Insert: {
           brand_id: string
@@ -123,6 +219,7 @@ export type Database = {
           subheadline?: string | null
           template_id?: string | null
           user_id: string
+          workspace_id?: string | null
         }
         Update: {
           brand_id?: string
@@ -139,6 +236,7 @@ export type Database = {
           subheadline?: string | null
           template_id?: string | null
           user_id?: string
+          workspace_id?: string | null
         }
         Relationships: [
           {
@@ -167,6 +265,13 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "static_templates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generated_content_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
         ]
@@ -209,6 +314,7 @@ export type Database = {
           status: string
           user_id: string
           video_content_id: string | null
+          workspace_id: string | null
         }
         Insert: {
           brand_id: string
@@ -223,6 +329,7 @@ export type Database = {
           status?: string
           user_id: string
           video_content_id?: string | null
+          workspace_id?: string | null
         }
         Update: {
           brand_id?: string
@@ -237,6 +344,7 @@ export type Database = {
           status?: string
           user_id?: string
           video_content_id?: string | null
+          workspace_id?: string | null
         }
         Relationships: [
           {
@@ -258,6 +366,13 @@ export type Database = {
             columns: ["video_content_id"]
             isOneToOne: false
             referencedRelation: "video_content"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scheduled_posts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
         ]
@@ -357,6 +472,7 @@ export type Database = {
           file_url: string
           id: string
           user_id: string
+          workspace_id: string | null
         }
         Insert: {
           ai_caption?: string | null
@@ -368,6 +484,7 @@ export type Database = {
           file_url: string
           id?: string
           user_id: string
+          workspace_id?: string | null
         }
         Update: {
           ai_caption?: string | null
@@ -379,6 +496,7 @@ export type Database = {
           file_url?: string
           id?: string
           user_id?: string
+          workspace_id?: string | null
         }
         Relationships: [
           {
@@ -388,7 +506,35 @@ export type Database = {
             referencedRelation: "brands"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "video_content_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
         ]
+      }
+      workspaces: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
       }
     }
     Views: {

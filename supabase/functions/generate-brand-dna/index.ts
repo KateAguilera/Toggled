@@ -14,6 +14,7 @@ interface ScrapedData {
   logoUrls: string[];
   textContent: string;
   colors: string[];
+  fonts: string[];
 }
 
 async function scrapeWebsite(url: string): Promise<ScrapedData> {
@@ -183,6 +184,38 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     if (colorStyle) extractedColors.push(colorStyle);
   });
 
+  // === EXTRACT FONTS ===
+  const extractedFonts: string[] = [];
+  
+  // 1. Google Fonts from link tags
+  const fontLinks = doc.querySelectorAll('link[href*="fonts.googleapis.com"]');
+  fontLinks.forEach((link) => {
+    const href = (link as any).getAttribute('href') || '';
+    const familyMatch = href.match(/family=([^:&]+)/);
+    if (familyMatch) {
+      const fontName = decodeURIComponent(familyMatch[1]).replace(/\+/g, ' ');
+      extractedFonts.push(fontName);
+    }
+  });
+  
+  // 2. Fonts from style tags
+  const styleTags = doc.querySelectorAll('style');
+  styleTags.forEach((styleTag) => {
+    const cssText = styleTag.textContent || '';
+    const fontMatches = cssText.match(/font-family:\s*([^;{}]+)/g);
+    if (fontMatches) {
+      fontMatches.forEach((match) => {
+        const fonts = match.replace('font-family:', '').trim().split(',');
+        fonts.forEach((font) => {
+          const cleaned = font.trim().replace(/['"]/g, '');
+          if (cleaned && !cleaned.includes('sans-serif') && !cleaned.includes('serif') && !cleaned.includes('monospace')) {
+            extractedFonts.push(cleaned);
+          }
+        });
+      });
+    }
+  });
+
   // Extract text content from main sections
   const mainContent = doc.querySelector('main')?.textContent || 
                       doc.querySelector('body')?.textContent || '';
@@ -197,6 +230,8 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     logoUrls: logoUrls.slice(0, 3),
     colorCount: extractedColors.length,
     colors: extractedColors.slice(0, 5),
+    fontCount: extractedFonts.length,
+    fonts: [...new Set(extractedFonts)].slice(0, 3),
     textLength: textContent.length 
   });
 
@@ -208,6 +243,7 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     logoUrls: logoUrls.slice(0, 5), // Up to 5 logo variations
     textContent,
     colors: extractedColors.slice(0, 10), // Limit colors
+    fonts: [...new Set(extractedFonts)].slice(0, 10), // Unique fonts
   };
 }
 
@@ -319,44 +355,61 @@ Deno.serve(async (req) => {
     // Create prompt based on what user provided
     let prompt = '';
     if (website_url && scrapedData) {
-      prompt = `Analyze this brand based on their website data and extract brand DNA in JSON format:
+      prompt = `Analyze this brand based on their website data and extract comprehensive brand DNA in JSON format:
 
 Website: ${website_url}
 Title: ${scrapedData.title}
 Description: ${scrapedData.description}
 Content Sample: ${scrapedData.textContent.slice(0, 2000)}
 Detected Colors: ${scrapedData.colors.join(', ')}
+Detected Fonts: ${scrapedData.fonts.join(', ')}
 
-Extract:
-- colours: Analyze the content and detected colors to determine the 5 main brand colors as hex codes (primary, secondary, accent, and supporting colors)
-- fonts: Font families used on the website
-- tone: Brand's tone of voice and communication style based on the content
-- bio: A concise brand description (2-3 sentences)
-- keywords: 5 key words that define the brand
-
-IMPORTANT: Return exactly 5 colors in the colours array.
-
-Return only valid JSON, no additional text.`;
-    } else if (brand_description) {
-      prompt = `Based on this brand description: "${brand_description}", generate brand DNA information in JSON format:
+Extract the following in JSON format:
 {
-  "colours": ["color1", "color2", "color3"],
-  "fonts": ["font1", "font2"],
-  "tone": "description of tone and voice",
-  "bio": "enhanced brand description",
-  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"]
+  "colours": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5"],
+  "fonts": ["Font Name 1", "Font Name 2"],
+  "tone": "description",
+  "bio": "description",
+  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
+  "audience": "description",
+  "values": "description",
+  "mission": "description"
 }
 
-Create:
-- colours: Suggest exactly 5 brand colors as hex codes that would fit this brand (primary, secondary, accent, and supporting colors)
-- fonts: Suggest 2-3 font families that match the brand's personality
-- tone: Define the brand's tone of voice and communication style
-- bio: Expand the description into a compelling 2-3 sentence brand bio
-- keywords: Extract or create 5 key words that define the brand
+Requirements:
+- colours: Extract EXACTLY 5 brand colors as hex codes (primary, secondary, accent, supporting colors). Use detected colors as reference but ensure they're the actual brand colors.
+- fonts: 2-3 main font families actually used on the website
+- tone: Brand's tone of voice and communication style
+- bio: Concise 2-3 sentence brand description
+- keywords: 5 defining keywords
+- audience: Target audience description
+- values: Core brand values
+- mission: Mission or vision statement (infer from content if not explicit)
 
-IMPORTANT: Return exactly 5 colors in the colours array.
+Return ONLY valid JSON, no markdown formatting or additional text.`;
+      prompt = `Based on this brand description: "${brand_description}", generate comprehensive brand DNA in JSON format:
+{
+  "colours": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5"],
+  "fonts": ["Font Name 1", "Font Name 2"],
+  "tone": "description",
+  "bio": "description",
+  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
+  "audience": "description",
+  "values": "description",
+  "mission": "description"
+}
 
-Return only valid JSON, no additional text.`;
+Requirements:
+- colours: Suggest EXACTLY 5 brand colors as hex codes that fit this brand
+- fonts: Suggest 2-3 font families that match the brand personality
+- tone: Define the brand's tone of voice
+- bio: Expand into compelling 2-3 sentence brand bio
+- keywords: 5 defining keywords
+- audience: Target audience description
+- values: Core brand values
+- mission: Mission or vision statement
+
+Return ONLY valid JSON, no markdown formatting or additional text.`;
     } else {
       console.error('Missing both website_url and brand_description');
       throw new Error('Either website_url or brand_description is required');
@@ -443,7 +496,9 @@ Return only valid JSON, no additional text.`;
         workspace_id: workspace_id,
         tone: brandData.tone || null,
         bio: brandData.bio || null,
-        keywords: brandData.keywords || []
+        keywords: brandData.keywords || [],
+        audience: brandData.audience || null,
+        competitors: brandData.competitors || null,
       }, { onConflict: 'workspace_id' });
 
     if (voiceError) {

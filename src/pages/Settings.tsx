@@ -170,7 +170,7 @@ export default function Settings() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-[#0A66C2] rounded">
+                <div className="p-2 bg-[#0A66C2] rounded-xl">
                   <Linkedin className="h-6 w-6 text-white" />
                 </div>
                 <div>

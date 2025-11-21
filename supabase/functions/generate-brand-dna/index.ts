@@ -17,8 +17,49 @@ interface ScrapedData {
   fonts: string[];
 }
 
+// Helper function to convert RGB to hex
+function rgbToHex(rgb: string): string {
+  const match = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!match) return '';
+  const r = parseInt(match[1]);
+  const g = parseInt(match[2]);
+  const b = parseInt(match[3]);
+  return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
+// Helper function to check if image is likely a logo
+function isLikelyLogo(src: string, alt: string, className: string, width?: number, height?: number): boolean {
+  const srcLower = src.toLowerCase();
+  const altLower = alt.toLowerCase();
+  const classLower = className.toLowerCase();
+  
+  // Keyword filtering
+  const logoKeywords = ['logo', 'favicon', 'icon', 'brandmark', 'symbol', 'mark', 'sprite'];
+  const hasLogoKeyword = logoKeywords.some(keyword => 
+    srcLower.includes(keyword) || altLower.includes(keyword) || classLower.includes(keyword)
+  );
+  
+  // SVG logos (unless clearly content)
+  const isSvgLogo = srcLower.endsWith('.svg') && hasLogoKeyword;
+  
+  // Dimension check (favicon-sized)
+  const isTooSmall = !!(width && height && width < 80 && height < 80);
+  
+  return hasLogoKeyword || isSvgLogo || isTooSmall;
+}
+
+interface ImageData {
+  url: string;
+  width?: number;
+  height?: number;
+  src: string;
+  alt: string;
+  className: string;
+}
+
 async function scrapeWebsite(url: string): Promise<ScrapedData> {
-  console.log('Scraping website:', url);
+  console.log('=== DEEP WEBSITE CRAWL STARTED ===');
+  console.log('Target URL:', url);
   
   // Ensure URL has protocol
   if (!url.startsWith('http://') && !url.startsWith('https://')) {
@@ -42,208 +83,312 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     throw new Error('Failed to parse HTML');
   }
 
-  // Extract title
+  console.log('HTML parsed, starting full DOM extraction...');
+
+  // === PHASE 1: BASIC METADATA ===
   const title = doc.querySelector('title')?.textContent || '';
-  
-  // Extract meta description
   const metaDesc = doc.querySelector('meta[name="description"]');
   const description = metaDesc ? (metaDesc as any).getAttribute('content') || '' : '';
   
-  // Extract colors from CSS (basic extraction from inline styles and meta tags)
-  const colors: string[] = [];
-  const themeColorEl = doc.querySelector('meta[name="theme-color"]');
-  const themeColor = themeColorEl ? (themeColorEl as any).getAttribute('content') : null;
-  if (themeColor) colors.push(themeColor);
+  console.log('Metadata extracted:', { title, descriptionLength: description.length });
+
+  // === PHASE 2: COMPREHENSIVE IMAGE EXTRACTION ===
+  console.log('Starting comprehensive image extraction...');
+  const allImages: ImageData[] = [];
   
-  // Extract images - be more inclusive
-  const images: string[] = [];
+  // 2.1: Extract from <img> tags
   const imgElements = doc.querySelectorAll('img');
-  imgElements.forEach((img) => {
-    const src = (img as any).getAttribute?.('src');
-    if (src) {
-      try {
-        const absoluteUrl = new URL(src, url).href;
-        if (!images.includes(absoluteUrl)) {
-          images.push(absoluteUrl);
-        }
-      } catch (e) {
-        console.log('Invalid image URL:', src);
-      }
-    }
-  });
-
-  // Also check for background images in style attributes
-  const elementsWithStyle = doc.querySelectorAll('[style*="background"]');
-  elementsWithStyle.forEach((el) => {
-    const style = (el as any).getAttribute('style') || '';
-    const bgMatch = style.match(/url\(['"]?([^'")]+)['"]?\)/);
-    if (bgMatch && bgMatch[1]) {
-      try {
-        const absoluteUrl = new URL(bgMatch[1], url).href;
-        if (!images.includes(absoluteUrl)) {
-          images.push(absoluteUrl);
-        }
-      } catch (e) {
-        console.log('Invalid background URL:', bgMatch[1]);
-      }
-    }
-  });
-
-  // Look for logo (common patterns) - get all variations
-  const logoUrls: string[] = [];
-  const logoSelectors = [
-    'img[alt*="logo" i]',
-    'img[class*="logo" i]',
-    'img[id*="logo" i]',
-    '.logo img',
-    '#logo img',
-    'header img',
-    'nav img',
-    '[class*="header"] img',
-  ];
-
-  const seenLogoUrls = new Set<string>();
-  for (const selector of logoSelectors) {
-    const logoElements = doc.querySelectorAll(selector);
-    logoElements.forEach((logoEl) => {
-      const src = (logoEl as any).getAttribute?.('src');
-      if (src) {
-        try {
-          const absoluteUrl = new URL(src, url).href;
-          if (!seenLogoUrls.has(absoluteUrl)) {
-            seenLogoUrls.add(absoluteUrl);
-            logoUrls.push(absoluteUrl);
-          }
-        } catch (e) {
-          console.log('Invalid logo URL:', src);
-        }
-      }
-    });
-  }
-
-  // Filter images to exclude only obvious logos/icons and get content images
-  const contentImages: string[] = [];
-  const logoUrlSet = new Set(logoUrls);
+  console.log(`Found ${imgElements.length} <img> elements`);
   
   imgElements.forEach((img) => {
-    const src = (img as any).getAttribute?.('src');
+    const src = (img as any).getAttribute?.('src') || (img as any).getAttribute?.('data-src');
     const alt = (img as any).getAttribute?.('alt') || '';
     const className = (img as any).getAttribute?.('class') || '';
+    const width = parseInt((img as any).getAttribute?.('width') || '0');
+    const height = parseInt((img as any).getAttribute?.('height') || '0');
     
     if (src) {
       try {
         const absoluteUrl = new URL(src, url).href;
-        const srcLower = src.toLowerCase();
-        const altLower = alt.toLowerCase();
-        const classLower = className.toLowerCase();
-        
-        // Only skip if it's clearly a logo or icon (be less aggressive)
-        const isLogo = logoUrlSet.has(absoluteUrl) || 
-                       (srcLower.includes('logo') && !srcLower.includes('blog')) ||
-                       srcLower.includes('favicon') ||
-                       srcLower.includes('icon') && srcLower.includes('.svg') ||
-                       altLower.includes('logo') && !altLower.includes('blog') ||
-                       classLower.includes('logo') && !classLower.includes('blog');
-        
-        // Include if it's not a logo and we haven't added it yet
-        if (!isLogo && !contentImages.includes(absoluteUrl)) {
-          contentImages.push(absoluteUrl);
-        }
+        allImages.push({
+          url: absoluteUrl,
+          width: width || undefined,
+          height: height || undefined,
+          src,
+          alt,
+          className
+        });
       } catch (e) {
-        console.log('Invalid image URL:', src);
+        // Invalid URL
       }
     }
   });
 
-  // Extract colors more comprehensively
-  const extractedColors: string[] = [];
+  // 2.2: Extract from <picture> and <source> elements
+  const pictureElements = doc.querySelectorAll('picture source, source');
+  console.log(`Found ${pictureElements.length} <picture>/<source> elements`);
   
-  // Get theme color
-  if (themeColor) extractedColors.push(themeColor);
-  
-  // Try to extract from inline styles
-  const styleElements = doc.querySelectorAll('[style]');
-  styleElements.forEach((el) => {
-    const style = (el as any).getAttribute('style') || '';
-    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)/g);
-    if (colorMatches) {
-      colorMatches.forEach((color: string) => {
-        if (!extractedColors.includes(color)) {
-          extractedColors.push(color);
+  pictureElements.forEach((source) => {
+    const srcset = (source as any).getAttribute?.('srcset');
+    if (srcset) {
+      const urls = srcset.split(',').map((s: string) => s.trim().split(' ')[0]);
+      urls.forEach((src: string) => {
+        try {
+          const absoluteUrl = new URL(src, url).href;
+          allImages.push({
+            url: absoluteUrl,
+            src,
+            alt: '',
+            className: ''
+          });
+        } catch (e) {
+          // Invalid URL
         }
       });
     }
   });
+
+  // 2.3: Extract from inline background-image styles
+  const elementsWithStyle = doc.querySelectorAll('[style*="background"]');
+  console.log(`Found ${elementsWithStyle.length} elements with background styles`);
   
-  // Extract from common brand color locations
-  const brandElements = doc.querySelectorAll('header, nav, .header, .navbar, .hero, .banner, [class*="brand"]');
-  brandElements.forEach((el) => {
-    const bgStyle = (el as any).style?.backgroundColor;
-    const colorStyle = (el as any).style?.color;
-    if (bgStyle) extractedColors.push(bgStyle);
-    if (colorStyle) extractedColors.push(colorStyle);
+  elementsWithStyle.forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const bgMatches = style.matchAll(/url\(['"]?([^'")]+)['"]?\)/g);
+    for (const match of bgMatches) {
+      try {
+        const absoluteUrl = new URL(match[1], url).href;
+        allImages.push({
+          url: absoluteUrl,
+          src: match[1],
+          alt: '',
+          className: (el as any).getAttribute?.('class') || ''
+        });
+      } catch (e) {
+        // Invalid URL
+      }
+    }
   });
 
-  // === EXTRACT FONTS ===
-  const extractedFonts: string[] = [];
+  // 2.4: Extract from CSS <style> tags
+  const styleTags = doc.querySelectorAll('style');
+  console.log(`Found ${styleTags.length} <style> tags`);
   
-  // 1. Google Fonts from link tags
+  styleTags.forEach((styleTag) => {
+    const cssText = styleTag.textContent || '';
+    const bgMatches = cssText.matchAll(/background(?:-image)?:\s*url\(['"]?([^'")]+)['"]?\)/g);
+    for (const match of bgMatches) {
+      try {
+        const absoluteUrl = new URL(match[1], url).href;
+        allImages.push({
+          url: absoluteUrl,
+          src: match[1],
+          alt: '',
+          className: ''
+        });
+      } catch (e) {
+        // Invalid URL
+      }
+    }
+  });
+
+  // Remove duplicates
+  const uniqueImages = Array.from(new Map(allImages.map(img => [img.url, img])).values());
+  console.log(`Total unique images found: ${uniqueImages.length}`);
+
+  // === PHASE 3: LOGO DETECTION ===
+  console.log('Starting logo detection...');
+  const logoImages: ImageData[] = [];
+  
+  // Find images in header/nav
+  const headerLogos = doc.querySelectorAll('header img, nav img, [class*="header" i] img, [class*="navbar" i] img');
+  headerLogos.forEach((img) => {
+    const src = (img as any).getAttribute?.('src');
+    if (src) {
+      try {
+        const absoluteUrl = new URL(src, url).href;
+        const matchingImage = uniqueImages.find(i => i.url === absoluteUrl);
+        if (matchingImage && !logoImages.find(l => l.url === absoluteUrl)) {
+          logoImages.push(matchingImage);
+        }
+      } catch (e) {
+        // Invalid URL
+      }
+    }
+  });
+
+  // Find images with logo-related attributes
+  uniqueImages.forEach((img) => {
+    if (isLikelyLogo(img.src, img.alt, img.className, img.width, img.height)) {
+      if (!logoImages.find(l => l.url === img.url)) {
+        logoImages.push(img);
+      }
+    }
+  });
+
+  const logoUrls = logoImages.slice(0, 5).map(img => img.url);
+  console.log(`Logos detected: ${logoUrls.length}`);
+  console.log('Logo URLs:', logoUrls);
+
+  // === PHASE 4: CONTENT IMAGE FILTERING ===
+  console.log('Filtering content images...');
+  const logoUrlSet = new Set(logoUrls);
+  let contentImages = uniqueImages.filter(img => {
+    // Exclude logos
+    if (logoUrlSet.has(img.url)) return false;
+    
+    // Exclude based on logo detection rules
+    if (isLikelyLogo(img.src, img.alt, img.className, img.width, img.height)) return false;
+    
+    // Prefer landscape/wide images (width > 300px if available)
+    if (img.width && img.width < 300) return false;
+    
+    return true;
+  });
+
+  console.log(`Content images after filtering: ${contentImages.length}`);
+  
+  // Sort by size (prefer larger images)
+  contentImages.sort((a, b) => {
+    const sizeA = (a.width || 0) * (a.height || 0);
+    const sizeB = (b.width || 0) * (b.height || 0);
+    return sizeB - sizeA;
+  });
+
+  const finalContentImages = contentImages.slice(0, 10).map(img => img.url);
+  console.log(`Final content images selected: ${finalContentImages.length}`);
+
+  // === PHASE 5: COLOR EXTRACTION ===
+  console.log('Starting color extraction...');
+  const rawColors: string[] = [];
+
+  // 5.1: Theme color
+  const themeColorEl = doc.querySelector('meta[name="theme-color"]');
+  const themeColor = themeColorEl ? (themeColorEl as any).getAttribute('content') : null;
+  if (themeColor) {
+    rawColors.push(themeColor);
+    console.log('Theme color found:', themeColor);
+  }
+
+  // 5.2: CSS Variables from style tags
+  styleTags.forEach((styleTag) => {
+    const cssText = styleTag.textContent || '';
+    const varMatches = cssText.matchAll(/--(?:primary|secondary|accent|brand|theme|color)[^:]*:\s*([^;]+);/gi);
+    for (const match of varMatches) {
+      const colorValue = match[1].trim();
+      if (colorValue.startsWith('#') || colorValue.startsWith('rgb')) {
+        rawColors.push(colorValue);
+      }
+    }
+  });
+
+  // 5.3: Inline styles from major UI elements
+  const majorElements = doc.querySelectorAll('header, nav, .hero, .header, .navbar, .banner, footer, button, a');
+  majorElements.forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)/g);
+    if (colorMatches) {
+      rawColors.push(...colorMatches);
+    }
+  });
+
+  console.log(`Raw colors extracted: ${rawColors.length}`);
+
+  // 5.4: Convert all to hex and deduplicate
+  const hexColors = new Set<string>();
+  rawColors.forEach(color => {
+    let hex = color;
+    if (color.startsWith('rgb')) {
+      hex = rgbToHex(color);
+    }
+    if (hex.match(/^#[0-9A-Fa-f]{6}$/)) {
+      hexColors.add(hex.toUpperCase());
+    } else if (hex.match(/^#[0-9A-Fa-f]{3}$/)) {
+      // Expand 3-digit hex
+      const expanded = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
+      hexColors.add(expanded.toUpperCase());
+    }
+  });
+
+  const extractedColors = Array.from(hexColors);
+  console.log(`Unique hex colors: ${extractedColors.length}`);
+  console.log('Color palette preview:', extractedColors.slice(0, 10));
+
+  // === PHASE 6: FONT EXTRACTION ===
+  console.log('Starting font extraction...');
+  const extractedFonts = new Set<string>();
+
+  // 6.1: Google Fonts from link tags
   const fontLinks = doc.querySelectorAll('link[href*="fonts.googleapis.com"]');
   fontLinks.forEach((link) => {
     const href = (link as any).getAttribute('href') || '';
-    const familyMatch = href.match(/family=([^:&]+)/);
-    if (familyMatch) {
-      const fontName = decodeURIComponent(familyMatch[1]).replace(/\+/g, ' ');
-      extractedFonts.push(fontName);
+    const familyMatches = href.matchAll(/family=([^:&]+)/g);
+    for (const match of familyMatches) {
+      const fontName = decodeURIComponent(match[1]).replace(/\+/g, ' ');
+      extractedFonts.add(fontName);
     }
   });
-  
-  // 2. Fonts from style tags
-  const styleTags = doc.querySelectorAll('style');
+
+  // 6.2: Fonts from style tags
   styleTags.forEach((styleTag) => {
     const cssText = styleTag.textContent || '';
-    const fontMatches = cssText.match(/font-family:\s*([^;{}]+)/g);
-    if (fontMatches) {
-      fontMatches.forEach((match) => {
-        const fonts = match.replace('font-family:', '').trim().split(',');
-        fonts.forEach((font) => {
-          const cleaned = font.trim().replace(/['"]/g, '');
-          if (cleaned && !cleaned.includes('sans-serif') && !cleaned.includes('serif') && !cleaned.includes('monospace')) {
-            extractedFonts.push(cleaned);
-          }
-        });
+    const fontMatches = cssText.matchAll(/font-family:\s*([^;{}]+)/g);
+    for (const match of fontMatches) {
+      const fonts = match[1].split(',');
+      fonts.forEach((font) => {
+        const cleaned = font.trim().replace(/['"]/g, '');
+        if (cleaned && !cleaned.match(/sans-serif|serif|monospace|system-ui|inherit|initial/i)) {
+          extractedFonts.add(cleaned);
+        }
       });
     }
   });
 
-  // Extract text content from main sections
+  // 6.3: Fonts from inline styles on major elements
+  const elementsWithFonts = doc.querySelectorAll('body, h1, h2, h3, h4, h5, h6, p, nav, button, [style*="font"]');
+  elementsWithFonts.forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const fontMatch = style.match(/font-family:\s*([^;]+)/);
+    if (fontMatch) {
+      const fonts = fontMatch[1].split(',');
+      fonts.forEach((font: string) => {
+        const cleaned = font.trim().replace(/['"]/g, '');
+        if (cleaned && !cleaned.match(/sans-serif|serif|monospace|system-ui|inherit|initial/i)) {
+          extractedFonts.add(cleaned);
+        }
+      });
+    }
+  });
+
+  const finalFonts = Array.from(extractedFonts).slice(0, 3);
+  console.log(`Fonts detected: ${finalFonts.length}`, finalFonts);
+
+  // === PHASE 7: TEXT CONTENT EXTRACTION ===
   const mainContent = doc.querySelector('main')?.textContent || 
                       doc.querySelector('body')?.textContent || '';
-  const textContent = mainContent.slice(0, 5000); // Limit to first 5000 chars
+  const textContent = mainContent.slice(0, 5000);
+  console.log(`Text content extracted: ${textContent.length} characters`);
 
-  console.log('Scraped data:', { 
-    title, 
-    description, 
-    totalImages: images.length,
-    contentImageCount: contentImages.length,
-    logoCount: logoUrls.length,
-    logoUrls: logoUrls.slice(0, 3),
-    colorCount: extractedColors.length,
-    colors: extractedColors.slice(0, 5),
-    fontCount: extractedFonts.length,
-    fonts: [...new Set(extractedFonts)].slice(0, 3),
-    textLength: textContent.length 
+  // === FINAL SUMMARY ===
+  console.log('=== EXTRACTION COMPLETE ===');
+  console.log('Summary:', {
+    totalImagesFound: uniqueImages.length,
+    logosDetected: logoUrls.length,
+    contentImagesSelected: finalContentImages.length,
+    colorsExtracted: extractedColors.length,
+    fontsDetected: finalFonts.length,
+    textContentLength: textContent.length
   });
 
   return {
     title,
     description,
-    images: contentImages.slice(0, 10), // Get 10 content images
-    logoUrl: logoUrls[0] || null, // Primary logo
-    logoUrls: logoUrls.slice(0, 5), // Up to 5 logo variations
+    images: finalContentImages,
+    logoUrl: logoUrls[0] || null,
+    logoUrls,
     textContent,
-    colors: extractedColors.slice(0, 10), // Limit colors
-    fonts: [...new Set(extractedFonts)].slice(0, 10), // Unique fonts
+    colors: extractedColors,
+    fonts: finalFonts,
   };
 }
 
@@ -361,13 +506,17 @@ Website: ${website_url}
 Title: ${scrapedData.title}
 Description: ${scrapedData.description}
 Content Sample: ${scrapedData.textContent.slice(0, 2000)}
-Detected Colors: ${scrapedData.colors.join(', ')}
-Detected Fonts: ${scrapedData.fonts.join(', ')}
+
+EXTRACTED DATA FROM WEBSITE:
+Colors Found: ${scrapedData.colors.join(', ')}
+Fonts Found: ${scrapedData.fonts.join(', ')}
+
+Your task is to refine and structure this data into a cohesive brand DNA.
 
 Extract the following in JSON format:
 {
   "colours": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5"],
-  "fonts": ["Font Name 1", "Font Name 2"],
+  "fonts": ["Font Name 1", "Font Name 2", "Font Name 3"],
   "tone": "description",
   "bio": "description",
   "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
@@ -376,15 +525,35 @@ Extract the following in JSON format:
   "mission": "description"
 }
 
-Requirements:
-- colours: Extract EXACTLY 5 brand colors as hex codes (primary, secondary, accent, supporting colors). Use detected colors as reference but ensure they're the actual brand colors.
-- fonts: 2-3 main font families actually used on the website
-- tone: Brand's tone of voice and communication style
-- bio: Concise 2-3 sentence brand description
-- keywords: 5 defining keywords
-- audience: Target audience description
-- values: Core brand values
-- mission: Mission or vision statement (infer from content if not explicit)
+CRITICAL REQUIREMENTS:
+
+1. COLOURS (exactly 5 hex codes):
+   - Analyze the detected colors: ${scrapedData.colors.slice(0, 15).join(', ')}
+   - Select and refine them into a harmonious 5-color palette:
+     * Primary brand color (most prominent)
+     * Secondary brand color (supporting)
+     * Accent color (calls-to-action, highlights)
+     * Supporting color 1 (backgrounds, sections)
+     * Supporting color 2 (text, borders, subtle elements)
+   - Ensure colors work well together and match the brand's visual identity
+   - Convert all to uppercase hex format (e.g., #FF5733)
+
+2. FONTS (2-3 font families):
+   - From detected fonts: ${scrapedData.fonts.join(', ')}
+   - List the primary fonts actually used on the website
+   - Exclude generic fallbacks (sans-serif, serif, etc.)
+
+3. TONE: Brand's tone of voice and communication style (professional, friendly, bold, etc.)
+
+4. BIO: Compelling 2-3 sentence brand description based on the website content
+
+5. KEYWORDS: 5 defining keywords that capture the brand essence
+
+6. AUDIENCE: Target audience description (who they serve)
+
+7. VALUES: Core brand values (what they stand for)
+
+8. MISSION: Mission or vision statement (infer from website content if not explicitly stated)
 
 Return ONLY valid JSON, no markdown formatting or additional text.`;
       prompt = `Based on this brand description: "${brand_description}", generate comprehensive brand DNA in JSON format:
@@ -498,7 +667,7 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
         bio: brandData.bio || null,
         keywords: brandData.keywords || [],
         audience: brandData.audience || null,
-        competitors: brandData.competitors || null,
+        competitors: null,
       }, { onConflict: 'workspace_id' });
 
     if (voiceError) {

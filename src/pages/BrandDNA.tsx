@@ -13,6 +13,7 @@ export default function BrandDNA() {
   const { currentWorkspace, refreshWorkspaces } = useWorkspace();
   const [loading, setLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [mode, setMode] = useState<'manual' | 'ai'>('ai');
   const { toast } = useToast();
 
   // Manual setup state
@@ -317,30 +318,98 @@ export default function BrandDNA() {
           Define your brand's identity and personality
         </p>
 
-        {/* AI Generation Section */}
+        {/* Mode Toggle */}
         <Card className="mb-8">
-          <CardHeader>
-            <CardTitle>Generate with AI</CardTitle>
-            <CardDescription>Enter your website URL to automatically extract brand DNA</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-2">
-              <Input
-                type="url"
-                placeholder="www.example.com"
-                value={websiteUrl}
-                onChange={(e) => setWebsiteUrl(e.target.value)}
+          <CardContent className="pt-6">
+            <div className="flex gap-2 p-1 bg-muted rounded-lg w-fit">
+              <Button
+                variant={mode === 'manual' ? 'default' : 'ghost'}
+                onClick={() => setMode('manual')}
                 className="flex-1"
-              />
-              <Button 
-                onClick={handleAISetup}
-                disabled={aiLoading || !websiteUrl}
               >
-                {aiLoading ? 'Generating...' : 'Generate with AI'}
+                Manual Mode
+              </Button>
+              <Button
+                variant={mode === 'ai' ? 'default' : 'ghost'}
+                onClick={() => setMode('ai')}
+                className="flex-1"
+              >
+                AI Mode
               </Button>
             </div>
+            <p className="text-sm text-muted-foreground mt-3">
+              {mode === 'manual' 
+                ? 'Upload your own logo, images, colors, and define your brand manually'
+                : 'Automatically extract brand colors, fonts, images, and voice from your website'
+              }
+            </p>
           </CardContent>
         </Card>
+
+        {/* AI Generation Section - Only shown in AI mode */}
+        {mode === 'ai' && (
+          <Card className="mb-8">
+            <CardHeader>
+              <CardTitle>Generate with AI</CardTitle>
+              <CardDescription>
+                Enter your website URL to automatically extract brand DNA (colors, fonts, images, logo, tone)
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex gap-2">
+                  <Input
+                    type="url"
+                    placeholder="www.example.com"
+                    value={websiteUrl}
+                    onChange={(e) => setWebsiteUrl(e.target.value)}
+                    className="flex-1"
+                  />
+                  <Button 
+                    onClick={handleAISetup}
+                    disabled={aiLoading || !websiteUrl}
+                  >
+                    {aiLoading ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Generating...
+                      </>
+                    ) : (
+                      'Generate Brand DNA'
+                    )}
+                  </Button>
+                </div>
+                <div className="text-xs text-muted-foreground bg-muted p-3 rounded-md">
+                  <strong>What AI will extract:</strong>
+                  <ul className="list-disc list-inside mt-2 space-y-1">
+                    <li>Brand logo (from header/nav)</li>
+                    <li>Brand colors (from CSS and design)</li>
+                    <li>Typography / Fonts (from styles)</li>
+                    <li>Brand images (hero images, lifestyle photos - NOT logos)</li>
+                    <li>Tone of voice (from website copy)</li>
+                    <li>Target audience and keywords</li>
+                  </ul>
+                  <p className="mt-2"><strong>Note:</strong> Each generation completely overwrites previous data with fresh results.</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Manual Mode Notice */}
+        {mode === 'manual' && (
+          <Card className="mb-6 border-primary/20 bg-primary/5">
+            <CardContent className="pt-6">
+              <p className="text-sm font-medium">
+                📝 Manual Mode Active
+              </p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Upload your brand assets below and click "Save Brand DNA" when ready.
+                {logoUrl || existingImages.length > 0 ? ' You can keep AI-generated assets or replace them with your own.' : ''}
+              </p>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Brand Assets Form */}
         <div className="space-y-6">
@@ -348,7 +417,12 @@ export default function BrandDNA() {
           <Card>
             <CardHeader>
               <CardTitle>Logo</CardTitle>
-              <CardDescription>Upload your brand logo or use AI-generated</CardDescription>
+              <CardDescription>
+                {mode === 'manual' 
+                  ? 'Upload your brand logo' 
+                  : 'AI-generated logo or upload your own to override'
+                }
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {logoUrl && (
@@ -369,7 +443,12 @@ export default function BrandDNA() {
           <Card>
             <CardHeader>
               <CardTitle>Brand Images</CardTitle>
-              <CardDescription>Upload images that represent your brand or use AI-extracted</CardDescription>
+              <CardDescription>
+                {mode === 'manual'
+                  ? 'Upload lifestyle/hero images that represent your brand (NOT logos)'
+                  : 'AI-extracted brand images (hero images, lifestyle photos - logos are separate above)'
+                }
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {existingImages && existingImages.length > 0 && (
@@ -395,7 +474,12 @@ export default function BrandDNA() {
           <Card>
             <CardHeader>
               <CardTitle>Brand Colors</CardTitle>
-              <CardDescription>Your brand color palette</CardDescription>
+              <CardDescription>
+                {mode === 'manual'
+                  ? 'Add your brand color palette (hex codes)'
+                  : 'AI-extracted colors or add your own'
+                }
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {colours.length > 0 && colours[0] && (
@@ -579,7 +663,7 @@ export default function BrandDNA() {
 
           <Button
             onClick={handleManualSave}
-            disabled={loading}
+            disabled={loading || (mode === 'ai' && aiLoading)}
             size="lg"
             className="w-full"
           >

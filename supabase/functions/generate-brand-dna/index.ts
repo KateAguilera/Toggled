@@ -358,7 +358,11 @@ Return only valid JSON, no additional text.`;
     console.log('=== Brand DNA Generation Completed Successfully ===');
 
     return new Response(
-      JSON.stringify(brandData),
+      JSON.stringify({
+        ...brandData,
+        logo_url: uploadedLogoUrl,
+        images: uploadedImageUrls,
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {

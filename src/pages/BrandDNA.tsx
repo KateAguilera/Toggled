@@ -32,11 +32,26 @@ export default function BrandDNA() {
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [brandDescription, setBrandDescription] = useState('');
 
+  // Load existing data when workspace changes
   useEffect(() => {
     if (currentWorkspace) {
       loadExistingData();
     }
   }, [currentWorkspace]);
+
+  // Load fonts dynamically
+  useEffect(() => {
+    if (fonts && fonts.length > 0) {
+      fonts.forEach((font) => {
+        if (font && !font.includes('system') && !document.querySelector(`link[href*="${encodeURIComponent(font)}"]`)) {
+          const link = document.createElement('link');
+          link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;700&display=swap`;
+          link.rel = 'stylesheet';
+          document.head.appendChild(link);
+        }
+      });
+    }
+  }, [fonts]);
 
   const loadExistingData = async () => {
     if (!currentWorkspace) return;
@@ -308,25 +323,41 @@ export default function BrandDNA() {
           <Card>
             <CardHeader>
               <CardTitle>Brand Colors</CardTitle>
-              <CardDescription>Add your brand color palette</CardDescription>
+              <CardDescription>Your brand color palette</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2">
-              {colours.map((color, index) => (
-                <Input
-                  key={index}
-                  type="text"
-                  placeholder="#000000 or rgb(0,0,0)"
-                  value={color}
-                  onChange={(e) => updateArrayField(index, e.target.value, setColours)}
-                />
-              ))}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => addArrayField(setColours)}
-              >
-                Add Color
-              </Button>
+            <CardContent className="space-y-4">
+              {colours.length > 0 && colours[0] && (
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {colours.map((color, index) => (
+                    color && (
+                      <div
+                        key={index}
+                        className="w-12 h-12 rounded-full border-2 border-border shadow-sm"
+                        style={{ backgroundColor: color }}
+                        title={color}
+                      />
+                    )
+                  ))}
+                </div>
+              )}
+              <div className="space-y-2">
+                {colours.map((color, index) => (
+                  <Input
+                    key={index}
+                    type="text"
+                    placeholder="#000000 or rgb(0,0,0)"
+                    value={color}
+                    onChange={(e) => updateArrayField(index, e.target.value, setColours)}
+                  />
+                ))}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => addArrayField(setColours)}
+                >
+                  Add Color
+                </Button>
+              </div>
             </CardContent>
           </Card>
 
@@ -334,25 +365,43 @@ export default function BrandDNA() {
           <Card>
             <CardHeader>
               <CardTitle>Brand Fonts</CardTitle>
-              <CardDescription>Specify your brand typography</CardDescription>
+              <CardDescription>Your brand typography</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2">
-              {fonts.map((font, index) => (
-                <Input
-                  key={index}
-                  type="text"
-                  placeholder="Font name (e.g., Inter, Roboto)"
-                  value={font}
-                  onChange={(e) => updateArrayField(index, e.target.value, setFonts)}
-                />
-              ))}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => addArrayField(setFonts)}
-              >
-                Add Font
-              </Button>
+            <CardContent className="space-y-4">
+              {fonts.length > 0 && fonts[0] && (
+                <div className="space-y-2 mb-4">
+                  {fonts.map((font, index) => (
+                    font && (
+                      <div
+                        key={index}
+                        className="p-3 border rounded-md"
+                        style={{ fontFamily: font }}
+                      >
+                        <p className="text-lg">The quick brown fox jumps over the lazy dog</p>
+                        <p className="text-sm text-muted-foreground mt-1">{font}</p>
+                      </div>
+                    )
+                  ))}
+                </div>
+              )}
+              <div className="space-y-2">
+                {fonts.map((font, index) => (
+                  <Input
+                    key={index}
+                    type="text"
+                    placeholder="Font name (e.g., Inter, Roboto)"
+                    value={font}
+                    onChange={(e) => updateArrayField(index, e.target.value, setFonts)}
+                  />
+                ))}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => addArrayField(setFonts)}
+                >
+                  Add Font
+                </Button>
+              </div>
             </CardContent>
           </Card>
 

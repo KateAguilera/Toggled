@@ -2,15 +2,16 @@ import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2, Sparkles, Upload, Image, Film, Layers } from "lucide-react";
 
 interface Brand {
   id: string;
@@ -18,32 +19,34 @@ interface Brand {
 }
 
 export default function Create() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  
   const [loading, setLoading] = useState(false);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [selectedBrandId, setSelectedBrandId] = useState("");
-  const [requestText, setRequestText] = useState("");
   const [contentType, setContentType] = useState<"static" | "carousel" | "video">("static");
+  const [requestText, setRequestText] = useState("");
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (user) {
       fetchBrands();
     }
-    
-    // Check if we have a suggested prompt from navigation
+    // Pre-fill from AI suggestions
     if (location.state?.suggestedPrompt) {
       setRequestText(location.state.suggestedPrompt);
     }
-  }, [user, location]);
+  }, [user, location.state]);
 
   const fetchBrands = async () => {
     try {
       const { data, error } = await supabase
         .from("brands")
         .select("id, brand_name")
-        .order("brand_name");
+        .eq("user_id", user?.id);
 
       if (error) throw error;
       setBrands(data || []);
@@ -52,171 +55,341 @@ export default function Create() {
     }
   };
 
+  const handleVideoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("video/")) {
+      toast.error("Please select a video file");
+      return;
+    }
+
+    if (file.size > 100 * 1024 * 1024) {
+      toast.error("Video must be less than 100MB");
+      return;
+    }
+
+    setVideoFile(file);
+    toast.success("Video selected!");
+  };
+
+  const uploadVideo = async (brandId: string): Promise<string> => {
+    if (!videoFile) throw new Error("No video file");
+
+    setUploading(true);
+    try {
+      const fileExt = videoFile.name.split(".").pop();
+      const fileName = `${user?.id}/${Date.now()}.${fileExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("videos")
+        .upload(fileName, videoFile);
+
+      if (uploadError) throw uploadError;
+
+      const { data: { publicUrl } } = supabase.storage
+        .from("videos")
+        .getPublicUrl(fileName);
+
+      // Save to video_content table
+      const { data: videoData, error: insertError } = await supabase
+        .from("video_content")
+        .insert({
+          user_id: user?.id,
+          brand_id: brandId,
+          file_url: publicUrl,
+        })
+        .select()
+        .single();
+
+      if (insertError) throw insertError;
+
+      return videoData.id;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !selectedBrandId || !requestText.trim()) return;
 
-    // For video content, redirect to upload page
-    if (contentType === "video") {
-      navigate(`/upload-video?brandId=${selectedBrandId}&requestText=${encodeURIComponent(requestText)}`);
+    if (!selectedBrandId) {
+      toast.error("Please select a brand");
+      return;
+    }
+
+    if (!requestText.trim() && contentType !== "video") {
+      toast.error("Please describe what you want to create");
+      return;
+    }
+
+    if (contentType === "video" && !videoFile) {
+      toast.error("Please upload a video file");
       return;
     }
 
     setLoading(true);
 
     try {
-      // Create content request
-      const { data: contentRequest, error: requestError } = await supabase
-        .from("content_requests")
-        .insert({
-          user_id: user.id,
-          brand_id: selectedBrandId,
-          request_text: requestText,
-          content_type: contentType,
-          status: 'pending'
-        })
-        .select()
-        .single();
+      if (contentType === "video") {
+        // Upload video
+        const videoContentId = await uploadVideo(selectedBrandId);
 
-      if (requestError) throw requestError;
+        // Trigger AI enhancement
+        const { error: functionError } = await supabase.functions.invoke("enhance-video", {
+          body: {
+            videoContentId,
+            brandId: selectedBrandId,
+            requestText: requestText.trim() || "Enhance this video",
+            userId: user?.id,
+          },
+        });
 
-      // Call edge function to generate content
-      const { data: contentData, error: contentError } = await supabase.functions.invoke("generate-content", {
-        body: {
-          contentRequestId: contentRequest.id,
-          brandId: selectedBrandId,
-          requestText: requestText,
-          contentType: contentType,
-          userId: user.id,
-        }
-      });
+        if (functionError) throw functionError;
 
-      if (contentError) throw contentError;
+        toast.success("Video uploaded! AI is enhancing it...");
+        navigate(`/video-content/${videoContentId}`);
+      } else {
+        // Create content request
+        const { data: requestData, error: requestError } = await supabase
+          .from("content_requests")
+          .insert({
+            user_id: user?.id,
+            brand_id: selectedBrandId,
+            content_type: contentType,
+            request_text: requestText,
+            status: "pending",
+          })
+          .select()
+          .single();
 
-      toast.success("Content generated successfully!");
-      navigate(`/content/${contentData.contentId}`);
+        if (requestError) throw requestError;
+
+        toast.success("Request submitted! Generating content...");
+
+        // Invoke edge function
+        const { data: contentData, error: functionError } = await supabase.functions.invoke("generate-content", {
+          body: {
+            contentRequestId: requestData.id,
+            brandId: selectedBrandId,
+            requestText,
+            contentType,
+            userId: user?.id,
+          },
+        });
+
+        if (functionError) throw functionError;
+
+        toast.success("Content generated successfully!");
+        navigate(`/content/${contentData.contentId}`);
+      }
     } catch (error: any) {
-      console.error("Error generating content:", error);
-      toast.error(error.message || "Error generating content");
+      console.error("Error:", error);
+      toast.error(error.message || "Failed to create content");
     } finally {
       setLoading(false);
     }
   };
 
+  const getContentTypeIcon = (type: string) => {
+    switch (type) {
+      case "static": return <Image className="h-5 w-5" />;
+      case "carousel": return <Layers className="h-5 w-5" />;
+      case "video": return <Film className="h-5 w-5" />;
+      default: return <Image className="h-5 w-5" />;
+    }
+  };
+
   return (
     <AppLayout>
-      <div className="p-8 max-w-3xl mx-auto">
+      <div className="p-8 max-w-4xl mx-auto">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
             <Sparkles className="h-8 w-8 text-primary" />
             Create Content
           </h1>
-          <p className="text-muted-foreground">Describe what you want to create and let AI do the magic</p>
+          <p className="text-muted-foreground">Generate AI-powered social media content</p>
         </div>
 
         {loading && (
-          <Card className="mb-6 border-primary/20 bg-primary/5">
-            <CardContent className="pt-6">
-              <div className="flex items-center gap-4">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <div>
-                  <p className="font-semibold text-foreground">Generating your content...</p>
-                  <p className="text-sm text-muted-foreground">This may take 30-60 seconds</p>
-                </div>
+          <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50">
+            <Card className="p-8">
+              <div className="flex flex-col items-center gap-4">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <p className="text-lg font-medium">
+                  {uploading ? "Uploading video..." : "Generating content..."}
+                </p>
+                <p className="text-sm text-muted-foreground">This may take a moment</p>
               </div>
-            </CardContent>
-          </Card>
+            </Card>
+          </div>
         )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Content Request</CardTitle>
-            <CardDescription>Tell us about the content you want to create</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="brand">Select Brand *</Label>
-                <Select value={selectedBrandId} onValueChange={setSelectedBrandId} required disabled={loading}>
-                  <SelectTrigger className="bg-background">
-                    <SelectValue placeholder="Choose a brand" />
-                  </SelectTrigger>
-                  <SelectContent className="bg-popover border border-border z-50">
-                    {brands.map((brand) => (
-                      <SelectItem key={brand.id} value={brand.id}>
-                        {brand.brand_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {brands.length === 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    No brands yet. <button type="button" onClick={() => navigate("/brands/new")} className="text-primary hover:underline">Create your first brand</button>
-                  </p>
-                )}
-              </div>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Brand Selection */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Select Brand</CardTitle>
+              <CardDescription>Choose which brand this content is for</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Select value={selectedBrandId} onValueChange={setSelectedBrandId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a brand" />
+                </SelectTrigger>
+                <SelectContent>
+                  {brands.map((brand) => (
+                    <SelectItem key={brand.id} value={brand.id}>
+                      {brand.brand_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
 
-              <div className="space-y-2">
-                <Label htmlFor="contentType">Content Type *</Label>
-                <RadioGroup value={contentType} onValueChange={(value: any) => setContentType(value)} disabled={loading}>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="static" id="static" />
-                    <Label htmlFor="static" className="cursor-pointer font-normal">Static Post</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="carousel" id="carousel" />
-                    <Label htmlFor="carousel" className="cursor-pointer font-normal">Carousel</Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="video" id="video" />
-                    <Label htmlFor="video" className="cursor-pointer font-normal">Video</Label>
-                  </div>
-                </RadioGroup>
-              </div>
+          {/* Content Type */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Content Type</CardTitle>
+              <CardDescription>Select the type of content to generate</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <RadioGroup value={contentType} onValueChange={(v) => setContentType(v as any)}>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <Label
+                    htmlFor="static"
+                    className={`flex flex-col items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-colors ${
+                      contentType === "static" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    <RadioGroupItem value="static" id="static" className="sr-only" />
+                    <Image className="h-8 w-8" />
+                    <div className="text-center">
+                      <p className="font-medium">Static Post</p>
+                      <p className="text-xs text-muted-foreground">Single image + caption</p>
+                    </div>
+                  </Label>
 
-              <div className="space-y-2">
-                <Label htmlFor="requestText">What would you like to create? *</Label>
-                <Textarea
-                  id="requestText"
-                  value={requestText}
-                  onChange={(e) => setRequestText(e.target.value)}
-                  placeholder="Example: A post about our new product launch that highlights sustainability and innovation..."
-                  rows={6}
-                  required
-                  disabled={loading}
-                  className="resize-none"
-                />
-                <p className="text-xs text-muted-foreground">
-                  Describe the topic, message, or goal for your content. Be as detailed as you like!
-                </p>
-              </div>
+                  <Label
+                    htmlFor="carousel"
+                    className={`flex flex-col items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-colors ${
+                      contentType === "carousel" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    <RadioGroupItem value="carousel" id="carousel" className="sr-only" />
+                    <Layers className="h-8 w-8" />
+                    <div className="text-center">
+                      <p className="font-medium">Carousel</p>
+                      <p className="text-xs text-muted-foreground">Multiple slides</p>
+                    </div>
+                  </Label>
 
-              <div className="flex gap-4">
-                <Button type="submit" disabled={loading || !selectedBrandId} className="flex-1">
-                  {loading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Generating Content...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="mr-2 h-4 w-4" />
-                      Generate Content
-                    </>
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate("/dashboard")}
-                  disabled={loading}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+                  <Label
+                    htmlFor="video"
+                    className={`flex flex-col items-center gap-3 p-4 border-2 rounded-lg cursor-pointer transition-colors ${
+                      contentType === "video" ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    <RadioGroupItem value="video" id="video" className="sr-only" />
+                    <Film className="h-8 w-8" />
+                    <div className="text-center">
+                      <p className="font-medium">Video</p>
+                      <p className="text-xs text-muted-foreground">Upload & enhance</p>
+                    </div>
+                  </Label>
+                </div>
+              </RadioGroup>
+            </CardContent>
+          </Card>
+
+          {/* Video Upload (if video type selected) */}
+          {contentType === "video" && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Upload Video</CardTitle>
+                <CardDescription>Select an MP4 video file (max 100MB)</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  <div
+                    className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+                      videoFile ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
+                    }`}
+                  >
+                    <Input
+                      type="file"
+                      accept="video/mp4,video/quicktime"
+                      onChange={handleVideoSelect}
+                      className="hidden"
+                      id="video-upload"
+                    />
+                    <Label htmlFor="video-upload" className="cursor-pointer">
+                      <Upload className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                      {videoFile ? (
+                        <div>
+                          <p className="font-medium text-foreground">{videoFile.name}</p>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {(videoFile.size / (1024 * 1024)).toFixed(2)} MB
+                          </p>
+                        </div>
+                      ) : (
+                        <div>
+                          <p className="font-medium text-foreground">Click to upload video</p>
+                          <p className="text-sm text-muted-foreground mt-1">MP4 or MOV, max 100MB</p>
+                        </div>
+                      )}
+                    </Label>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Instructions */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Content Instructions</CardTitle>
+              <CardDescription>
+                {contentType === "video"
+                  ? "Describe what you want the AI to emphasize (optional)"
+                  : "Describe what you want to create, or let AI use your Brand DNA"}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Textarea
+                value={requestText}
+                onChange={(e) => setRequestText(e.target.value)}
+                placeholder={
+                  contentType === "video"
+                    ? "E.g., Focus on the product features, add energetic music suggestions..."
+                    : "E.g., Create a post about our new product launch highlighting sustainability..."
+                }
+                className="min-h-[120px]"
+              />
+            </CardContent>
+          </Card>
+
+          {/* Actions */}
+          <div className="flex gap-4">
+            <Button type="submit" disabled={loading} className="flex-1">
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Generating...
+                </>
+              ) : (
+                <>
+                  {getContentTypeIcon(contentType)}
+                  <span className="ml-2">Generate Content</span>
+                </>
+              )}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => navigate("/content")}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       </div>
     </AppLayout>
   );

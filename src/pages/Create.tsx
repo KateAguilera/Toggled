@@ -50,6 +50,12 @@ export default function Create() {
     e.preventDefault();
     if (!user || !selectedBrandId || !requestText.trim()) return;
 
+    // For video content, redirect to upload page
+    if (contentType === "video") {
+      navigate(`/upload-video?brandId=${selectedBrandId}&requestText=${encodeURIComponent(requestText)}`);
+      return;
+    }
+
     setLoading(true);
 
     try {

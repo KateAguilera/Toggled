@@ -46,18 +46,18 @@ serve(async (req) => {
       .eq("id", brandId)
       .single();
 
-    // Fetch brand assets using workspaceId
+    // Fetch brand assets
     const { data: brandAssets } = await supabaseClient
       .from("brand_assets")
       .select("colours, fonts, logo_url, images")
-      .eq("workspace_id", workspaceId)
+      .eq("workspace_id", brandId)
       .maybeSingle();
 
-    // Fetch brand voice using workspaceId
+    // Fetch brand voice
     const { data: brandVoice } = await supabaseClient
       .from("brand_voice")
       .select("tone, bio, audience, keywords")
-      .eq("workspace_id", workspaceId)
+      .eq("workspace_id", brandId)
       .maybeSingle();
 
     const logoUrl = brandAssets?.logo_url || brand?.logo_url;

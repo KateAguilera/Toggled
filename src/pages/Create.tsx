@@ -564,23 +564,27 @@ export default function Create() {
           <div className="flex gap-4">
             <Button 
               type="submit" 
-              disabled={
-                loading || 
-                !selectedBrandId || 
-                (mode === 'ai' && !contentPrompt.trim()) ||
-                (mode === 'manual' && (!manualImage || !headline.trim()))
-              } 
+              disabled={(() => {
+                const isLoading = loading;
+                const noBrand = !selectedBrandId;
+                const aiModeEmpty = mode === 'ai' && !contentPrompt.trim();
+                const manualModeIncomplete = mode === 'manual' && (!manualImage || !headline.trim());
+                
+                console.log('=== BUTTON STATE DEBUG ===');
+                console.log('Mode:', mode);
+                console.log('Loading:', isLoading);
+                console.log('Selected Brand ID:', selectedBrandId);
+                console.log('Content Prompt:', contentPrompt);
+                console.log('Content Prompt Length:', contentPrompt.length);
+                console.log('AI Mode Empty:', aiModeEmpty);
+                console.log('Manual Mode Incomplete:', manualModeIncomplete);
+                console.log('Final Disabled:', isLoading || noBrand || aiModeEmpty || manualModeIncomplete);
+                console.log('========================');
+                
+                return isLoading || noBrand || aiModeEmpty || manualModeIncomplete;
+              })()}
               className="flex-1"
               size="lg"
-              onClick={() => {
-                console.log('Button click - State:', { 
-                  mode, 
-                  loading, 
-                  selectedBrandId, 
-                  contentPromptLength: contentPrompt.length,
-                  hasWorkspace: !!currentWorkspace
-                });
-              }}
             >
               {loading ? (
                 <>

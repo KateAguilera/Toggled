@@ -87,29 +87,29 @@ export default function Create() {
   };
 
   const loadBrandData = async (brandId: string) => {
-    if (!currentWorkspace?.id) {
-      console.log('No workspace selected');
-      return;
-    }
-
     try {
-      // Load brand assets using workspace_id
+      // Use workspace ID if available, otherwise fall back to brand ID
+      const lookupId = currentWorkspace?.id || brandId;
+      
+      // Load brand assets
       const { data: assetsData } = await supabase
         .from('brand_assets')
         .select('*')
-        .eq('workspace_id', currentWorkspace.id)
+        .eq('workspace_id', lookupId)
         .maybeSingle();
 
       setBrandAssets(assetsData);
 
-      // Load brand voice using workspace_id
+      // Load brand voice
       const { data: voiceData } = await supabase
         .from('brand_voice')
         .select('*')
-        .eq('workspace_id', currentWorkspace.id)
+        .eq('workspace_id', lookupId)
         .maybeSingle();
 
       setBrandVoice(voiceData);
+      
+      console.log('Brand data loaded:', { hasAssets: !!assetsData, hasVoice: !!voiceData });
     } catch (error) {
       console.error('Error loading brand data:', error);
     }
@@ -572,6 +572,15 @@ export default function Create() {
               } 
               className="flex-1"
               size="lg"
+              onClick={() => {
+                console.log('Button click - State:', { 
+                  mode, 
+                  loading, 
+                  selectedBrandId, 
+                  contentPromptLength: contentPrompt.length,
+                  hasWorkspace: !!currentWorkspace
+                });
+              }}
             >
               {loading ? (
                 <>

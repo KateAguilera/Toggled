@@ -27,10 +27,12 @@ export default function VideoContentDetail() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [videoContent, setVideoContent] = useState<VideoContent | null>(null);
+  const [schedulingHistory, setSchedulingHistory] = useState<any[]>([]);
 
   useEffect(() => {
     if (user && id) {
       fetchVideoContent();
+      fetchSchedulingHistory();
     }
   }, [user, id]);
 
@@ -49,6 +51,37 @@ export default function VideoContentDetail() {
       toast.error("Error loading video content");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchSchedulingHistory = async () => {
+    if (!id) return;
+    try {
+      const { data, error } = await supabase
+        .from("scheduled_posts")
+        .select("*")
+        .eq("video_content_id", id)
+        .order("scheduled_date", { ascending: false });
+
+      if (error) throw error;
+      setSchedulingHistory(data || []);
+    } catch (error: any) {
+      console.error("Error fetching scheduling history:", error);
+    }
+  };
+
+  const handleRetryPost = async (postId: string) => {
+    try {
+      const { error } = await supabase
+        .from("scheduled_posts")
+        .update({ status: "scheduled" })
+        .eq("id", postId);
+
+      if (error) throw error;
+      toast.success("Post queued for retry");
+      fetchSchedulingHistory();
+    } catch (error: any) {
+      toast.error("Failed to retry post");
     }
   };
 
@@ -204,6 +237,49 @@ export default function VideoContentDetail() {
                     <Badge key={index} variant="secondary">
                       {tag}
                     </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Scheduling History */}
+          {schedulingHistory.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Scheduling History</CardTitle>
+                <CardDescription>View past and upcoming scheduled posts for this video</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {schedulingHistory.map((schedule) => (
+                    <div key={schedule.id} className="flex items-center justify-between p-3 border rounded-lg">
+                      <div className="flex items-center gap-3 flex-1">
+                        <Badge variant={
+                          schedule.status === 'sent' ? 'default' : 
+                          schedule.status === 'failed' ? 'destructive' : 
+                          'secondary'
+                        }>
+                          {schedule.platform}
+                        </Badge>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">
+                            {new Date(`${schedule.scheduled_date}T${schedule.scheduled_time}`).toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground capitalize">
+                            Status: {schedule.status}
+                          </p>
+                          {schedule.error_message && (
+                            <p className="text-xs text-destructive mt-1">{schedule.error_message}</p>
+                          )}
+                        </div>
+                      </div>
+                      {schedule.status === 'failed' && (
+                        <Button size="sm" variant="outline" onClick={() => handleRetryPost(schedule.id)}>
+                          Retry
+                        </Button>
+                      )}
+                    </div>
                   ))}
                 </div>
               </CardContent>

@@ -6,11 +6,17 @@ import "react-big-calendar/lib/css/react-big-calendar.css";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, Instagram, Facebook, Linkedin } from "lucide-react";
 import { EventDetailModal } from "@/components/EventDetailModal";
 import "./calendar.css";
 
 const localizer = momentLocalizer(moment);
+
+const PLATFORM_ICONS: Record<string, any> = {
+  Instagram: Instagram,
+  Facebook: Facebook,
+  LinkedIn: Linkedin,
+};
 
 interface Brand {
   id: string;
@@ -125,6 +131,10 @@ export default function Calendar() {
       const contentId = post.generated_content_id || post.video_content_id;
       const content = contentId ? contents.get(contentId) : null;
 
+      const brand = brands.find(b => b.id === post.brand_id) || null;
+      const contentId = post.generated_content_id || post.video_content_id;
+      const content = contentId ? contents.get(contentId) : null;
+
       return {
         id: post.id,
         title: `${post.platform} - ${brand?.brand_name || 'Unknown'}`,
@@ -150,10 +160,13 @@ export default function Calendar() {
       backgroundColor = colors[0] || backgroundColor;
     }
 
+    // Status-based colors
     if (status === 'sent') {
-      backgroundColor = '#10b981';
+      backgroundColor = '#10b981'; // green
     } else if (status === 'failed') {
-      backgroundColor = '#ef4444';
+      backgroundColor = '#ef4444'; // red
+    } else if (status === 'scheduled') {
+      backgroundColor = '#3b82f6'; // blue
     }
 
     return {

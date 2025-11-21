@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Video } from "lucide-react";
+import { SchedulePostDialog } from "@/components/SchedulePostDialog";
 
 interface VideoContent {
   id: string;
@@ -208,6 +209,22 @@ export default function VideoContentDetail() {
               </CardContent>
             </Card>
           )}
+
+          {/* Schedule Post */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Schedule Post</CardTitle>
+              <CardDescription>Schedule this video to be posted automatically</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <SchedulePostDialog
+                contentId={videoContent.id}
+                brandId={videoContent.brand_id}
+                contentType="video"
+                isVideo={true}
+              />
+            </CardContent>
+          </Card>
         </div>
       </div>
     </AppLayout>

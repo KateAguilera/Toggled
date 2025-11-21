@@ -18,6 +18,7 @@ import Templates from "./pages/Templates";
 import TemplateDetail from "./pages/TemplateDetail";
 import UploadVideo from "./pages/UploadVideo";
 import VideoContentDetail from "./pages/VideoContentDetail";
+import Calendar from "./pages/Calendar";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -44,6 +45,7 @@ const App = () => (
             <Route path="/templates/:id" element={<ProtectedRoute><TemplateDetail /></ProtectedRoute>} />
             <Route path="/upload-video" element={<ProtectedRoute><UploadVideo /></ProtectedRoute>} />
             <Route path="/video/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
+            <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

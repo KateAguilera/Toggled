@@ -1,0 +1,113 @@
+/* Calendar custom styles */
+.calendar-custom {
+  height: 100%;
+}
+
+.calendar-custom .rbc-calendar {
+  font-family: inherit;
+}
+
+.calendar-custom .rbc-header {
+  padding: 12px 4px;
+  font-weight: 600;
+  border-bottom: 1px solid hsl(var(--border));
+  background-color: hsl(var(--muted) / 0.3);
+}
+
+.calendar-custom .rbc-today {
+  background-color: hsl(var(--primary) / 0.1);
+}
+
+.calendar-custom .rbc-off-range-bg {
+  background-color: hsl(var(--muted) / 0.2);
+}
+
+.calendar-custom .rbc-event {
+  padding: 2px 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.calendar-custom .rbc-event:hover {
+  opacity: 0.85;
+}
+
+.calendar-custom .rbc-toolbar {
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.calendar-custom .rbc-toolbar button {
+  padding: 6px 12px;
+  border: 1px solid hsl(var(--border));
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.calendar-custom .rbc-toolbar button:hover {
+  background-color: hsl(var(--muted));
+}
+
+.calendar-custom .rbc-toolbar button.rbc-active {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  border-color: hsl(var(--primary));
+}
+
+.calendar-custom .rbc-month-view {
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.calendar-custom .rbc-day-bg,
+.calendar-custom .rbc-time-slot {
+  border-color: hsl(var(--border));
+}
+
+.calendar-custom .rbc-time-header {
+  border-left: 1px solid hsl(var(--border));
+}
+
+.calendar-custom .rbc-time-content {
+  border-top: 1px solid hsl(var(--border));
+}
+
+/* Week and Day view styles */
+.calendar-custom .rbc-time-view {
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+}
+
+.calendar-custom .rbc-time-header-content {
+  border-left: 1px solid hsl(var(--border));
+}
+
+.calendar-custom .rbc-current-time-indicator {
+  background-color: hsl(var(--primary));
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .calendar-custom .rbc-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .calendar-custom .rbc-toolbar-label {
+    text-align: center;
+    padding: 8px 0;
+  }
+  
+  .calendar-custom .rbc-event {
+    font-size: 10px;
+    padding: 1px 3px;
+  }
+}

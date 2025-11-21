@@ -23,13 +23,26 @@
 }
 
 .calendar-custom .rbc-event {
-  padding: 2px 5px;
+  padding: 4px 6px;
   font-size: 12px;
-  cursor: pointer;
+  cursor: move;
+  border-radius: 6px;
+  transition: all 0.2s ease;
 }
 
 .calendar-custom .rbc-event:hover {
   opacity: 0.85;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.calendar-custom .rbc-event.rbc-addons-dnd-dragging {
+  opacity: 0.6;
+  cursor: grabbing;
+}
+
+.calendar-custom .rbc-event.rbc-addons-dnd-over {
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 
 .calendar-custom .rbc-toolbar {
@@ -42,13 +55,14 @@
 }
 
 .calendar-custom .rbc-toolbar button {
-  padding: 6px 12px;
+  padding: 8px 16px;
   border: 1px solid hsl(var(--border));
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
   border-radius: 6px;
   cursor: pointer;
   transition: all 0.2s;
+  font-weight: 500;
 }
 
 .calendar-custom .rbc-toolbar button:hover {
@@ -94,6 +108,32 @@
   background-color: hsl(var(--primary));
 }
 
+/* Drag and Drop styles */
+.calendar-custom .rbc-addons-dnd-resize-anchor-EW {
+  display: none; /* Hide resize handles for cleaner look */
+}
+
+.calendar-custom .rbc-addons-dnd-resizable {
+  cursor: move;
+}
+
+.calendar-custom .rbc-slot-selection {
+  background-color: hsl(var(--primary) / 0.2);
+  border: 1px dashed hsl(var(--primary));
+}
+
+/* Month view event layout */
+.calendar-custom .rbc-row-segment {
+  padding: 1px 2px;
+}
+
+.calendar-custom .rbc-event-content {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
 /* Responsive */
 @media (max-width: 768px) {
   .calendar-custom .rbc-toolbar {
@@ -108,6 +148,6 @@
   
   .calendar-custom .rbc-event {
     font-size: 10px;
-    padding: 1px 3px;
+    padding: 2px 4px;
   }
 }

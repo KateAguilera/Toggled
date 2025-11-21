@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { Linkedin, CheckCircle, XCircle } from "lucide-react";
+import { AppLayout } from "@/components/AppLayout";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -147,89 +148,93 @@ export default function Settings() {
 
   if (loading) {
     return (
-      <div className="container max-w-4xl py-8">
-        <h1 className="text-3xl font-bold mb-8">Settings</h1>
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
+      <AppLayout>
+        <div className="container max-w-4xl py-8">
+          <h1 className="text-3xl font-bold mb-8">Settings</h1>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </AppLayout>
     );
   }
 
   return (
-    <div className="container max-w-4xl py-8">
-      <h1 className="text-3xl font-bold mb-8">Settings</h1>
-      
-      <div className="space-y-6">
-        <div>
-          <h2 className="text-2xl font-semibold mb-4">Integrations</h2>
-          <p className="text-muted-foreground mb-6">
-            Connect your social media accounts to publish content directly from this platform.
-          </p>
+    <AppLayout>
+      <div className="container max-w-4xl py-8">
+        <h1 className="text-3xl font-bold mb-8">Settings</h1>
+        
+        <div className="space-y-6">
+          <div>
+            <h2 className="text-2xl font-semibold mb-4">Integrations</h2>
+            <p className="text-muted-foreground mb-6">
+              Connect your social media accounts to publish content directly from this platform.
+            </p>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 bg-[#0A66C2] rounded-xl">
+                    <Linkedin className="h-6 w-6 text-white" />
+                  </div>
+                  <div>
+                    <CardTitle>LinkedIn</CardTitle>
+                    <CardDescription>
+                      {linkedinIntegration
+                        ? `Connected as ${linkedinIntegration.platform_username || 'User'}`
+                        : 'Connect your LinkedIn account to publish posts'}
+                    </CardDescription>
+                  </div>
+                </div>
+                
+                {linkedinIntegration ? (
+                  <CheckCircle className="h-5 w-5 text-green-500" />
+                ) : (
+                  <XCircle className="h-5 w-5 text-muted-foreground" />
+                )}
+              </div>
+            </CardHeader>
+            
+            <CardContent>
+              {linkedinIntegration ? (
+                <div className="flex items-center justify-between">
+                  <div className="text-sm text-muted-foreground">
+                    Connected on {new Date(linkedinIntegration.created_at).toLocaleDateString()}
+                  </div>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => setShowDisconnectDialog(true)}
+                    disabled={disconnecting}
+                  >
+                    Disconnect
+                  </Button>
+                </div>
+              ) : (
+                <Button onClick={handleConnectLinkedIn}>
+                  Connect LinkedIn
+                </Button>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-[#0A66C2] rounded-xl">
-                  <Linkedin className="h-6 w-6 text-white" />
-                </div>
-                <div>
-                  <CardTitle>LinkedIn</CardTitle>
-                  <CardDescription>
-                    {linkedinIntegration
-                      ? `Connected as ${linkedinIntegration.platform_username || 'User'}`
-                      : 'Connect your LinkedIn account to publish posts'}
-                  </CardDescription>
-                </div>
-              </div>
-              
-              {linkedinIntegration ? (
-                <CheckCircle className="h-5 w-5 text-green-500" />
-              ) : (
-                <XCircle className="h-5 w-5 text-muted-foreground" />
-              )}
-            </div>
-          </CardHeader>
-          
-          <CardContent>
-            {linkedinIntegration ? (
-              <div className="flex items-center justify-between">
-                <div className="text-sm text-muted-foreground">
-                  Connected on {new Date(linkedinIntegration.created_at).toLocaleDateString()}
-                </div>
-                <Button 
-                  variant="outline" 
-                  onClick={() => setShowDisconnectDialog(true)}
-                  disabled={disconnecting}
-                >
-                  Disconnect
-                </Button>
-              </div>
-            ) : (
-              <Button onClick={handleConnectLinkedIn}>
-                Connect LinkedIn
-              </Button>
-            )}
-          </CardContent>
-        </Card>
+        <AlertDialog open={showDisconnectDialog} onOpenChange={setShowDisconnectDialog}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Disconnect LinkedIn?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will remove your LinkedIn integration. You won't be able to publish to LinkedIn until you reconnect.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDisconnect} disabled={disconnecting}>
+                {disconnecting ? 'Disconnecting...' : 'Disconnect'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
-
-      <AlertDialog open={showDisconnectDialog} onOpenChange={setShowDisconnectDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Disconnect LinkedIn?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will remove your LinkedIn integration. You won't be able to publish to LinkedIn until you reconnect.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDisconnect} disabled={disconnecting}>
-              {disconnecting ? 'Disconnecting...' : 'Disconnect'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    </AppLayout>
   );
 }

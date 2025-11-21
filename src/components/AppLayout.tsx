@@ -12,29 +12,14 @@ interface AppLayoutProps {
   children: ReactNode;
 }
 
-const navigationSections = [
-  {
-    title: "Main",
-    items: [
-      { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-    ]
-  },
-  {
-    title: "Workspace",
-    items: [
-      { name: "Create", href: "/create", icon: Sparkles },
-      { name: "Content", href: "/content", icon: FileText },
-      { name: "Calendar", href: "/calendar", icon: CalendarDays },
-      { name: "Templates", href: "/templates", icon: LayoutTemplate },
-      { name: "My Requests", href: "/requests", icon: FolderOpen },
-    ]
-  },
-  {
-    title: "Settings",
-    items: [
-      { name: "Settings", href: "/settings", icon: Settings },
-    ]
-  }
+const navigation = [
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Create", href: "/create", icon: Sparkles },
+  { name: "Content", href: "/content", icon: FileText },
+  { name: "Calendar", href: "/calendar", icon: CalendarDays },
+  { name: "Templates", href: "/templates", icon: LayoutTemplate },
+  { name: "My Requests", href: "/requests", icon: FolderOpen },
+  { name: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function AppLayout({ children }: AppLayoutProps) {
@@ -64,32 +49,25 @@ export function AppLayout({ children }: AppLayoutProps) {
           <p className="text-sm text-muted-foreground mt-1">AI Content Creator</p>
         </div>
         
-        <nav className="flex-1 p-4 space-y-6 overflow-y-auto">
-          {navigationSections.map((section) => (
-            <div key={section.title} className="space-y-1">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-4 mb-2">
-                {section.title}
-              </p>
-              {section.items.map((item) => {
-                const isActive = location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.name}
-                    to={item.href}
-                    className={cn(
-                      "flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200",
-                      isActive 
-                        ? "bg-primary text-primary-foreground shadow-md hover:bg-primary/90 scale-[1.02]" 
-                        : "text-foreground hover:bg-muted/50 hover:scale-[1.01]"
-                    )}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span className="font-medium text-sm">{item.name}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+          {navigation.map((item) => {
+            const isActive = location.pathname === item.href || location.pathname.startsWith(`${item.href}/`);
+            return (
+              <Link
+                key={item.name}
+                to={item.href}
+                className={cn(
+                  "flex items-center gap-3 px-4 py-2.5 rounded-xl transition-all duration-200",
+                  isActive 
+                    ? "bg-primary text-primary-foreground shadow-md hover:bg-primary/90 scale-[1.02]" 
+                    : "text-foreground hover:bg-muted/50 hover:scale-[1.01]"
+                )}
+              >
+                <item.icon className="h-4 w-4" />
+                <span className="font-medium text-sm">{item.name}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="p-4 border-t space-y-2">

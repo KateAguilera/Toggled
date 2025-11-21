@@ -1,9 +1,152 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+interface ScrapedData {
+  title: string;
+  description: string;
+  images: string[];
+  logoUrl: string | null;
+  textContent: string;
+  colors: string[];
+}
+
+async function scrapeWebsite(url: string): Promise<ScrapedData> {
+  console.log('Scraping website:', url);
+  
+  // Ensure URL has protocol
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    url = 'https://' + url;
+  }
+
+  const response = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (compatible; BrandDNA/1.0)',
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to fetch website: ${response.status}`);
+  }
+
+  const html = await response.text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  
+  if (!doc) {
+    throw new Error('Failed to parse HTML');
+  }
+
+  // Extract title
+  const title = doc.querySelector('title')?.textContent || '';
+  
+  // Extract meta description
+  const metaDesc = doc.querySelector('meta[name="description"]');
+  const description = metaDesc ? (metaDesc as any).getAttribute('content') || '' : '';
+  
+  // Extract colors from CSS (basic extraction from inline styles and meta tags)
+  const colors: string[] = [];
+  const themeColorEl = doc.querySelector('meta[name="theme-color"]');
+  const themeColor = themeColorEl ? (themeColorEl as any).getAttribute('content') : null;
+  if (themeColor) colors.push(themeColor);
+  
+  // Extract images
+  const images: string[] = [];
+  const imgElements = doc.querySelectorAll('img');
+  imgElements.forEach((img) => {
+    const src = (img as any).getAttribute?.('src');
+    if (src) {
+      // Convert relative URLs to absolute
+      try {
+        const absoluteUrl = new URL(src, url).href;
+        images.push(absoluteUrl);
+      } catch (e) {
+        console.log('Invalid image URL:', src);
+      }
+    }
+  });
+
+  // Look for logo (common patterns)
+  let logoUrl: string | null = null;
+  const logoSelectors = [
+    'img[alt*="logo" i]',
+    'img[class*="logo" i]',
+    'img[id*="logo" i]',
+    '.logo img',
+    '#logo img',
+    'header img:first-of-type',
+  ];
+
+  for (const selector of logoSelectors) {
+    const logoEl = doc.querySelector(selector);
+    if (logoEl) {
+      const src = (logoEl as any).getAttribute?.('src');
+      if (src) {
+        try {
+          logoUrl = new URL(src, url).href;
+          break;
+        } catch (e) {
+          console.log('Invalid logo URL:', src);
+        }
+      }
+    }
+  }
+
+  // Extract text content from main sections
+  const mainContent = doc.querySelector('main')?.textContent || 
+                      doc.querySelector('body')?.textContent || '';
+  const textContent = mainContent.slice(0, 5000); // Limit to first 5000 chars
+
+  console.log('Scraped data:', { title, description, imageCount: images.length, logoUrl, textLength: textContent.length });
+
+  return {
+    title,
+    description,
+    images: images.slice(0, 10), // Limit to first 10 images
+    logoUrl,
+    textContent,
+    colors,
+  };
+}
+
+async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_id: string, filename: string): Promise<string | null> {
+  try {
+    console.log('Downloading image:', imageUrl);
+    const imageResponse = await fetch(imageUrl);
+    if (!imageResponse.ok) return null;
+
+    const blob = await imageResponse.blob();
+    const arrayBuffer = await blob.arrayBuffer();
+    const uint8Array = new Uint8Array(arrayBuffer);
+
+    const path = `${workspace_id}/${filename}`;
+    
+    console.log('Uploading to storage:', path);
+    const { data, error } = await supabase.storage
+      .from('brand-assets')
+      .upload(path, uint8Array, {
+        contentType: blob.type,
+        upsert: true,
+      });
+
+    if (error) {
+      console.error('Upload error:', error);
+      return null;
+    }
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('brand-assets')
+      .getPublicUrl(path);
+
+    return publicUrl;
+  } catch (error) {
+    console.error('Error uploading image:', error);
+    return null;
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -29,12 +172,61 @@ Deno.serve(async (req) => {
       throw new Error('LOVABLE_API_KEY is not configured');
     }
 
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
     console.log('API Key found, preparing prompt...');
+
+    let scrapedData: ScrapedData | null = null;
+    let uploadedLogoUrl: string | null = null;
+    let uploadedImageUrls: string[] = [];
+
+    // Scrape website if URL provided
+    if (website_url) {
+      try {
+        scrapedData = await scrapeWebsite(website_url);
+        
+        // Upload logo if found
+        if (scrapedData.logoUrl) {
+          uploadedLogoUrl = await uploadImageToStorage(
+            supabase,
+            scrapedData.logoUrl,
+            workspace_id,
+            'logo.png'
+          );
+        }
+
+        // Upload first 3 images
+        for (let i = 0; i < Math.min(3, scrapedData.images.length); i++) {
+          const uploadedUrl = await uploadImageToStorage(
+            supabase,
+            scrapedData.images[i],
+            workspace_id,
+            `image-${i + 1}.png`
+          );
+          if (uploadedUrl) uploadedImageUrls.push(uploadedUrl);
+        }
+
+        console.log('Assets uploaded:', { logoUrl: uploadedLogoUrl, imageCount: uploadedImageUrls.length });
+      } catch (scrapeError) {
+        console.error('Error scraping website:', scrapeError);
+        // Continue with AI analysis even if scraping fails
+      }
+    }
 
     // Create prompt based on what user provided
     let prompt = '';
-    if (website_url) {
-      prompt = `Analyze the brand at ${website_url} and extract the following information in JSON format:
+    if (website_url && scrapedData) {
+      prompt = `Analyze this brand based on their website data and extract brand DNA in JSON format:
+
+Website: ${website_url}
+Title: ${scrapedData.title}
+Description: ${scrapedData.description}
+Content Sample: ${scrapedData.textContent.slice(0, 2000)}
+
+Extract:
 {
   "colours": ["color1", "color2", "color3"],
   "fonts": ["font1", "font2"],
@@ -130,12 +322,6 @@ Return only valid JSON, no additional text.`;
 
     console.log('Updating database...');
 
-    // Update database with the generated brand DNA
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    );
-
     // Upsert brand assets
     console.log('Upserting brand_assets...');
     const { error: assetsError } = await supabase
@@ -143,7 +329,9 @@ Return only valid JSON, no additional text.`;
       .upsert({
         workspace_id: workspace_id,
         colours: brandData.colours || [],
-        fonts: brandData.fonts || []
+        fonts: brandData.fonts || [],
+        logo_url: uploadedLogoUrl,
+        images: uploadedImageUrls,
       }, { onConflict: 'workspace_id' });
 
     if (assetsError) {

@@ -67,14 +67,17 @@ export default function Content() {
         supabase
           .from("generated_content")
           .select("*, brands(brand_name)")
+          .eq("user_id", user?.id)
           .order("created_at", { ascending: false }),
         supabase
           .from("video_content")
           .select("*, brands(brand_name)")
+          .eq("user_id", user?.id)
           .order("created_at", { ascending: false }),
         supabase
           .from("content_requests")
           .select("*, brands(brand_name)")
+          .eq("user_id", user?.id)
           .order("created_at", { ascending: false }),
       ]);
 
@@ -82,10 +85,17 @@ export default function Content() {
       if (videoRes.error) throw videoRes.error;
       if (requestsRes.error) throw requestsRes.error;
 
+      console.log('Content loaded:', {
+        static: staticRes.data?.length || 0,
+        video: videoRes.data?.length || 0,
+        requests: requestsRes.data?.length || 0
+      });
+
       setStaticContent(staticRes.data || []);
       setVideoContent(videoRes.data || []);
       setRequests(requestsRes.data || []);
     } catch (error: any) {
+      console.error('Error loading content:', error);
       toast.error("Error loading content");
     } finally {
       setLoading(false);

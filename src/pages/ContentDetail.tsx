@@ -4,11 +4,11 @@ import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download, LayoutTemplate } from "lucide-react";
+import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download } from "lucide-react";
 import { SchedulePostDialog } from "@/components/SchedulePostDialog";
-import { TemplateRenderer } from "@/components/TemplateRenderer";
 
 interface ContentDetail {
   id: string;
@@ -185,16 +185,12 @@ export default function ContentDetail() {
                 </Badge>
                 <span>•</span>
                 <span>{new Date(content.created_at).toLocaleDateString()}</span>
-                {content.static_templates && (
+                {content.render_data?.mode && (
                   <>
                     <span>•</span>
-                    <button
-                      onClick={() => navigate(`/templates/${content.static_templates?.id}`)}
-                      className="flex items-center gap-1 text-primary hover:underline"
-                    >
-                      <LayoutTemplate className="h-4 w-4" />
-                      Template: {content.static_templates.template_name}
-                    </button>
+                    <Badge variant="outline">
+                      {content.render_data.mode === 'ai' ? 'AI Generated' : 'Manual Upload'}
+                    </Badge>
                   </>
                 )}
               </div>
@@ -294,7 +290,7 @@ export default function ContentDetail() {
             <CardContent className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <Label className="text-sm font-semibold">Image Prompt</Label>
+                  <Label className="text-sm font-semibold">Image Prompt/Description</Label>
                   <Button
                     size="sm"
                     variant="ghost"
@@ -306,10 +302,10 @@ export default function ContentDetail() {
                 <p className="text-sm text-muted-foreground italic">{content.image_prompt}</p>
               </div>
 
-              {content.generated_image_url && !content.render_data && (
+              {content.generated_image_url && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <Label className="text-sm font-semibold">Generated Image</Label>
+                    <Label className="text-sm font-semibold">Final Branded Post</Label>
                     <Button
                       size="sm"
                       variant="outline"
@@ -322,29 +318,13 @@ export default function ContentDetail() {
                   <img 
                     src={content.generated_image_url} 
                     alt="Generated content" 
-                    className="rounded-lg max-w-full border"
+                    className="rounded-lg max-w-full border shadow-lg"
                   />
-                </div>
-              )}
-
-              {content.render_data && (
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <Label className="text-sm font-semibold">Rendered Template</Label>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={downloadImage}
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      Download
-                    </Button>
-                  </div>
-                  <TemplateRenderer
-                    layout={content.render_data.layout}
-                    assets={content.render_data.assets}
-                    content={content.render_data.content}
-                  />
+                  {content.render_data && (
+                    <div className="mt-2 text-xs text-muted-foreground bg-muted p-2 rounded">
+                      <strong>Generation Mode:</strong> {content.render_data.mode === 'ai' ? 'AI Brand Example' : 'Manual Upload'}
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -421,8 +401,4 @@ export default function ContentDetail() {
       </div>
     </AppLayout>
   );
-}
-
-function Label({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={className}>{children}</p>;
 }

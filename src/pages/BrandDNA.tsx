@@ -192,6 +192,19 @@ export default function BrandDNA() {
     try {
       setAiLoading(true);
 
+      // Clear all existing state before generating new data
+      console.log('Resetting UI state before AI generation...');
+      setLogoUrl(null);
+      setExistingImages([]);
+      setColours(['']);
+      setFonts(['']);
+      setTone('');
+      setBio('');
+      setKeywords(['']);
+      setAudience('');
+      setCompetitors(['']);
+
+      // Call edge function - it will handle database reset and fresh generation
       const { data, error } = await supabase.functions.invoke('generate-brand-dna', {
         body: {
           workspace_id: currentWorkspace.id,
@@ -202,21 +215,15 @@ export default function BrandDNA() {
 
       if (error) throw error;
 
-      // Populate manual fields with AI-generated data
-      if (data.colours) setColours(data.colours);
-      if (data.fonts) setFonts(data.fonts);
-      if (data.tone) setTone(data.tone);
-      if (data.bio) setBio(data.bio);
-      if (data.keywords) setKeywords(data.keywords);
-      if (data.audience) setAudience(data.audience);
+      console.log('AI generation completed, reloading fresh data from database...');
 
-      // Reload data from database to get uploaded images and logo
+      // Reload FRESH data from database (after backend has reset and populated it)
       await loadExistingData();
       await refreshWorkspaces();
 
       toast({
         title: "Success",
-        description: "Brand DNA generated with AI - including logo, images, colors, and fonts"
+        description: "Brand DNA generated with AI - all data has been refreshed"
       });
     } catch (error: any) {
       console.error('AI generation error:', error);

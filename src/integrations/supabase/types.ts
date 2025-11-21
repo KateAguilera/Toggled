@@ -49,7 +49,7 @@ export type Database = {
           {
             foreignKeyName: "brand_assets_workspace_id_fkey"
             columns: ["workspace_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
@@ -93,7 +93,7 @@ export type Database = {
           {
             foreignKeyName: "brand_voice_workspace_id_fkey"
             columns: ["workspace_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },

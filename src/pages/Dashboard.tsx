@@ -152,73 +152,104 @@ export default function Dashboard() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-7xl mx-auto space-y-8">
+      <div className="p-8 max-w-7xl mx-auto space-y-10 animate-fade-in">
         {/* Header */}
-        <div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">Dashboard</h1>
-          <p className="text-muted-foreground">Your LinkedIn content hub</p>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-4xl font-heading font-extrabold tracking-tight mb-3">
+                Dashboard
+              </h1>
+              <p className="text-lg text-muted-foreground">
+                Your LinkedIn content hub
+              </p>
+            </div>
+            <Button 
+              onClick={() => navigate('/create')}
+              size="lg"
+              className="gap-2 shadow-glow"
+            >
+              <Sparkles className="h-5 w-5" />
+              Create Content
+            </Button>
+          </div>
         </div>
 
         {/* LinkedIn Analytics Section */}
-        <section>
-          <div className="flex items-center gap-2 mb-4">
-            <Linkedin className="h-5 w-5 text-[#0A66C2]" />
-            <h2 className="text-xl font-semibold">LinkedIn Analytics</h2>
+        <section className="space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-[#0A66C2]/10 rounded-lg">
+              <Linkedin className="h-6 w-6 text-[#0A66C2]" />
+            </div>
+            <h2 className="text-2xl font-heading font-bold">LinkedIn Analytics</h2>
           </div>
 
           {!linkedInAnalytics?.connected ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <Linkedin className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground mb-4">Connect your LinkedIn account to see analytics</p>
-                <Button onClick={() => navigate('/settings')}>
+            <Card className="hover:shadow-lg hover:border-primary/30 transition-all duration-300">
+              <CardContent className="flex flex-col items-center justify-center py-16">
+                <div className="p-4 bg-primary/10 rounded-full mb-6">
+                  <Linkedin className="h-12 w-12 text-primary" />
+                </div>
+                <p className="text-foreground font-medium mb-2">Connect your LinkedIn account</p>
+                <p className="text-sm text-muted-foreground mb-6 text-center max-w-sm">
+                  See real-time analytics and performance metrics for your posts
+                </p>
+                <Button onClick={() => navigate('/settings')} size="lg">
                   Connect LinkedIn
                 </Button>
               </CardContent>
             </Card>
           ) : (
-            <div className="grid gap-4 md:grid-cols-4">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Profile</CardTitle>
-                  <Users className="h-4 w-4 text-muted-foreground" />
+            <div className="grid gap-6 md:grid-cols-4">
+              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-sm font-semibold">Profile</CardTitle>
+                  <div className="p-2 bg-primary/10 rounded-lg group-hover:bg-primary/20 transition-colors">
+                    <Users className="h-4 w-4 text-primary" />
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-lg font-bold">{linkedInAnalytics.profile?.name || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground">Connected Account</p>
+                  <div className="text-2xl font-heading font-bold mb-1">{linkedInAnalytics.profile?.name || 'N/A'}</div>
+                  <p className="text-xs text-muted-foreground font-medium">Connected Account</p>
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Followers</CardTitle>
-                  <Users className="h-4 w-4 text-muted-foreground" />
+              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-sm font-semibold">Followers</CardTitle>
+                  <div className="p-2 bg-accent/10 rounded-lg group-hover:bg-accent/20 transition-colors">
+                    <Users className="h-4 w-4 text-accent" />
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{linkedInAnalytics.metrics?.followers || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground">Total followers</p>
+                  <div className="text-3xl font-heading font-bold mb-1">{linkedInAnalytics.metrics?.followers || 'N/A'}</div>
+                  <p className="text-xs text-muted-foreground font-medium">Total followers</p>
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Impressions</CardTitle>
-                  <Eye className="h-4 w-4 text-muted-foreground" />
+              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-sm font-semibold">Impressions</CardTitle>
+                  <div className="p-2 bg-blue-500/10 rounded-lg group-hover:bg-blue-500/20 transition-colors">
+                    <Eye className="h-4 w-4 text-blue-500" />
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{linkedInAnalytics.metrics?.impressions || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground">Recent posts</p>
+                  <div className="text-3xl font-heading font-bold mb-1">{linkedInAnalytics.metrics?.impressions || 'N/A'}</div>
+                  <p className="text-xs text-muted-foreground font-medium">Recent posts</p>
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="text-sm font-medium">Engagement</CardTitle>
-                  <ThumbsUp className="h-4 w-4 text-muted-foreground" />
+              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                  <CardTitle className="text-sm font-semibold">Engagement</CardTitle>
+                  <div className="p-2 bg-green-500/10 rounded-lg group-hover:bg-green-500/20 transition-colors">
+                    <ThumbsUp className="h-4 w-4 text-green-500" />
+                  </div>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">{linkedInAnalytics.metrics?.reactions || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground">Total reactions</p>
+                  <div className="text-3xl font-heading font-bold mb-1">{linkedInAnalytics.metrics?.reactions || 'N/A'}</div>
+                  <p className="text-xs text-muted-foreground font-medium">Total reactions</p>
                 </CardContent>
               </Card>
             </div>
@@ -236,14 +267,17 @@ export default function Dashboard() {
         </section>
 
         {/* Upcoming Scheduled Posts */}
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Calendar className="h-5 w-5" />
-              <h2 className="text-xl font-semibold">Upcoming Posts</h2>
+        <section className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-primary/10 rounded-lg">
+                <Calendar className="h-6 w-6 text-primary" />
+              </div>
+              <h2 className="text-2xl font-heading font-bold">Upcoming Posts</h2>
             </div>
-            <Button onClick={() => navigate("/calendar")} variant="outline" size="sm">
+            <Button onClick={() => navigate("/calendar")} variant="outline" size="sm" className="gap-2">
               View Calendar
+              <ArrowRight className="h-4 w-4" />
             </Button>
           </div>
 
@@ -260,30 +294,30 @@ export default function Dashboard() {
           ) : (
             <div className="space-y-3">
               {upcomingPosts.map((post) => (
-                <Card key={post.id} className="hover:shadow-md transition-shadow">
-                  <CardContent className="flex items-center justify-between p-4">
-                    <div className="flex items-center gap-4 flex-1">
-                      <div className="flex flex-col items-center justify-center bg-primary/10 rounded-lg p-3 min-w-[80px]">
-                        <div className="text-xs font-medium text-primary">
+                <Card key={post.id} className="group hover:shadow-lg hover:border-primary/30 transition-all duration-300">
+                  <CardContent className="flex items-center justify-between p-5">
+                    <div className="flex items-center gap-5 flex-1">
+                      <div className="flex flex-col items-center justify-center bg-gradient-to-br from-primary/20 to-accent/20 rounded-xl p-4 min-w-[90px] group-hover:scale-110 transition-transform">
+                        <div className="text-xs font-bold text-primary uppercase tracking-wide">
                           {new Date(post.scheduled_date).toLocaleDateString('en-US', { month: 'short' })}
                         </div>
-                        <div className="text-2xl font-bold text-primary">
+                        <div className="text-3xl font-heading font-extrabold text-primary">
                           {new Date(post.scheduled_date).getDate()}
                         </div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-muted-foreground font-medium">
                           {post.scheduled_time}
                         </div>
                       </div>
 
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
+                      <div className="flex-1 space-y-2">
+                        <div className="flex items-center gap-2">
                           <Linkedin className="h-4 w-4 text-[#0A66C2]" />
-                          <Badge variant="outline">{post.content_type}</Badge>
+                          <Badge variant="secondary" className="font-semibold">{post.content_type}</Badge>
                         </div>
-                        <p className="font-medium text-sm line-clamp-1">
+                        <p className="font-semibold text-base line-clamp-1">
                           {post.generated_content?.headline || post.video_content?.ai_hook || 'Scheduled Post'}
                         </p>
-                        <p className="text-xs text-muted-foreground line-clamp-1">
+                        <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
                           {post.generated_content?.caption || post.video_content?.ai_caption || ''}
                         </p>
                       </div>
@@ -293,9 +327,10 @@ export default function Dashboard() {
                       variant="ghost" 
                       size="sm"
                       onClick={() => navigate("/calendar")}
+                      className="group-hover:bg-primary/10 transition-colors"
                     >
                       View
-                      <ExternalLink className="h-4 w-4 ml-1" />
+                      <ExternalLink className="h-4 w-4 ml-2" />
                     </Button>
                   </CardContent>
                 </Card>

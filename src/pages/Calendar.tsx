@@ -131,10 +131,6 @@ export default function Calendar() {
       const contentId = post.generated_content_id || post.video_content_id;
       const content = contentId ? contents.get(contentId) : null;
 
-      const brand = brands.find(b => b.id === post.brand_id) || null;
-      const contentId = post.generated_content_id || post.video_content_id;
-      const content = contentId ? contents.get(contentId) : null;
-
       return {
         id: post.id,
         title: `${post.platform} - ${brand?.brand_name || 'Unknown'}`,

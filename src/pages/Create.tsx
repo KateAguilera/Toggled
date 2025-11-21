@@ -304,49 +304,92 @@ export default function Create() {
 
           {/* Brand Preview Strip */}
           {selectedBrand && (brandAssets || brandVoice) && (
-            <Card className="border-primary/20 bg-primary/5">
-              <CardHeader>
-                <CardTitle className="text-sm font-medium flex items-center gap-2">
-                  <Palette className="h-4 w-4" />
+            <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-accent/5 shadow-md">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2 text-primary">
+                  <Palette className="h-5 w-5" />
                   Brand DNA Preview
                 </CardTitle>
+                <CardDescription className="text-xs">
+                  Your content will use these brand elements
+                </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+              <CardContent>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                   {brandAssets?.logo_url && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">Logo</p>
-                      <img src={brandAssets.logo_url} alt="Logo" className="h-8 object-contain" />
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Logo</p>
+                      <div className="bg-background/50 rounded-lg p-4 border border-border/50 backdrop-blur-sm flex items-center justify-center h-20">
+                        <img 
+                          src={brandAssets.logo_url} 
+                          alt="Logo" 
+                          className="max-h-12 max-w-full object-contain"
+                        />
+                      </div>
                     </div>
                   )}
                   
                   {brandAssets?.colours && brandAssets.colours.length > 0 && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">Colors</p>
-                      <div className="flex gap-1">
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Brand Colors</p>
+                      <div className="flex flex-wrap gap-2">
                         {brandAssets.colours.slice(0, 5).map((color, i) => (
                           <div 
-                            key={i} 
-                            className="w-6 h-6 rounded border" 
-                            style={{ backgroundColor: color }}
-                            title={color}
-                          />
+                            key={i}
+                            className="group relative"
+                          >
+                            <div 
+                              className="w-12 h-12 rounded-lg border-2 border-background shadow-md transition-transform hover:scale-110" 
+                              style={{ backgroundColor: color }}
+                              title={color}
+                            />
+                            <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <span className="text-[10px] font-mono bg-popover text-popover-foreground px-2 py-1 rounded whitespace-nowrap shadow-lg">
+                                {color}
+                              </span>
+                            </div>
+                          </div>
                         ))}
                       </div>
                     </div>
                   )}
                   
                   {brandAssets?.fonts && brandAssets.fonts.length > 0 && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">Fonts</p>
-                      <p className="text-xs truncate">{brandAssets.fonts[0]}</p>
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Typography</p>
+                      <div className="bg-background/50 rounded-lg p-3 border border-border/50 backdrop-blur-sm">
+                        <p className="font-semibold text-sm text-foreground truncate" style={{ fontFamily: brandAssets.fonts[0] }}>
+                          {brandAssets.fonts[0]}
+                        </p>
+                        {brandAssets.fonts[1] && (
+                          <p className="text-xs text-muted-foreground mt-1 truncate" style={{ fontFamily: brandAssets.fonts[1] }}>
+                            {brandAssets.fonts[1]}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
                   
                   {brandVoice?.tone && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">Tone</p>
-                      <p className="text-xs truncate">{brandVoice.tone}</p>
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Brand Voice</p>
+                      <div className="bg-background/50 rounded-lg p-3 border border-border/50 backdrop-blur-sm">
+                        <p className="text-sm font-medium text-foreground capitalize line-clamp-2">
+                          {brandVoice.tone}
+                        </p>
+                        {brandVoice.keywords && brandVoice.keywords.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-2">
+                            {brandVoice.keywords.slice(0, 3).map((keyword, i) => (
+                              <span 
+                                key={i} 
+                                className="text-[10px] px-2 py-0.5 bg-primary/10 text-primary rounded-full"
+                              >
+                                {keyword}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

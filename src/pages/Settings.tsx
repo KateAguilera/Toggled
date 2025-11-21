@@ -84,11 +84,11 @@ export default function Settings() {
       }
 
       const clientId = '78fh5zcxm5bwq5'; // LinkedIn OAuth Client ID (public)
-      
       const redirectUri = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/linkedin-oauth-callback`;
       const scope = 'openid profile email w_member_social';
-      const state = user.id; // Pass user ID as state
+      const state = user.id;
 
+      // Construct the authorization URL
       const authUrl = `https://www.linkedin.com/oauth/v2/authorization?` +
         `response_type=code&` +
         `client_id=${clientId}&` +
@@ -96,6 +96,14 @@ export default function Settings() {
         `scope=${encodeURIComponent(scope)}&` +
         `state=${state}`;
 
+      console.log('LinkedIn OAuth Configuration:', {
+        clientId,
+        redirectUri,
+        scope,
+        authUrl: authUrl.substring(0, 100) + '...' // Log partial URL for debugging
+      });
+
+      // Redirect to LinkedIn authorization
       window.location.href = authUrl;
     } catch (error) {
       console.error('Error initiating LinkedIn OAuth:', error);

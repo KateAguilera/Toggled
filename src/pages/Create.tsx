@@ -111,15 +111,20 @@ export default function Create() {
 
       console.log("Render result:", data);
 
-      if (data.generatedImages && Object.keys(data.generatedImages).length > 0) {
-        const generatedCount = Object.keys(data.generatedImages).length;
-        toast.success(`Template rendered with ${generatedCount} AI-generated image${generatedCount > 1 ? 's' : ''}!`);
+      if (data.contentId) {
+        if (data.generatedImages && Object.keys(data.generatedImages).length > 0) {
+          const generatedCount = Object.keys(data.generatedImages).length;
+          toast.success(`Content created with ${generatedCount} AI-generated image${generatedCount > 1 ? 's' : ''}!`);
+        } else {
+          toast.success("Content created successfully!");
+        }
+        
+        // Navigate to the created content
+        navigate(`/content/${data.contentId}`);
       } else {
         toast.success("Template rendered successfully!");
+        navigate("/content");
       }
-      
-      // Navigate to content page
-      navigate("/content");
     } catch (error: any) {
       console.error("Error rendering template:", error);
       toast.error(error.message || "Failed to render template");

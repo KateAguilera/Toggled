@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download, LayoutTemplate } from "lucide-react";
+import { SchedulePostDialog } from "@/components/SchedulePostDialog";
 
 interface ContentDetail {
   id: string;
@@ -57,7 +58,13 @@ export default function ContentDetail() {
           static_templates!generated_content_template_id_fkey (id, template_name, template_json)
         `)
         .eq("id", id)
-        .single();
+        .maybeSingle();
+
+      if (!data) {
+        toast.error("Content not found");
+        navigate("/content");
+        return;
+      }
 
       if (error) throw error;
       setContent(data);
@@ -285,6 +292,21 @@ export default function ContentDetail() {
                   />
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          {/* Schedule Post */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Schedule Post</CardTitle>
+              <CardDescription>Schedule this content to be posted automatically</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <SchedulePostDialog
+                contentId={content.id}
+                brandId={content.brands ? (content as any).brand_id : ""}
+                contentType={content.content_requests?.content_type as "static" | "carousel" | "video" || "static"}
+              />
             </CardContent>
           </Card>
 

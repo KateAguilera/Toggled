@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -30,13 +31,20 @@ export default function Create() {
   const [requestText, setRequestText] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [templateName, setTemplateName] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
       fetchBrands();
     }
-    // Pre-fill from AI suggestions
-    if (location.state?.suggestedPrompt) {
+    // Pre-fill from template or AI suggestions
+    if (location.state?.templatePrompt) {
+      setRequestText(location.state.templatePrompt);
+      setTemplateName(location.state.templateName || null);
+      if (location.state.contentType) {
+        setContentType(location.state.contentType);
+      }
+    } else if (location.state?.suggestedPrompt) {
       setRequestText(location.state.suggestedPrompt);
     }
   }, [user, location.state]);
@@ -202,13 +210,23 @@ export default function Create() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-4xl mx-auto">
+      <div className="p-8 max-w-4xl mx-auto animate-fade-in">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
-            <Sparkles className="h-8 w-8 text-primary" />
-            Create Content
-          </h1>
-          <p className="text-muted-foreground">Generate AI-powered social media content</p>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h1 className="text-3xl font-heading font-extrabold text-foreground mb-2 flex items-center gap-2 tracking-tight">
+                <Sparkles className="h-8 w-8 text-primary" />
+                Create Content
+              </h1>
+              <p className="text-muted-foreground">Generate AI-powered social media content for your brand</p>
+            </div>
+            {templateName && (
+              <Badge variant="secondary" className="text-sm px-4 py-2">
+                <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                Using: {templateName}
+              </Badge>
+            )}
+          </div>
         </div>
 
         {loading && (

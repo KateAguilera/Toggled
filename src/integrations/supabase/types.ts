@@ -401,6 +401,39 @@ export type Database = {
         }
         Relationships: []
       }
+      templates: {
+        Row: {
+          ai_prompt: string
+          category: string
+          content_type: string
+          created_at: string
+          description: string
+          id: string
+          name: string
+          preview_image_url: string | null
+        }
+        Insert: {
+          ai_prompt: string
+          category: string
+          content_type: string
+          created_at?: string
+          description: string
+          id?: string
+          name: string
+          preview_image_url?: string | null
+        }
+        Update: {
+          ai_prompt?: string
+          category?: string
+          content_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          name?: string
+          preview_image_url?: string | null
+        }
+        Relationships: []
+      }
       user_integrations: {
         Row: {
           access_token: string

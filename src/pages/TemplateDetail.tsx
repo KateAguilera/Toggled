@@ -2,17 +2,20 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { Loader2, ArrowLeft, Sparkles, Code } from "lucide-react";
+import { Loader2, ArrowLeft, Sparkles, Image as ImageIcon, Video, Layers } from "lucide-react";
 
 interface Template {
   id: string;
-  template_name: string;
-  template_json: string;
-  template_image_preview_url: string | null;
+  name: string;
+  description: string;
+  category: string;
+  preview_image_url: string | null;
+  content_type: string;
+  ai_prompt: string;
   created_at: string;
 }
 
@@ -31,12 +34,17 @@ export default function TemplateDetail() {
   const fetchTemplate = async () => {
     try {
       const { data, error } = await supabase
-        .from("static_templates")
+        .from("templates")
         .select("*")
         .eq("id", id)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) {
+        toast.error("Template not found");
+        navigate("/templates");
+        return;
+      }
       setTemplate(data);
     } catch (error: any) {
       toast.error("Error loading template");
@@ -46,13 +54,26 @@ export default function TemplateDetail() {
     }
   };
 
-  const getTemplateConfig = () => {
-    if (!template) return null;
-    try {
-      return JSON.parse(template.template_json);
-    } catch {
-      return null;
+  const getContentTypeIcon = (contentType: string) => {
+    switch (contentType) {
+      case 'video':
+        return <Video className="h-5 w-5" />;
+      case 'carousel':
+        return <Layers className="h-5 w-5" />;
+      default:
+        return <ImageIcon className="h-5 w-5" />;
     }
+  };
+
+  const handleUseTemplate = () => {
+    if (!template) return;
+    navigate("/create", { 
+      state: { 
+        templatePrompt: template.ai_prompt,
+        contentType: template.content_type,
+        templateName: template.name
+      } 
+    });
   };
 
   if (loading) {
@@ -67,116 +88,127 @@ export default function TemplateDetail() {
 
   if (!template) return null;
 
-  const config = getTemplateConfig();
-
   return (
     <AppLayout>
-      <div className="p-8 max-w-5xl mx-auto">
-        <div className="mb-8">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => navigate("/templates")}
-            className="mb-4"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back to Templates
-          </Button>
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
-                <Sparkles className="h-8 w-8 text-primary" />
-                {template.template_name}
-              </h1>
-              <p className="text-muted-foreground">
-                Created: {new Date(template.created_at).toLocaleDateString()}
-              </p>
-            </div>
-            <Badge variant="secondary" className="text-sm">
-              {config?.style || 'static'}
-            </Badge>
-          </div>
-        </div>
+      <div className="p-8 max-w-6xl mx-auto animate-fade-in">
+        <Button 
+          variant="ghost" 
+          onClick={() => navigate("/templates")}
+          className="mb-6"
+        >
+          <ArrowLeft className="h-4 w-4 mr-2" />
+          Back to Templates
+        </Button>
 
-        <div className="space-y-6">
-          {/* Template Preview */}
+        <div className="space-y-8">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex-1">
+              <h1 className="text-4xl font-heading font-extrabold text-foreground mb-3 tracking-tight">
+                {template.name}
+              </h1>
+              <p className="text-lg text-muted-foreground mb-4">
+                {template.description}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Badge variant="secondary" className="text-sm px-3 py-1 flex items-center gap-1.5">
+                  {getContentTypeIcon(template.content_type)}
+                  {template.content_type}
+                </Badge>
+                <Badge variant="outline" className="text-sm px-3 py-1">
+                  {template.category}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          {/* Preview Image */}
+          <Card className="overflow-hidden card-interactive">
+            <div className="aspect-video bg-gradient-to-br from-primary/10 to-accent/20 flex items-center justify-center relative">
+              {template.preview_image_url ? (
+                <img 
+                  src={template.preview_image_url} 
+                  alt={template.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-4 text-muted-foreground">
+                  <Sparkles className="h-24 w-24 text-primary/50" />
+                  <p className="text-lg font-medium">Template Preview</p>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          {/* AI Prompt Preview */}
           <Card>
             <CardHeader>
-              <CardTitle>Template Preview</CardTitle>
+              <CardTitle className="font-heading">AI Generation Prompt</CardTitle>
+              <CardDescription>This template will use the following prompt as a starting point</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="aspect-square bg-gradient-to-br from-primary/5 to-primary/20 rounded-lg flex items-center justify-center">
-                {template.template_image_preview_url ? (
-                  <img 
-                    src={template.template_image_preview_url} 
-                    alt={template.template_name}
-                    className="w-full h-full object-cover rounded-lg"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                    <Sparkles className="h-16 w-16" />
-                    <p>Template Preview Coming Soon</p>
-                  </div>
-                )}
+              <div className="bg-muted/50 p-4 rounded-lg border border-border/50">
+                <p className="text-foreground font-mono text-sm leading-relaxed">
+                  {template.ai_prompt}
+                </p>
               </div>
             </CardContent>
           </Card>
 
-          {/* Template Configuration */}
-          {config && (
-            <Card>
+          {/* Template Details */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <Card className="card-modern">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Code className="h-5 w-5" />
-                  Template Configuration
-                </CardTitle>
+                <CardTitle className="text-lg font-heading">Content Type</CardTitle>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm font-semibold text-muted-foreground mb-1">Style</p>
-                    <Badge variant="outline">{config.style || 'N/A'}</Badge>
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-muted-foreground mb-1">Layout</p>
-                    <Badge variant="outline">{config.layout || 'N/A'}</Badge>
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-muted-foreground mb-1">Background</p>
-                    <Badge variant="outline">{config.background || 'N/A'}</Badge>
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold text-muted-foreground mb-1">Logo Position</p>
-                    <Badge variant="outline">{config.logoPosition || 'N/A'}</Badge>
-                  </div>
+              <CardContent>
+                <div className="flex items-center gap-2 text-foreground">
+                  {getContentTypeIcon(template.content_type)}
+                  <span className="font-semibold capitalize">{template.content_type}</span>
                 </div>
-
-                {config.fonts && (
-                  <div>
-                    <p className="text-sm font-semibold text-muted-foreground mb-2">Typography</p>
-                    <div className="flex gap-2">
-                      <Badge variant="secondary">Headline: {config.fonts.headline}</Badge>
-                      <Badge variant="secondary">Body: {config.fonts.body}</Badge>
-                    </div>
-                  </div>
-                )}
-
-                {config.colorScheme && (
-                  <div>
-                    <p className="text-sm font-semibold text-muted-foreground mb-2">Color Scheme</p>
-                    <Badge variant="secondary">{config.colorScheme}</Badge>
-                  </div>
-                )}
               </CardContent>
             </Card>
-          )}
 
-          {/* Action Buttons */}
-          <div className="flex gap-4">
-            <Button onClick={() => navigate("/create")} className="flex-1">
+            <Card className="card-modern">
+              <CardHeader>
+                <CardTitle className="text-lg font-heading">Category</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-foreground font-semibold">{template.category}</p>
+              </CardContent>
+            </Card>
+
+            <Card className="card-modern">
+              <CardHeader>
+                <CardTitle className="text-lg font-heading">Created</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-foreground font-semibold">
+                  {new Date(template.created_at).toLocaleDateString('en-US', {
+                    year: 'numeric',
+                    month: 'long',
+                    day: 'numeric'
+                  })}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Actions */}
+          <div className="flex flex-col sm:flex-row gap-4">
+            <Button 
+              size="lg" 
+              className="flex-1 shadow-glow"
+              onClick={handleUseTemplate}
+            >
+              <Sparkles className="h-4 w-4 mr-2" />
               Use This Template
             </Button>
-            <Button onClick={() => navigate("/templates")} variant="outline" className="flex-1">
+            <Button 
+              variant="outline" 
+              size="lg"
+              onClick={() => navigate("/templates")}
+            >
               Browse More Templates
             </Button>
           </div>

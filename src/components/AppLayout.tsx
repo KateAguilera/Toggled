@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { LayoutDashboard, Sparkles, FileText, FolderOpen, LayoutTemplate, LogOut, CalendarDays } from "lucide-react";
+import { LayoutDashboard, Sparkles, FileText, FolderOpen, LayoutTemplate, LogOut, CalendarDays, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ const navigation = [
   { name: "Calendar", href: "/calendar", icon: CalendarDays },
   { name: "Templates", href: "/templates", icon: LayoutTemplate },
   { name: "My Requests", href: "/requests", icon: FolderOpen },
+  { name: "Settings", href: "/settings", icon: Settings },
 ];
 
 export function AppLayout({ children }: AppLayoutProps) {

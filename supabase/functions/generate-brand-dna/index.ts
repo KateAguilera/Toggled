@@ -577,8 +577,15 @@ Description: ${scrapedData.description}
 Content Sample: ${scrapedData.textContent.slice(0, 2000)}
 
 EXTRACTED DATA FROM WEBSITE:
-Colors Found: ${scrapedData.colors.join(', ')}
-Fonts Found: ${scrapedData.fonts.join(', ')}
+EXTRACTED DATA FROM WEBSITE:
+${scrapedData.colors.length > 0 
+  ? `Colors Found: ${scrapedData.colors.slice(0, 15).join(', ')}`
+  : 'Colors Found: None detected (please generate appropriate colors based on the brand)'
+}
+${scrapedData.fonts.length > 0
+  ? `Fonts Found: ${scrapedData.fonts.join(', ')}`
+  : 'Fonts Found: None detected (please suggest appropriate fonts)'
+}
 
 Your task is to refine and structure this data into a cohesive brand DNA.
 
@@ -597,8 +604,11 @@ Extract the following in JSON format:
 CRITICAL REQUIREMENTS:
 
 1. COLOURS (exactly 5 hex codes):
-   - Analyze the detected colors: ${scrapedData.colors.slice(0, 15).join(', ')}
-   - Select and refine them into a harmonious 5-color palette:
+   ${scrapedData.colors.length > 0
+     ? `- Analyze the detected colors: ${scrapedData.colors.slice(0, 15).join(', ')}\n   - Select and refine them into a harmonious 5-color palette`
+     : '- No colors were detected, so generate a harmonious 5-color palette that fits the brand based on the content and title'
+   }
+   - Create colors for:
      * Primary brand color (most prominent)
      * Secondary brand color (supporting)
      * Accent color (calls-to-action, highlights)
@@ -608,8 +618,10 @@ CRITICAL REQUIREMENTS:
    - Convert all to uppercase hex format (e.g., #FF5733)
 
 2. FONTS (2-3 font families):
-   - From detected fonts: ${scrapedData.fonts.join(', ')}
-   - List the primary fonts actually used on the website
+   ${scrapedData.fonts.length > 0
+     ? `- From detected fonts: ${scrapedData.fonts.join(', ')}\n   - List the primary fonts actually used`
+     : '- No fonts were detected, so suggest 2-3 professional font families that match the brand personality'
+   }
    - Exclude generic fallbacks (sans-serif, serif, etc.)
 
 3. TONE: Brand's tone of voice and communication style (professional, friendly, bold, etc.)
@@ -623,6 +635,8 @@ CRITICAL REQUIREMENTS:
 7. VALUES: Core brand values (what they stand for)
 
 8. MISSION: Mission or vision statement (infer from website content if not explicitly stated)
+
+IMPORTANT: You MUST return valid JSON. Never return null or empty responses. If data is missing, generate appropriate values based on the website content and title.
 
 Return ONLY valid JSON, no markdown formatting or additional text.`;
       prompt = `Based on this brand description: "${brand_description}", generate comprehensive brand DNA in JSON format:
@@ -682,10 +696,16 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
     }
 
     const data = await response.json();
-    const aiResponse = data.choices[0].message.content;
+    const aiResponse = data.choices?.[0]?.message?.content;
     
     console.log('AI Response received, length:', aiResponse?.length);
     console.log('AI Response preview:', aiResponse?.substring(0, 200));
+
+    // Validate AI response exists
+    if (!aiResponse || typeof aiResponse !== 'string') {
+      console.error('Invalid AI response:', data);
+      throw new Error('AI did not return a valid response. Please try again.');
+    }
 
     // Parse the JSON response
     let brandData;
@@ -699,7 +719,25 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
       console.log('Cleaned JSON string preview:', jsonStr.substring(0, 200));
       
       brandData = JSON.parse(jsonStr);
-      console.log('Successfully parsed brand data:', JSON.stringify(brandData));
+      
+      // Validate that brandData is not null and has required structure
+      if (!brandData || typeof brandData !== 'object') {
+        throw new Error('AI response parsed to null or invalid type');
+      }
+      
+      // Ensure required fields exist (even if empty)
+      brandData = {
+        colours: brandData.colours || [],
+        fonts: brandData.fonts || [],
+        tone: brandData.tone || null,
+        bio: brandData.bio || null,
+        keywords: brandData.keywords || [],
+        audience: brandData.audience || null,
+        values: brandData.values || null,
+        mission: brandData.mission || null
+      };
+      
+      console.log('Successfully parsed and validated brand data:', JSON.stringify(brandData));
     } catch (parseError) {
       console.error('Failed to parse AI response:', parseError);
       console.error('Original AI response:', aiResponse);

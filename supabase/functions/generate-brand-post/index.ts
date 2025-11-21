@@ -1,6 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
-import { createCanvas, loadImage } from "https://deno.land/x/canvas@v1.4.1/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -204,214 +203,78 @@ Create an image that matches this brand's identity and the requested content.`;
       }
     }
 
-    // === COMPOSE FINAL IMAGE ===
-    console.log('Composing final branded post...');
+    // === GENERATE FINAL BRANDED IMAGE ===
+    console.log('Generating final branded post image...');
 
-    const canvasWidth = 1080;
-    const canvasHeight = 1080;
-    const canvas = createCanvas(canvasWidth, canvasHeight);
-    const ctx = canvas.getContext("2d");
+    const brandedImagePrompt = `Create a professional 1080x1080 social media post image with this exact content:
 
-    // Background color (use brand primary or default)
-    ctx.fillStyle = brandColors[0] || '#FFFFFF';
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+Headline: "${finalHeadline}"
+Body Text: "${finalBody}"
+CTA Button: "${finalCta}"
 
-    // Draw hero image (centered, cover)
-    if (finalImageUrl) {
-      try {
-        const heroImage = await loadImage(finalImageUrl);
-        const imgAspect = Number(heroImage.width) / Number(heroImage.height);
-        const canvasAspect = canvasWidth / canvasHeight;
-        
-        let drawWidth, drawHeight, offsetX, offsetY;
-        
-        if (imgAspect > canvasAspect) {
-          drawHeight = canvasHeight;
-          drawWidth = drawHeight * imgAspect;
-          offsetX = (canvasWidth - drawWidth) / 2;
-          offsetY = 0;
-        } else {
-          drawWidth = canvasWidth;
-          drawHeight = drawWidth / imgAspect;
-          offsetX = 0;
-          offsetY = (canvasHeight - drawHeight) / 2;
-        }
-        
-        ctx.drawImage(heroImage, offsetX, offsetY, drawWidth, drawHeight);
-      } catch (e) {
-        console.error('Error loading hero image:', e);
-      }
+Brand: ${brand?.brand_name}
+Style: Modern, professional, eye-catching
+Colors: ${brandColors.slice(0, 3).join(', ') || 'vibrant and modern'}
+Tone: ${brandVoice?.tone || 'professional'}
+
+${finalImageUrl ? `Background: Use this hero image as the background: ${finalImageUrl}` : 'Background: Clean, gradient background with brand colors'}
+
+Layout requirements:
+- Place the headline prominently in the lower third
+- Add body text below the headline
+- Include a CTA button at the bottom with the text "${finalCta}"
+${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
+- Ensure excellent text contrast and readability
+- Professional typography with proper spacing
+- Modern, clean design that matches brand identity`;
+
+    const finalImageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-image-preview",
+        messages: [{ role: "user", content: brandedImagePrompt }],
+        modalities: ["image", "text"]
+      }),
+    });
+
+    if (!finalImageResponse.ok) {
+      throw new Error(`Final image generation failed: ${finalImageResponse.status}`);
     }
 
-    // Add gradient overlay for text readability with smoother transition
-    const gradient = ctx.createLinearGradient(0, canvasHeight * 0.5, 0, canvasHeight);
-    gradient.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    gradient.addColorStop(0.5, 'rgba(0, 0, 0, 0.4)');
-    gradient.addColorStop(1, 'rgba(0, 0, 0, 0.85)');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, canvasHeight * 0.5, canvasWidth, canvasHeight * 0.5);
-
-    // Draw logo (top left) with subtle shadow
-    if (logoUrl) {
-      try {
-        const logo = await loadImage(logoUrl);
-        const logoHeight = 70;
-        const logoWidth = (Number(logo.width) / Number(logo.height)) * logoHeight;
-        
-        // Add subtle shadow behind logo
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
-        ctx.shadowBlur = 15;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 2;
-        
-        ctx.drawImage(logo, 50, 50, logoWidth, logoHeight);
-        
-        // Reset shadow
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 0;
-      } catch (e) {
-        console.error('Error loading logo:', e);
-      }
-    }
-
-    // Draw text content (bottom section)
-    const textStartY = canvasHeight * 0.62;
-    const padding = 60;
-    const textMaxWidth = canvasWidth - (padding * 2);
-
-    // Headline with text shadow for better readability
-    if (finalHeadline) {
-      ctx.font = `bold 64px ${brandFonts[0] || 'Arial, sans-serif'}`;
-      ctx.textAlign = 'left';
-      
-      const words = finalHeadline.split(' ');
-      let lines: string[] = [];
-      let currentLine = words[0];
-      
-      for (let i = 1; i < words.length; i++) {
-        const testLine = currentLine + ' ' + words[i];
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width < textMaxWidth) {
-          currentLine = testLine;
-        } else {
-          lines.push(currentLine);
-          currentLine = words[i];
-        }
-      }
-      lines.push(currentLine);
-      
-      // Draw text with shadow for depth
-      lines.forEach((line, i) => {
-        const yPos = textStartY + (i * 76);
-        
-        // Text shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fillText(line, padding + 3, yPos + 3);
-        
-        // Main text
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(line, padding, yPos);
-      });
-    }
-
-    // Body text with improved spacing and readability
-    if (finalBody) {
-      ctx.font = `28px ${brandFonts[1] || brandFonts[0] || 'Arial, sans-serif'}`;
-      
-      const bodyY = textStartY + 90;
-      const words = finalBody.split(' ');
-      let lines: string[] = [];
-      let currentLine = words[0];
-      
-      for (let i = 1; i < words.length; i++) {
-        const testLine = currentLine + ' ' + words[i];
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width < textMaxWidth) {
-          currentLine = testLine;
-        } else {
-          lines.push(currentLine);
-          currentLine = words[i];
-        }
-      }
-      lines.push(currentLine);
-      
-      lines.forEach((line, i) => {
-        const yPos = bodyY + (i * 42);
-        
-        // Text shadow
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-        ctx.fillText(line, padding + 2, yPos + 2);
-        
-        // Main text
-        ctx.fillStyle = '#F0F0F0';
-        ctx.fillText(line, padding, yPos);
-      });
-    }
-
-    // CTA Button with rounded corners and shadow
-    if (finalCta) {
-      const ctaY = canvasHeight - 120;
-      const ctaWidth = 240;
-      const ctaHeight = 70;
-      const borderRadius = 12;
-      
-      // Button shadow
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
-      ctx.shadowBlur = 20;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 4;
-      
-      // Button background with rounded corners (manual path)
-      ctx.fillStyle = brandColors[1] || brandColors[0] || '#4C8BF5';
-      ctx.beginPath();
-      ctx.moveTo(padding + borderRadius, ctaY);
-      ctx.lineTo(padding + ctaWidth - borderRadius, ctaY);
-      ctx.arcTo(padding + ctaWidth, ctaY, padding + ctaWidth, ctaY + borderRadius, borderRadius);
-      ctx.lineTo(padding + ctaWidth, ctaY + ctaHeight - borderRadius);
-      ctx.arcTo(padding + ctaWidth, ctaY + ctaHeight, padding + ctaWidth - borderRadius, ctaY + ctaHeight, borderRadius);
-      ctx.lineTo(padding + borderRadius, ctaY + ctaHeight);
-      ctx.arcTo(padding, ctaY + ctaHeight, padding, ctaY + ctaHeight - borderRadius, borderRadius);
-      ctx.lineTo(padding, ctaY + borderRadius);
-      ctx.arcTo(padding, ctaY, padding + borderRadius, ctaY, borderRadius);
-      ctx.closePath();
-      ctx.fill();
-      
-      // Reset shadow
-      ctx.shadowColor = 'transparent';
-      ctx.shadowBlur = 0;
-      ctx.shadowOffsetX = 0;
-      ctx.shadowOffsetY = 0;
-      
-      // Button text
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `bold 24px ${brandFonts[0] || 'Arial, sans-serif'}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(finalCta, padding + (ctaWidth / 2), ctaY + (ctaHeight / 2));
-    }
-
-    // Upload final composed image
-    const finalBuffer = canvas.toBuffer("image/png");
-    const finalImagePath = `${userId}/${Date.now()}-final-post.png`;
+    const finalImageData = await finalImageResponse.json();
+    const finalImageBase64 = finalImageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
     
-    const { error: finalUploadError } = await supabaseClient.storage
-      .from('brand-assets')
-      .upload(finalImagePath, finalBuffer, {
-        contentType: 'image/png',
-        upsert: false
-      });
+    let finalComposedUrl = finalImageUrl; // Fallback to hero image
 
-    if (finalUploadError) {
-      throw new Error(`Failed to upload final image: ${finalUploadError.message}`);
+    if (finalImageBase64) {
+      // Upload final branded image
+      const base64String = finalImageBase64.replace(/^data:image\/\w+;base64,/, '');
+      const buffer = Uint8Array.from(atob(base64String), c => c.charCodeAt(0));
+      
+      const finalImagePath = `${userId}/${Date.now()}-final-post.png`;
+      
+      const { error: finalUploadError } = await supabaseClient.storage
+        .from('brand-assets')
+        .upload(finalImagePath, buffer, {
+          contentType: 'image/png',
+          upsert: false
+        });
+
+      if (finalUploadError) {
+        console.error("Final upload error:", finalUploadError);
+      } else {
+        const { data: { publicUrl } } = supabaseClient.storage
+          .from('brand-assets')
+          .getPublicUrl(finalImagePath);
+        
+        finalComposedUrl = publicUrl;
+        console.log('Final branded image uploaded:', publicUrl);
+      }
     }
-
-    const { data: { publicUrl: finalComposedUrl } } = supabaseClient.storage
-      .from('brand-assets')
-      .getPublicUrl(finalImagePath);
-
-    console.log('Final composed image uploaded:', finalComposedUrl);
 
     // Save to generated_content
     const { data: contentRecord, error: insertError } = await supabaseClient

@@ -46,11 +46,10 @@ const App = () => (
             <Route path="/create" element={<ProtectedRoute><Create /></ProtectedRoute>} />
             <Route path="/content" element={<ProtectedRoute><Content /></ProtectedRoute>} />
             <Route path="/content/:id" element={<ProtectedRoute><ContentDetail /></ProtectedRoute>} />
-            <Route path="/requests" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
+            <Route path="/requests" element={<Navigate to="/content" replace />} />
             <Route path="/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
             <Route path="/templates/:id" element={<ProtectedRoute><TemplateDetail /></ProtectedRoute>} />
-            <Route path="/upload-video" element={<ProtectedRoute><UploadVideo /></ProtectedRoute>} />
-            <Route path="/video/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
+            <Route path="/video-content/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
             <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
             <Route path="/logs" element={<ProtectedRoute><PublishingLogs /></ProtectedRoute>} />

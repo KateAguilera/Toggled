@@ -421,7 +421,10 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
       .from('brand-assets')
       .getPublicUrl(path);
 
-    return publicUrl;
+    // Add cache-busting timestamp to prevent browser caching old images
+    const cacheBustedUrl = `${publicUrl}?t=${Date.now()}`;
+    
+    return cacheBustedUrl;
   } catch (error) {
     console.error('Error uploading image:', error);
     return null;

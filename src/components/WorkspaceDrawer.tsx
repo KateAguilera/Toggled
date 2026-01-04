@@ -6,25 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Settings, CheckCircle, XCircle, Image, Palette, Type } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { BrandSettings } from "@/types/brandDNA";
 
 interface WorkspaceDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}
-
-interface BrandAssets {
-  logo_url: string | null;
-  images: string[];
-  fonts: string[];
-  colours: string[];
-}
-
-interface BrandVoice {
-  tone: string | null;
-  bio: string | null;
-  keywords: string[];
-  audience: string | null;
-  competitors: string[];
 }
 
 interface LinkedInIntegration {
@@ -33,8 +19,7 @@ interface LinkedInIntegration {
 
 export function WorkspaceDrawer({ open, onOpenChange }: WorkspaceDrawerProps) {
   const { currentWorkspace, workspaces, selectWorkspace } = useWorkspace();
-  const [brandAssets, setBrandAssets] = useState<BrandAssets | null>(null);
-  const [brandVoice, setBrandVoice] = useState<BrandVoice | null>(null);
+  const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
   const [linkedinIntegration, setLinkedinIntegration] = useState<LinkedInIntegration | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
@@ -52,23 +37,14 @@ export function WorkspaceDrawer({ open, onOpenChange }: WorkspaceDrawerProps) {
     try {
       setLoading(true);
 
-      // Fetch brand assets
-      const { data: assetsData } = await supabase
-        .from('brand_assets')
+      // Fetch brand settings
+      const { data: settingsData } = await supabase
+        .from('brand_settings')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
-        .single();
+        .maybeSingle();
 
-      setBrandAssets(assetsData);
-
-      // Fetch brand voice
-      const { data: voiceData } = await supabase
-        .from('brand_voice')
-        .select('*')
-        .eq('workspace_id', currentWorkspace.id)
-        .single();
-
-      setBrandVoice(voiceData);
+      setBrandSettings(settingsData as BrandSettings);
 
       // Fetch LinkedIn integration
       const { data: integrationData } = await supabase.rpc('get_user_integrations_safe');
@@ -84,8 +60,9 @@ export function WorkspaceDrawer({ open, onOpenChange }: WorkspaceDrawerProps) {
   };
 
   const handleSetupBrandDNA = () => {
+    if (!currentWorkspace) return;
     onOpenChange(false);
-    navigate('/brand-dna');
+    navigate(`/workspaces/${currentWorkspace.id}/brand-dna`);
   };
 
   const handleSettings = () => {
@@ -120,20 +97,22 @@ export function WorkspaceDrawer({ open, onOpenChange }: WorkspaceDrawerProps) {
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-semibold">Brand DNA</h3>
               <Button size="sm" onClick={handleSetupBrandDNA}>
-                {brandAssets || brandVoice ? 'Edit' : 'Setup'}
+                {brandSettings ? 'Edit' : 'Setup'}
               </Button>
             </div>
 
             {loading ? (
               <p className="text-sm text-muted-foreground">Loading...</p>
-            ) : brandAssets || brandVoice ? (
+            ) : brandSettings ? (
               <div className="space-y-2 rounded-lg border p-4">
                 <div className="flex items-center gap-2 text-sm">
                   <CheckCircle className="h-4 w-4 text-green-500" />
                   <span>Brand DNA configured</span>
                 </div>
-                {brandVoice?.tone && (
-                  <p className="text-sm text-muted-foreground">Tone: {brandVoice.tone}</p>
+                {brandSettings.tone_of_voice && (
+                  <p className="text-sm text-muted-foreground">
+                    Tone: {brandSettings.tone_of_voice}
+                  </p>
                 )}
               </div>
             ) : (
@@ -153,17 +132,17 @@ export function WorkspaceDrawer({ open, onOpenChange }: WorkspaceDrawerProps) {
               <div className="rounded-lg border p-3 text-center">
                 <Image className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
                 <p className="text-xs font-medium">Images</p>
-                <p className="text-lg font-bold">{brandAssets?.images?.length || 0}</p>
+                <p className="text-lg font-bold">{/* TODO: Implement images count from scraped images or uploads? For now 0 if not in settings */ 0}</p>
               </div>
               <div className="rounded-lg border p-3 text-center">
                 <Palette className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
                 <p className="text-xs font-medium">Colors</p>
-                <p className="text-lg font-bold">{brandAssets?.colours?.length || 0}</p>
+                <p className="text-lg font-bold">{brandSettings?.colors?.length || 0}</p>
               </div>
               <div className="rounded-lg border p-3 text-center">
                 <Type className="h-6 w-6 mx-auto mb-2 text-muted-foreground" />
                 <p className="text-xs font-medium">Fonts</p>
-                <p className="text-lg font-bold">{brandAssets?.fonts?.length || 0}</p>
+                <p className="text-lg font-bold">{brandSettings?.fonts?.length || 0}</p>
               </div>
             </div>
           </div>

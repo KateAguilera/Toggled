@@ -1,20 +1,74 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { BrandSettings } from "@/types/brandDNA";
+
+const normalizeStringArray = (value: any): string[] => {
+  if (!value) return [];
+  if (Array.isArray(value)) {
+    return value.map((entry) => String(entry).trim()).filter(Boolean);
+  }
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        return parsed.map((entry: any) => String(entry).trim()).filter(Boolean);
+      }
+    } catch {
+      // Not JSON, fall back to comma separated parsing
+    }
+    return value
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+  }
+  if (typeof value === "object") {
+    return Object.values(value)
+      .map((entry) => String(entry).trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const normalizeBrandSettings = (data: any): BrandSettings => {
+  const colours = normalizeStringArray(data?.colours ?? data?.colors);
+  const values = normalizeStringArray(data?.values);
+
+  return {
+    id: data?.id ?? null,
+    workspace_id: data?.workspace_id,
+    brand_name: data?.brand_name ?? "",
+    logo_url: data?.logo_url ?? null,
+    tone_of_voice: data?.tone_of_voice ?? null,
+    colours,
+    values,
+    summary: data?.summary ?? null,
+    primary_colour: data?.primary_colour ?? null,
+    secondary_colour: data?.secondary_colour ?? null,
+    audience: data?.audience ?? null,
+    created_at: data?.created_at,
+    updated_at: data?.updated_at,
+    content_examples: data?.content_examples ?? null,
+    example_images: data?.example_images ?? null,
+  };
+};
 
 interface Workspace {
   id: string;
-  user_id: string;
+  owner_id: string;
   name: string;
+  website_url?: string | null;
   created_at: string;
 }
 
 interface WorkspaceContextType {
   currentWorkspace: Workspace | null;
   workspaces: Workspace[];
+  brandSettings: BrandSettings | null;
   loading: boolean;
   selectWorkspace: (workspace: Workspace) => void;
   refreshWorkspaces: () => Promise<void>;
+  refreshBrandSettings: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefined);
@@ -22,8 +76,71 @@ const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefin
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [currentWorkspace, setCurrentWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+
+  const createDefaultWorkspace = async (userId: string) => {
+    try {
+      // Check if user already has a workspace first (double check)
+      const { data: existing } = await supabase
+        .from('workspaces')
+        .select('*')
+        .eq('owner_id', userId)
+        .limit(1);
+        
+      if (existing && existing.length > 0) {
+        return existing[0];
+      }
+
+      const { data, error } = await supabase
+        .from('workspaces')
+        .insert([
+          { 
+            name: 'My Workspace',
+            owner_id: userId,
+            website_url: null
+          }
+        ])
+        .select()
+        .single();
+
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Error creating default workspace:', error);
+      return null;
+    }
+  };
+
+  const createDefaultBrandSettings = async (workspace: Workspace) => {
+    try {
+      const { data, error } = await supabase
+        .from('brand_settings')
+        .insert([
+          {
+            workspace_id: workspace.id,
+            brand_name: workspace.name,
+            tone_of_voice: null,
+            colours: [],
+            values: [],
+            summary: '',
+            logo_url: null,
+            primary_colour: null,
+            secondary_colour: null,
+            audience: '',
+          }
+        ])
+        .select()
+        .single();
+
+      if (error) throw error;
+      return normalizeBrandSettings(data);
+    } catch (error) {
+      console.error('Error creating default brand settings:', error);
+      return null;
+    }
+  };
 
   const fetchWorkspaces = async () => {
     try {
@@ -36,21 +153,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase
         .from('workspaces')
         .select('*')
+        .eq('owner_id', user.id)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
 
-      setWorkspaces(data || []);
+      let workspaceList = data || [];
+
+      // If no workspace exists, create one
+      if (workspaceList.length === 0) {
+        const newWorkspace = await createDefaultWorkspace(user.id);
+        if (newWorkspace) {
+          workspaceList = [newWorkspace];
+        }
+      }
+
+      setWorkspaces(workspaceList);
       
       // Select first workspace if none selected
-      if (!currentWorkspace && data && data.length > 0) {
-        setCurrentWorkspace(data[0]);
-        localStorage.setItem('currentWorkspaceId', data[0].id);
-      } else if (currentWorkspace) {
-        // Update current workspace data if it exists
-        const updated = data?.find(w => w.id === currentWorkspace.id);
-        if (updated) {
-          setCurrentWorkspace(updated);
+      if (!currentWorkspace && workspaceList.length > 0) {
+        const savedWorkspaceId = localStorage.getItem('currentWorkspaceId');
+        const saved = workspaceList.find(w => w.id === savedWorkspaceId);
+        const nextWorkspace = saved || workspaceList[0];
+        
+        setCurrentWorkspace(nextWorkspace);
+        if (!saved) {
+          localStorage.setItem('currentWorkspaceId', nextWorkspace.id);
         }
       }
     } catch (error) {
@@ -65,18 +193,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const fetchBrandSettings = async () => {
+    if (!currentWorkspace) {
+      setBrandSettings(null);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('brand_settings')
+        .select('*')
+        .eq('workspace_id', currentWorkspace.id)
+        .maybeSingle();
+
+      if (error) throw error;
+
+      if (!data) {
+        // Create blank entry if missing
+        const newSettings = await createDefaultBrandSettings(currentWorkspace);
+        setBrandSettings(newSettings ?? null);
+      } else {
+        setBrandSettings(normalizeBrandSettings(data));
+      }
+    } catch (error) {
+      console.error('Error fetching brand settings:', error);
+    }
+  };
+
   useEffect(() => {
     fetchWorkspaces();
-
-    // Try to restore last selected workspace from localStorage
-    const savedWorkspaceId = localStorage.getItem('currentWorkspaceId');
-    if (savedWorkspaceId && workspaces.length > 0) {
-      const saved = workspaces.find(w => w.id === savedWorkspaceId);
-      if (saved) {
-        setCurrentWorkspace(saved);
-      }
-    }
   }, []);
+
+  useEffect(() => {
+    fetchBrandSettings();
+  }, [currentWorkspace]);
 
   const selectWorkspace = (workspace: Workspace) => {
     setCurrentWorkspace(workspace);
@@ -87,14 +237,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await fetchWorkspaces();
   };
 
+  const refreshBrandSettings = async () => {
+    await fetchBrandSettings();
+  };
+
   return (
     <WorkspaceContext.Provider
       value={{
         currentWorkspace,
         workspaces,
+        brandSettings,
         loading,
         selectWorkspace,
-        refreshWorkspaces
+        refreshWorkspaces,
+        refreshBrandSettings,
       }}
     >
       {children}

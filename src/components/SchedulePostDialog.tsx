@@ -7,7 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { toast } from "sonner";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useToast } from "@/hooks/use-toast";
 import { Calendar as CalendarIcon, Clock, Loader2, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -23,15 +24,16 @@ interface ScheduledPost {
 
 interface SchedulePostDialogProps {
   contentId: string;
-  brandId: string;
   contentType: "static" | "carousel" | "video";
   isVideo?: boolean;
 }
 
 const PLATFORMS = ["Instagram", "Facebook", "LinkedIn"];
 
-export function SchedulePostDialog({ contentId, brandId, contentType, isVideo = false }: SchedulePostDialogProps) {
+export function SchedulePostDialog({ contentId, contentType, isVideo = false }: SchedulePostDialogProps) {
   const { user } = useAuth();
+  const { toast } = useToast();
+  const { currentWorkspace } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([]);
@@ -47,11 +49,10 @@ export function SchedulePostDialog({ contentId, brandId, contentType, isVideo = 
 
   const fetchScheduledPosts = async () => {
     try {
-      const column = isVideo ? "video_content_id" : "generated_content_id";
       const { data, error } = await supabase
         .from("scheduled_posts")
         .select("*")
-        .eq(column, contentId)
+        .eq("generated_content_id", contentId)
         .order("scheduled_date", { ascending: true })
         .order("scheduled_time", { ascending: true });
 
@@ -63,8 +64,8 @@ export function SchedulePostDialog({ contentId, brandId, contentType, isVideo = 
   };
 
   const handleSchedule = async () => {
-    if (!user || !date || selectedPlatforms.length === 0) {
-      toast.error("Please select at least one platform and a date");
+    if (!user || !currentWorkspace || !date || selectedPlatforms.length === 0) {
+      toast({ title: "Error", description: "Please select at least one platform and a date", variant: "destructive" });
       return;
     }
 
@@ -72,9 +73,8 @@ export function SchedulePostDialog({ contentId, brandId, contentType, isVideo = 
     try {
       const schedules = selectedPlatforms.map((platform) => ({
         user_id: user.id,
-        brand_id: brandId,
-        content_type: contentType,
-        ...(isVideo ? { video_content_id: contentId } : { generated_content_id: contentId }),
+        workspace_id: currentWorkspace.id,
+        generated_content_id: contentId,
         platform,
         scheduled_date: format(date, "yyyy-MM-dd"),
         scheduled_time: time,
@@ -85,12 +85,12 @@ export function SchedulePostDialog({ contentId, brandId, contentType, isVideo = 
 
       if (error) throw error;
 
-      toast.success("Post scheduled successfully!");
+      toast({ title: "Success", description: "Post scheduled successfully!" });
       setSelectedPlatforms([]);
       fetchScheduledPosts();
     } catch (error: any) {
       console.error("Error scheduling post:", error);
-      toast.error("Failed to schedule post");
+      toast({ title: "Error", description: "Failed to schedule post", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -105,11 +105,11 @@ export function SchedulePostDialog({ contentId, brandId, contentType, isVideo = 
 
       if (error) throw error;
 
-      toast.success("Schedule deleted");
+      toast({ title: "Success", description: "Schedule deleted" });
       fetchScheduledPosts();
     } catch (error: any) {
       console.error("Error deleting schedule:", error);
-      toast.error("Failed to delete schedule");
+      toast({ title: "Error", description: "Failed to delete schedule", variant: "destructive" });
     }
   };
 

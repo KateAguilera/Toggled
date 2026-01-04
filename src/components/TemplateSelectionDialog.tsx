@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { TemplatePreview } from "@/components/TemplatePreview";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
 
 interface VisualTemplate {
@@ -26,6 +26,7 @@ export const TemplateSelectionDialog = ({
   onOpenChange,
   onSelectTemplate,
 }: TemplateSelectionDialogProps) => {
+  const { toast } = useToast();
   const [templates, setTemplates] = useState<VisualTemplate[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -45,7 +46,7 @@ export const TemplateSelectionDialog = ({
       if (error) throw error;
       setTemplates(data || []);
     } catch (error: any) {
-      toast.error("Error loading templates");
+      toast({ title: "Error", description: "Error loading templates", variant: "destructive" });
     } finally {
       setLoading(false);
     }

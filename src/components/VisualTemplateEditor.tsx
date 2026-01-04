@@ -6,7 +6,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Upload, Sparkles, Wand2 } from "lucide-react";
-import { toast } from "sonner";
+import { useBrandDNACheck } from "@/hooks/useBrandDNACheck";
+import { useAIGeneration } from "@/hooks/useAIGeneration";
+import { useAuth } from "@/contexts/AuthContext";
+import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useToast } from "@/hooks/use-toast";
 
 interface TemplateEditorProps {
   layout: any;
@@ -29,6 +33,37 @@ export interface TemplateRenderData {
 
 export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEditorProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { user } = useAuth();
+  const { currentWorkspace } = useWorkspace();
+  const { toast } = useToast();
+  const { hasBrandDNA, loading: brandDNALoading } = useBrandDNACheck();
+  
+  // Unified AI generation hook for template rendering
+  const { generate: generateTemplate, loading: aiGenerating } = useAIGeneration({
+    type: 'template',
+    onSuccess: (response) => {
+      if (response.data) {
+        // Pass the generated data to parent component
+        const data: TemplateRenderData = {
+          layout,
+          logoUrl: response.data.logoUrl || logoUrl,
+          mainImageUrl: response.data.mainImageUrl || mainImage || undefined,
+          secondaryImageUrl: response.data.secondaryImageUrl || secondaryImage || undefined,
+          tertiaryImageUrl: response.data.tertiaryImageUrl || tertiaryImage || undefined,
+          headline: response.data.headline || headline,
+          body: response.data.body || body,
+          ctaText: response.data.ctaText || ctaText || undefined,
+          useAI: true,
+          contentPrompt: contentPrompt
+        };
+        onRender(data);
+      }
+    },
+    onError: (error) => {
+      toast.error(error || "Failed to generate template content");
+    }
+  });
+
   const [mode, setMode] = useState<"manual" | "ai">("manual");
   const [mainImage, setMainImage] = useState<string | null>(null);
   const [secondaryImage, setSecondaryImage] = useState<string | null>(null);
@@ -47,7 +82,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file");
+      toast({ title: "Error", description: "Please select an image file", variant: "destructive" });
       return;
     }
 
@@ -57,7 +92,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
       if (slot === 'main') setMainImage(imageUrl);
       if (slot === 'secondary') setSecondaryImage(imageUrl);
       if (slot === 'tertiary') setTertiaryImage(imageUrl);
-      toast.success("Image loaded!");
+      toast({ title: "Success", description: "Image loaded!" });
     };
     reader.readAsDataURL(file);
   };
@@ -192,20 +227,36 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
     }
   };
 
-  const handleGenerate = () => {
-    const data: TemplateRenderData = {
-      layout,
-      logoUrl,
-      mainImageUrl: mainImage || undefined,
-      secondaryImageUrl: secondaryImage || undefined,
-      tertiaryImageUrl: tertiaryImage || undefined,
-      headline,
-      body,
-      ctaText: ctaText || undefined,
-      useAI: mode === "ai",
-      contentPrompt: mode === "ai" ? contentPrompt : undefined,
-    };
-    onRender(data);
+  const handleGenerate = async () => {
+    if (mode === "ai") {
+      // Use unified AI generation
+      if (!contentPrompt.trim()) {
+        toast({ title: "Error", description: "Please enter a prompt for AI generation", variant: "destructive" });
+        return;
+      }
+      
+      await generateTemplate(contentPrompt, {
+        layout,
+        logoUrl,
+        userId: user?.id,
+        workspaceId: currentWorkspace?.id
+      });
+    } else {
+      // Manual mode - just pass data to parent
+      const data: TemplateRenderData = {
+        layout,
+        logoUrl,
+        mainImageUrl: mainImage || undefined,
+        secondaryImageUrl: secondaryImage || undefined,
+        tertiaryImageUrl: tertiaryImage || undefined,
+        headline,
+        body,
+        ctaText: ctaText || undefined,
+        useAI: false,
+        contentPrompt: undefined,
+      };
+      onRender(data);
+    }
   };
 
   return (
@@ -394,11 +445,30 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
           onClick={handleGenerate} 
           className="w-full shadow-glow" 
           size="lg"
-          disabled={mode === "ai" && !contentPrompt.trim()}
+          disabled={
+            aiGenerating ||
+            brandDNALoading ||
+            (mode === "ai" && (!hasBrandDNA || !contentPrompt.trim())) ||
+            (mode === "manual" && (!headline.trim() || !mainImage))
+          }
         >
-          <Sparkles className="h-4 w-4 mr-2" />
-          {mode === "ai" ? "Generate with AI" : "Generate Final Image"}
+          {aiGenerating ? (
+            <>
+              <Wand2 className="h-4 w-4 mr-2 animate-spin" />
+              Generating...
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-4 w-4 mr-2" />
+              {mode === "ai" ? "Generate with AI" : "Generate Final Image"}
+            </>
+          )}
         </Button>
+        {mode === "ai" && !hasBrandDNA && !brandDNALoading && (
+          <p className="text-sm text-muted-foreground text-center">
+            Please set up your Brand DNA first to use AI generation.
+          </p>
+        )}
       </div>
 
       {/* Preview Panel */}

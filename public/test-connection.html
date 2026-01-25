@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Connection Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; max-width: 900px; margin: 0 auto; }
+        button { padding: 10px 20px; margin: 10px 0; cursor: pointer; font-size: 16px; }
+        pre { background: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; white-space: pre-wrap; }
+        .error { color: red; }
+        .success { color: green; }
+        .info { color: blue; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Edge Function Connection Test</h1>
+    
+    <button onclick="testBasicConnection()">1. Test Basic Connection</button>
+    <button onclick="testWithApiKey()">2. Test with API Key Only</button>
+    <button onclick="testWithAuth()">3. Test with Full Auth (requires login)</button>
+    <button onclick="clearOutput()">Clear Output</button>
+    
+    <pre id="output"></pre>
+
+    <script type="module">
+        // Import Supabase client
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+        
+        const SUPABASE_URL = 'https://ohxzpsqckibbmajgpbkk.supabase.co';
+        const ANON_KEY = 'sb_publishable_hANszJ2u71vsJR5TfH7Zpg_H1D6q4st';
+        
+        const supabase = createClient(SUPABASE_URL, ANON_KEY);
+        window.supabase = supabase;
+        
+        window.log = function(message, type = 'info') {
+            const output = document.getElementById('output');
+            const className = type === 'error' ? 'error' : type === 'success' ? 'success' : 'info';
+            output.innerHTML += `<span class="${className}">${message}</span>\n`;
+            console.log(message);
+        };
+        
+        window.clearOutput = function() {
+            document.getElementById('output').innerHTML = '';
+        };
+        
+        window.testBasicConnection = async function() {
+            log('\n=== TEST 1: Basic Connection ===', 'info');
+            log('Testing if Supabase URL is reachable...');
+            
+            try {
+                const url = `${SUPABASE_URL}/functions/v1/create-workspace-with-scrape`;
+                log(`URL: ${url}`);
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: 'Test',
+                        website_url: 'https://example.com'
+                    })
+                });
+                
+                log(`Response Status: ${response.status} ${response.statusText}`, response.ok ? 'success' : 'error');
+                
+                const text = await response.text();
+                log(`Response Body:\n${text}`);
+                
+                if (response.status === 401) {
+                    log('✓ Function exists but requires authentication (expected)', 'success');
+                } else if (response.status === 404) {
+                    log('✗ Function not found - needs to be deployed!', 'error');
+                } else if (response.ok) {
+                    log('✓ Function responded successfully', 'success');
+                }
+                
+            } catch (error) {
+                log(`✗ ERROR: ${error.message}`, 'error');
+                log(`This usually means: CORS issue, network blocked, or invalid URL`, 'error');
+            }
+        };
+        
+        window.testWithApiKey = async function() {
+            log('\n=== TEST 2: With API Key ===', 'info');
+            log('Testing with apikey header...');
+            
+            try {
+                const url = `${SUPABASE_URL}/functions/v1/create-workspace-with-scrape`;
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'apikey': ANON_KEY
+                    },
+                    body: JSON.stringify({
+                        name: 'Test',
+                        website_url: 'https://example.com'
+                    })
+                });
+                
+                log(`Response Status: ${response.status} ${response.statusText}`, response.ok ? 'success' : 'error');
+                
+                const text = await response.text();
+                log(`Response Body:\n${text}`);
+                
+            } catch (error) {
+                log(`✗ ERROR: ${error.message}`, 'error');
+            }
+        };
+        
+        window.testWithAuth = async function() {
+            log('\n=== TEST 3: With Full Auth ===', 'info');
+            log('Getting current session...');
+            
+            try {
+                const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+                
+                if (sessionError || !session) {
+                    log('✗ No active session. Please log in to the app first!', 'error');
+                    return;
+                }
+                
+                log(`✓ Session found for user: ${session.user.email}`, 'success');
+                log(`Access token: ${session.access_token.substring(0, 20)}...`);
+                
+                const url = `${SUPABASE_URL}/functions/v1/create-workspace-with-scrape`;
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${session.access_token}`,
+                        'Content-Type': 'application/json',
+                        'apikey': ANON_KEY
+                    },
+                    body: JSON.stringify({
+                        name: 'Test Workspace',
+                        website_url: 'https://example.com'
+                    })
+                });
+                
+                log(`Response Status: ${response.status} ${response.statusText}`, response.ok ? 'success' : 'error');
+                
+                const text = await response.text();
+                log(`Response Body:\n${text.substring(0, 500)}${text.length > 500 ? '...' : ''}`);
+                
+                if (response.ok) {
+                    log('✓ SUCCESS! Edge function is working!', 'success');
+                    try {
+                        const json = JSON.parse(text);
+                        if (json.workspace) {
+                            log(`✓ Workspace created: ${json.workspace.name} (${json.workspace.id})`, 'success');
+                        }
+                    } catch (e) {}
+                } else {
+                    log('✗ Function returned an error', 'error');
+                }
+                
+            } catch (error) {
+                log(`✗ ERROR: ${error.message}`, 'error');
+                log(`Stack: ${error.stack}`);
+            }
+        };
+        
+        log('🚀 Connection tester loaded!');
+        log('Click the buttons above to test different scenarios.\n');
+        log(`Supabase URL: ${SUPABASE_URL}`);
+        log(`Anon Key: ${ANON_KEY.substring(0, 20)}...`);
+    </script>
+</body>
+</html>
+
+

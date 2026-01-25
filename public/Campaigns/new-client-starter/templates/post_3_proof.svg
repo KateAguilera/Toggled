@@ -1,0 +1,25 @@
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="post_3_proof" clip-path="url(#clip0_0_1)">
+<path id="Primary" d="M1080 0H0V1350H1080V0Z" fill="black"/>
+<path id="Image 1" d="M538 0H0V1100H538V0Z" fill="#333333"/>
+<path id="Image 2" d="M1078 0H540V1100H1078V0Z" fill="#444444"/>
+<path id="Vector" d="M1078 617H-2V1367H1078V617Z" fill="url(#paint0_linear_0_1)"/>
+<path id="Vector_2" d="M540 50V1050" stroke="white" stroke-opacity="0.3"/>
+<text id="Text 1" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="230.938" y="79.5909">01. BEFORE </tspan></text>
+<text id="Text 2" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="776.499" y="79.5909">02. AFTER </tspan></text>
+<text id="Header" fill="#EAEAEA" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="140" font-style="italic" letter-spacing="0em"><tspan x="56.7852" y="1127.41">transformation </tspan></text>
+<text id="Subheader" fill="#B0B0B0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="18" letter-spacing="0em"><tspan x="427.509" y="1199.55">Real Results / Real Texture </tspan></text>
+<text id="CTA" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="16" font-weight="bold" letter-spacing="0em" text-decoration="underline"><tspan x="485.844" y="1279.32">TAP TO BOOK </tspan></text>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="538" y1="617" x2="538" y2="1367" gradientUnits="userSpaceOnUse">
+<stop stop-color="#1A1A1A" stop-opacity="0"/>
+<stop offset="0.7" stop-color="#1A1A1A" stop-opacity="0.9"/>
+<stop offset="1" stop-color="#1A1A1A"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>

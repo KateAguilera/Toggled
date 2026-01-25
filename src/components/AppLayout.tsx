@@ -6,20 +6,41 @@ import { Separator } from "@/components/ui/separator";
 
 interface AppLayoutProps {
   children: ReactNode;
+  header?: ReactNode | null;
+  sidebarCollapsible?: "none" | "offcanvas" | "icon";
+  sidebarDefaultOpen?: boolean;
+  sidebarUseCookie?: boolean;
 }
 
-export function AppLayout({ children }: AppLayoutProps) {
+export function AppLayout({ children, header, sidebarCollapsible = "none", sidebarDefaultOpen = true, sidebarUseCookie = true }: AppLayoutProps) {
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   return (
-    <SidebarProvider>
-      <WorkspaceSidebar onCreateWorkspace={() => setCreateModalOpen(true)} />
+    <SidebarProvider defaultOpen={sidebarDefaultOpen} useCookie={sidebarUseCookie}>
+      <WorkspaceSidebar
+        onCreateWorkspace={() => setCreateModalOpen(true)}
+        collapsible={sidebarCollapsible}
+      />
       <SidebarInset>
-        <header className="flex h-14 items-center gap-2 border-b px-4 lg:h-[60px] bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-10">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 h-4" />
-        </header>
-        <main className="flex-1 p-6">
+        {header !== null && (
+          <header className="sticky top-0 z-10">
+            {header ?? (
+              <div className="flex h-14 items-center gap-3 border-b border-border/70 bg-card/90 px-4 shadow-sm backdrop-blur lg:h-[60px]">
+                <SidebarTrigger className="-ml-1 rounded-[12px] border border-border/60 bg-muted/40 text-foreground hover:bg-muted/60" />
+                <Separator orientation="vertical" className="mr-2 h-4" />
+              </div>
+            )}
+          </header>
+        )}
+        <main
+          className="flex-1 p-6"
+          style={{
+            backgroundImage: "var(--gradient-primary)",
+            backgroundRepeat: "no-repeat",
+            backgroundSize: "120% 55%",
+            backgroundPosition: "50% -20%",
+          }}
+        >
           {children}
         </main>
       </SidebarInset>

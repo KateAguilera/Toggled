@@ -22,15 +22,10 @@ import {
   ChevronsUpDown,
   Plus,
   Settings,
-  Sparkles,
-  FileText,
   LayoutDashboard,
   Dna,
-  LogOut,
   Moon,
   Sun,
-  Image as ImageIcon,
-  Heart,
   Trash2,
 } from "lucide-react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -41,9 +36,10 @@ import { useToast } from "@/hooks/use-toast";
 
 interface WorkspaceSidebarProps {
   onCreateWorkspace: () => void;
+  collapsible?: "none" | "offcanvas" | "icon";
 }
 
-export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: WorkspaceSidebarProps) {
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
@@ -106,7 +102,7 @@ export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
       title: "Campaigns",
       path: workspaceBasePath ? `${workspaceBasePath}/home` : null,
       matchPath: "/home",
-      icon: Heart,
+      icon: LayoutDashboard,
       requiresWorkspace: true,
     },
     {
@@ -117,19 +113,6 @@ export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
       requiresWorkspace: true,
     },
     {
-      title: "Content Lab",
-      path: workspaceBasePath ? `${workspaceBasePath}/content-lab` : null,
-      matchPath: "/content-lab",
-      icon: Sparkles,
-      requiresWorkspace: true,
-    },
-    {
-      title: "Content Library",
-      path: "/content",
-      matchPath: "/content",
-      icon: FileText,
-    },
-    {
       title: "Settings",
       path: "/workspace-settings",
       matchPath: "/workspace-settings",
@@ -138,30 +121,49 @@ export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
   ];
 
   return (
-    <Sidebar>
+    <Sidebar
+      collapsible={collapsible}
+      style={{ "--sidebar-width": "140px" } as React.CSSProperties}
+      className="w-[140px] rounded-[20px] border border-border/60 bg-white py-5 px-[5px] shadow-[var(--shadow-lg)] overflow-auto
+        group-data-[collapsible=offcanvas]:w-0
+        group-data-[collapsible=offcanvas]:px-0
+        group-data-[collapsible=offcanvas]:py-0
+        group-data-[collapsible=offcanvas]:border-0
+        group-data-[collapsible=offcanvas]:shadow-none
+        group-data-[collapsible=offcanvas]:bg-transparent
+        [&_[data-sidebar=sidebar]]:rounded-[20px]
+        [&_[data-sidebar=sidebar]]:bg-white
+        [&_[data-sidebar=sidebar]]:border
+        [&_[data-sidebar=sidebar]]:border-border/60
+        [&_[data-sidebar=sidebar]]:shadow-[var(--shadow-lg)]
+        [&_[data-sidebar=sidebar]]:py-5
+        [&_[data-sidebar=sidebar]]:px-[5px]
+      "
+      variant="floating"
+    >
       <SidebarHeader>
-        <SidebarMenu>
+        <SidebarMenu className="gap-6 items-center">
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   size="lg"
-                  className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                  className="w-[104px] h-[80px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[state=open]:bg-primary data-[state=open]:text-primary-foreground flex-col items-center justify-center gap-2 text-center mx-auto"
                 >
-                  <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                  <div className="flex aspect-square size-[30px] items-center justify-center rounded-[8px] bg-primary text-primary-foreground">
                     <Briefcase className="size-4" />
                   </div>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-semibold">
+                  <div className="grid text-center text-sm leading-tight">
+                    <span className="truncate font-semibold max-w-[84px] mx-auto">
                       {currentWorkspace?.name || "Select Workspace"}
                     </span>
-                    <span className="truncate text-xs">
+                    <span className="truncate text-xs max-w-[84px] mx-auto">
                       {workspaces.length > 1
                         ? `${workspaces.length} workspaces`
                         : "Free Plan"}
                     </span>
                   </div>
-                  <ChevronsUpDown className="ml-auto" />
+                  <ChevronsUpDown className="size-4" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -212,7 +214,7 @@ export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarMenu>
+        <SidebarMenu className="gap-6 items-center">
           {menuItems.map((item) => {
             const disabled = item.requiresWorkspace && !workspaceBasePath;
             const resolvedPath = disabled ? location.pathname : (item.path ?? location.pathname);
@@ -226,6 +228,8 @@ export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
                   asChild
                   isActive={isActive}
                   tooltip={item.title}
+                  size="lg"
+                  className="w-[104px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                 >
                   <Link
                     to={resolvedPath}
@@ -246,23 +250,20 @@ export function WorkspaceSidebar({ onCreateWorkspace }: WorkspaceSidebarProps) {
             );
           })}
         </SidebarMenu>
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
+        <SidebarMenu className="gap-6 items-center">
           <SidebarMenuItem>
-            <SidebarMenuButton onClick={toggleTheme}>
-              {theme === "dark" ? <Sun /> : <Moon />}
+            <SidebarMenuButton
+              onClick={toggleTheme}
+              size="lg"
+              className="w-[104px] h-[80px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-2 text-center mx-auto"
+            >
+              {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
               <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton onClick={handleSignOut}>
-              <LogOut />
-              <span>Sign Out</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
         </SidebarMenu>
-      </SidebarFooter>
+      </SidebarContent>
+      <SidebarFooter />
       <SidebarRail />
     </Sidebar>
   );

@@ -1,0 +1,47 @@
+{
+  "hair_salon": {
+    "id": "hair_salon",
+    "name": "Hair Salon / Stylist",
+    "aiProfile": {
+      "toneOfVoice": "confident, stylish, transformative",
+      "keywords": ["transformation", "style", "confidence", "beauty", "look"],
+      "avoidWords": ["cheap", "basic", "quick"],
+      "imageSubjects": ["hair transformation", "salon result", "styled hair"],
+      "imageStyle": "professional salon photography, vibrant, before/after reveal"
+    }
+  },
+  "spa": {
+    "id": "spa",
+    "name": "Spa / Wellness",
+    "aiProfile": {
+      "toneOfVoice": "calming, luxurious, restorative",
+      "keywords": ["relax", "renew", "tranquil", "escape", "wellness"],
+      "avoidWords": ["stress", "rush", "busy"],
+      "imageSubjects": ["spa treatment", "relaxation", "wellness moment"],
+      "imageStyle": "serene spa photography, soft lighting, peaceful atmosphere"
+    }
+  },
+  "nail_tech": {
+    "id": "nail_tech",
+    "name": "Nail Technician",
+    "aiProfile": {
+      "toneOfVoice": "creative, precise, detail-oriented",
+      "keywords": ["flawless", "artistry", "design", "detail", "precision"],
+      "avoidWords": ["messy", "rushed", "simple"],
+      "imageSubjects": ["nail art", "manicure result", "nail design close-up"],
+      "imageStyle": "macro photography, sharp focus, vibrant colors, hand model"
+    }
+  },
+  "general": {
+    "id": "general",
+    "name": "General Business",
+    "aiProfile": {
+      "toneOfVoice": "professional, confident, approachable",
+      "keywords": ["quality", "professional", "trusted", "results", "service"],
+      "avoidWords": ["amateur", "cheap", "unproven"],
+      "imageSubjects": ["professional service", "quality result", "business transformation"],
+      "imageStyle": "professional photography, clean, modern aesthetic"
+    }
+  }
+}
+

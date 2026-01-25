@@ -1,0 +1,154 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
+
+/**
+ * Generate CTA button text options
+ */
+async function generateCtaOptions(
+  creative: any,
+  campaign: any,
+  brandDNA: any,
+  count: number
+): Promise<string[]> {
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${OPENAI_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      messages: [
+        {
+          role: 'system',
+          content: 'You are a marketing copywriter specializing in call-to-action buttons. Generate concise, action-oriented CTAs.',
+        },
+        {
+          role: 'user',
+          content: `Generate ${count} CTA options for this creative:
+
+Campaign: ${campaign.prompt}
+Header: ${creative.header_text || 'N/A'}
+Description: ${creative.description_text || 'N/A'}
+Current CTA: ${creative.cta_text || 'N/A'}
+Brand: ${brandDNA.brand_name || 'Brand'}
+
+CONSTRAINTS:
+- 2-4 words maximum
+- Action-oriented
+- Must fit in a button
+
+Examples: Shop Now, Learn More, Get Started, Join Today, Try Free, Book Now, Sign Up
+
+Return valid JSON only as an array of strings:
+["CTA 1", "CTA 2", "CTA 3", "CTA 4", "CTA 5"]`,
+        },
+      ],
+      temperature: 0.8,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`OpenAI API error: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  const content = data.choices[0].message.content;
+  
+  // Extract JSON from markdown code blocks if present
+  const jsonMatch = content.match(/```(?:json)?\s*(\[[\s\S]*\])\s*```/) || content.match(/(\[[\s\S]*\])/);
+  if (!jsonMatch) {
+    throw new Error('Failed to parse CTA options from OpenAI response');
+  }
+
+  return JSON.parse(jsonMatch[1]);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) throw new Error('Missing authorization header');
+
+    const supabaseAuth = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const { data: { user } } = await supabaseAuth.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    );
+
+    const body = await req.json();
+    const { creativeId, count = 5 } = body;
+
+    if (!creativeId) {
+      throw new Error('Missing required field: creativeId');
+    }
+
+    console.log('Generating CTA options for creative:', creativeId);
+
+    // Fetch creative with campaign
+    const { data: creative, error: creativeError } = await supabase
+      .from('creatives')
+      .select('*, campaign:campaigns(*)')
+      .eq('id', creativeId)
+      .single();
+
+    if (creativeError) throw new Error(`Failed to fetch creative: ${creativeError.message}`);
+
+    // Fetch Brand DNA
+    const { data: brandSettings, error: brandError } = await supabase
+      .from('brand_settings')
+      .select('*')
+      .eq('workspace_id', creative.campaign.workspace_id)
+      .single();
+
+    if (brandError) throw new Error(`Failed to fetch brand settings: ${brandError.message}`);
+
+    // Generate CTA options
+    const options = await generateCtaOptions(creative, creative.campaign, brandSettings, count);
+
+    console.log('Generated CTA options:', options.length);
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        options,
+      }),
+      {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    );
+  } catch (error) {
+    console.error('Error generating CTA options:', error);
+    return new Response(
+      JSON.stringify({
+        error: error.message,
+        details: error.stack,
+      }),
+      {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    );
+  }
+});
+
+
+
+

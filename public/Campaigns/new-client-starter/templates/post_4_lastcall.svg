@@ -1,0 +1,27 @@
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="post_4_lastcall" clip-path="url(#clip0_0_1)">
+<path id="Image" d="M1080 0H0V1350H1080V0Z" fill="#0F0F0F"/>
+<path id="Vector" d="M1080 0H0V1350H1080V0Z" fill="url(#paint0_radial_0_1)"/>
+<path id="Vector_2" d="M80 86C83.3137 86 86 83.3137 86 80C86 76.6863 83.3137 74 80 74C76.6863 74 74 76.6863 74 80C74 83.3137 76.6863 86 80 86Z" fill="#CC3333"/>
+<text id="Text 1" fill="#CC3333" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="14" font-weight="bold" letter-spacing="0em"><tspan x="100" y="84.5909">ENDING SOON </tspan></text>
+<text id="23:59:00" fill="#666666" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="940.145" y="84.5909">23:59:00 </tspan></text>
+<g id="Group">
+<text id="Heading" fill="#F0F0F0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="250" font-style="italic" letter-spacing="0em"><tspan x="292.075" y="551.409">final&#10;</tspan><tspan x="340.415" y="776.409">call </tspan></text>
+</g>
+<text id="Subheading" fill="#999999" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="415.562" y="849.5">Schedule closes tonight </tspan></text>
+<g id="Group_2">
+<path id="Vector_3" d="M650 1050H430C407.909 1050 390 1067.91 390 1090C390 1112.09 407.909 1130 430 1130H650C672.091 1130 690 1112.09 690 1090C690 1067.91 672.091 1050 650 1050Z" fill="#F0F0F0"/>
+<text id="CTA" fill="#111111" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="20" font-weight="bold" letter-spacing="0em"><tspan x="477.676" y="1097.27">CLAIM SPOT </tspan></text>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(540 675) rotate(90) scale(1000 1000)">
+<stop stop-color="#222222" stop-opacity="0.6"/>
+<stop offset="1" stop-opacity="0.9"/>
+</radialGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>

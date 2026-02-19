@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, Trash2, Plus } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface Brand {
   id: string;
@@ -77,10 +78,10 @@ export default function BrandDetail() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-5xl mx-auto">
+      <PageShell>
         <div className="mb-8 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-foreground mb-2">{brand.brand_name}</h1>
+            <h1 className="text-2xl font-heading font-bold text-foreground">{brand.brand_name}</h1>
             <p className="text-muted-foreground">Brand details and ideas</p>
           </div>
           <div className="flex gap-2">
@@ -173,7 +174,7 @@ export default function BrandDetail() {
           </Card>
 
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

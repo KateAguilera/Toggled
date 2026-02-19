@@ -14,6 +14,20 @@ export interface CreateWorkspacePayload {
   website_url: string;
 }
 
+export interface BusinessDataResponse {
+  instagram_handle: string | null;
+  booking: {
+    method: string | null;
+    url: string | null;
+    phone: string | null;
+  };
+  services: Array<{ name: string; price: string }>;
+  vibe: string | null;
+  tagline: string | null;
+  brand_values: string[];
+  brand_aesthetic: string[];
+}
+
 export interface CreateWorkspaceResponse {
   success: boolean;
   message: string;
@@ -22,6 +36,8 @@ export interface CreateWorkspaceResponse {
   warnings: string[];
   scraped_images?: { src: string; alt: string }[];
   potential_logos?: string[];
+  fonts?: string[];
+  business_data?: BusinessDataResponse | null;
 }
 
 export async function createWorkspaceWithScrape(
@@ -46,6 +62,8 @@ export async function createWorkspaceWithScrape(
       warnings: Array.isArray(result?.warnings) ? result.warnings : [],
       scraped_images: result?.scraped_images ?? [],
       potential_logos: result?.potential_logos ?? [],
+      fonts: result?.fonts ?? [],
+      business_data: result?.business_data ?? null,
     };
 
     console.log("[createWorkspaceWithScrape] Returning normalized response:", response);

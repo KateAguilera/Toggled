@@ -193,7 +193,7 @@ export function UnifiedCreativeRenderer({
       <div>
         <p className="text-red-600 font-bold mb-2">Template Not Found</p>
         <p className="text-sm text-red-500">layout_type: {creative.layout_type}</p>
-        <p className="text-xs text-gray-500 mt-2">Check svgTemplates.ts or creativeTemplates.ts</p>
+        <p className="text-xs text-muted-foreground mt-2">Check svgTemplates.ts or creativeTemplates.ts</p>
       </div>
     </div>
   );

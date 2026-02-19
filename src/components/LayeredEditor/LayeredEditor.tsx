@@ -175,7 +175,7 @@ export function LayeredEditor({ creative, brandSettings, onSave }: LayeredEditor
       case 'text_area':
         return 'bg-yellow-100 text-yellow-800';
       default:
-        return 'bg-gray-100 text-gray-800';
+        return 'bg-muted text-foreground';
     }
   };
 

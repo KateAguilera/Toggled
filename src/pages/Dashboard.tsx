@@ -2,424 +2,633 @@ import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Sparkles, Calendar, Loader2, TrendingUp, Users, Eye, ThumbsUp, Linkedin, ArrowRight, Lightbulb, ExternalLink } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { CalendarDays, Heart, Loader2, Sparkles } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { toast } from "sonner";
+import { getBrandKit } from "@/actions/brandKit";
+import { useToast } from "@/hooks/use-toast";
+import { useImageLibrary } from "@/hooks/useImageLibrary";
+import { WEEKLY_PHOTO_FIRST_V1 } from "@/config/weeklyPacks";
 
-interface LinkedInAnalytics {
-  connected: boolean;
-  profile?: {
-    name: string;
-    email: string;
-    picture: string | null;
-  };
-  metrics?: {
-    followers: string | number;
-    impressions: string | number;
-    reactions: string | number;
-    engagementRate: string | number;
-  };
-  limitedAccess?: boolean;
-  message?: string;
-}
-
-interface ScheduledPost {
+interface DesignCampaign {
   id: string;
-  scheduled_date: string;
-  scheduled_time: string;
-  platform: string;
-  content_type: string;
-  generated_content?: {
-    headline: string;
-    caption: string;
-  };
-  video_content?: {
-    ai_hook: string;
-    ai_caption: string;
-  };
-}
-
-interface PostSuggestion {
   title: string;
   description: string;
-  hook: string;
-  category: string;
+  postTypeSequence: string[];
 }
+
+interface DesignPostType {
+  id: string;
+  title: string;
+  allowedLayoutIds: string[];
+}
+
+interface DesignLayout {
+  id: string;
+  renderer?: {
+    templateId?: string;
+  };
+}
+
+type ImageAssignment = {
+  image?: string;
+  image_1?: string;
+  image_2?: string;
+};
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
-  const [linkedInAnalytics, setLinkedInAnalytics] = useState<LinkedInAnalytics | null>(null);
-  const [upcomingPosts, setUpcomingPosts] = useState<ScheduledPost[]>([]);
-  const [suggestions, setSuggestions] = useState<PostSuggestion[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const { toast } = useToast();
+  const [generatingCampaignId, setGeneratingCampaignId] = useState<string | null>(null);
+  const [designCampaigns, setDesignCampaigns] = useState<DesignCampaign[]>([]);
+  const [designPostTypesById, setDesignPostTypesById] = useState<Record<string, DesignPostType>>({});
+  const [designLayoutsById, setDesignLayoutsById] = useState<Record<string, DesignLayout>>({});
+  const [manifestLoading, setManifestLoading] = useState(false);
+  const [manifestError, setManifestError] = useState<string | null>(null);
+  const [brandKitMissing, setBrandKitMissing] = useState<string[]>([]);
+  const [imagePickerOpen, setImagePickerOpen] = useState(false);
+  const [selectedCampaign, setSelectedCampaign] = useState<DesignCampaign | null>(null);
+  const [imageMode, setImageMode] = useState<"auto" | "manual">("auto");
+  const [imageAssignments, setImageAssignments] = useState<Record<number, ImageAssignment>>({});
+  const { images: imageLibrary, loading: imageLibraryLoading, error: imageLibraryError } = useImageLibrary();
 
   useEffect(() => {
-    if (user && currentWorkspace) {
-      fetchDashboardData();
+    try {
+      if (!currentWorkspace?.id) return;
+      loadManifest();
+      loadBrandKitStatus();
+    } catch (error) {
+      console.error("Dashboard init error:", error);
     }
-  }, [user, currentWorkspace]);
+  }, [currentWorkspace?.id]);
 
-  const fetchDashboardData = async () => {
-    if (!currentWorkspace) return;
+  const loadManifest = async () => {
+    if (!currentWorkspace?.id) return;
 
     try {
-      // Fetch LinkedIn analytics
-      fetchLinkedInAnalytics();
-
-      // Fetch upcoming scheduled posts
-      const { data: postsData, error: postsError } = await supabase
-        .from("scheduled_posts")
-        .select(`
-          *,
-          generated_content (headline, caption),
-          video_content (ai_hook, ai_caption)
-        `)
-        .eq("workspace_id", currentWorkspace.id)
-        .eq("status", "scheduled")
-        .order("scheduled_date", { ascending: true })
-        .order("scheduled_time", { ascending: true })
-        .limit(5);
-
-      if (postsError) throw postsError;
-      setUpcomingPosts(postsData || []);
-
-      // Fetch AI suggestions
-      fetchPostSuggestions();
-
-    } catch (error: any) {
-      console.error("Dashboard error:", error);
-      toast.error("Error loading dashboard data");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchLinkedInAnalytics = async () => {
-    try {
-      const { data, error } = await supabase.functions.invoke('linkedin-analytics');
-      
-      if (error) throw error;
-      setLinkedInAnalytics(data);
-    } catch (error: any) {
-      console.error("LinkedIn analytics error:", error);
-      setLinkedInAnalytics({ connected: false });
-    }
-  };
-
-  const fetchPostSuggestions = async () => {
-    if (!currentWorkspace) return;
-    
-    setLoadingSuggestions(true);
-    try {
-      const { data, error } = await supabase.functions.invoke('generate-post-suggestions', {
-        body: { workspace_id: currentWorkspace.id }
+      setManifestLoading(true);
+      setManifestError(null);
+      const { data: payload, error } = await supabase.functions.invoke("design-system-manifest", {
+        body: {},
       });
-      
-      if (error) throw error;
-      setSuggestions(data?.suggestions || []);
+      if (error) {
+        throw new Error(error.message || "Failed to load design system manifest");
+      }
+      const campaignIds = new Set([
+        "bookings-booster",
+        "cancellation-rescue",
+        "new-client-week",
+        "valentines",
+      ]);
+      const campaignsFromManifest = (payload?.campaigns || []).filter((c: DesignCampaign) =>
+        campaignIds.has(c.id)
+      );
+      setDesignCampaigns(campaignsFromManifest);
+      const postTypes = payload?.postTypes || [];
+      const layouts = payload?.layouts || [];
+      setDesignPostTypesById(
+        Object.fromEntries(postTypes.map((postType: DesignPostType) => [postType.id, postType])),
+      );
+      setDesignLayoutsById(
+        Object.fromEntries(layouts.map((layout: DesignLayout) => [layout.id, layout])),
+      );
     } catch (error: any) {
-      console.error("Suggestions error:", error);
-      setSuggestions([]);
+      console.error("Error loading design-system-manifest:", error);
+      setManifestError(error.message || "Failed to load campaign library");
     } finally {
-      setLoadingSuggestions(false);
+      setManifestLoading(false);
     }
   };
 
-  const generateContentFromSuggestion = (suggestion: PostSuggestion) => {
-    navigate('/create', { 
-      state: { 
-        suggestedPrompt: `Create a LinkedIn post about: ${suggestion.title}. ${suggestion.description}. Start with: ${suggestion.hook}` 
+  const loadBrandKitStatus = async () => {
+    if (!currentWorkspace?.id) return;
+    try {
+      const brandKit = await getBrandKit(currentWorkspace.id);
+      const missing: string[] = [];
+
+      if (!brandKit?.handle?.trim()) {
+        missing.push("handle");
       }
-    });
+
+      if (!brandKit?.booking_method?.trim() || !brandKit?.booking_url?.trim()) {
+        missing.push("booking method/link");
+      }
+
+      const services = brandKit?.services;
+      const hasServices = Array.isArray(services)
+        ? services.length > 0
+        : services && typeof services === "object"
+          ? Object.keys(services as Record<string, unknown>).length > 0
+          : false;
+
+      if (!hasServices) {
+        missing.push("services");
+      }
+
+      if (!brandKit?.vibe?.trim()) {
+        missing.push("vibe");
+      }
+
+      setBrandKitMissing(missing);
+    } catch (error) {
+      console.error("Error loading brand kit:", error);
+      setBrandKitMissing(["handle", "booking method/link", "services", "vibe"]);
+    }
   };
 
-  if (loading) {
-    return (
-      <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      </AppLayout>
-    );
-  }
+  const handleGenerateDesignCampaign = async (
+    campaignId: string,
+    title: string,
+    options?: {
+      imageMode?: "auto" | "manual";
+      availableImageUrls?: string[];
+      imageAssignments?: Record<number, ImageAssignment>;
+    },
+  ) => {
+    if (!currentWorkspace?.id) return;
+
+    if (brandKitMissing.length > 0) {
+      toast({
+        title: "Complete Brand Kit",
+        description: "Please finish your Brand Kit before generating campaigns.",
+        variant: "destructive",
+      });
+      navigate(`/workspaces/${currentWorkspace.id}/brand-dna`);
+      return;
+    }
+
+    try {
+      setGeneratingCampaignId(campaignId);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("Not authenticated");
+
+      toast({
+        title: "Generating campaign",
+        description: `Creating ${title} with 7 creatives...`,
+      });
+
+      const debugImages = import.meta.env.DEV;
+      const { data: result, error } = await supabase.functions.invoke("generate-campaign", {
+        body: {
+          workspaceId: currentWorkspace.id,
+          type: "design-system",
+          campaignId,
+          imageMode: options?.imageMode,
+          availableImageUrls: options?.availableImageUrls,
+          imageAssignments: options?.imageAssignments,
+          debugImages,
+        },
+      });
+
+      if (error) {
+        throw new Error(error.message || "Failed to generate campaign");
+      }
+
+      if (!result) {
+        throw new Error("No response returned from generate-campaign");
+      }
+
+      if (result?.image_debug) {
+        console.log("[Dashboard] Image debug payload:", result.image_debug);
+      }
+
+      toast({
+        title: "Campaign generated!",
+        description: `Created ${result.creatives?.length || 0} creatives`,
+      });
+
+      const firstCreativeId = result.creatives?.[0]?.id;
+      if (firstCreativeId) {
+        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}/creatives/${firstCreativeId}`);
+      } else {
+        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}`);
+      }
+    } catch (error: any) {
+      console.error("Error generating campaign:", error);
+      toast({
+        title: "Generation failed",
+        description: error.message || "Failed to generate campaign",
+        variant: "destructive",
+      });
+    } finally {
+      setGeneratingCampaignId(null);
+    }
+  };
+
+  const brandKitReady = brandKitMissing.length === 0;
+  const orderedCampaignIds = ["bookings-booster", "cancellation-rescue", "new-client-week", "valentines"];
+  const orderedCampaigns = orderedCampaignIds
+    .map((id) => designCampaigns.find((c) => c.id === id))
+    .filter((c): c is DesignCampaign => Boolean(c));
+  const valentinesCampaign = orderedCampaigns.find((c) => c.id === "valentines");
+
+  const isProofPostType = (postTypeId: string) => {
+    const postType = designPostTypesById[postTypeId];
+    if (!postType) return false;
+    return postType.allowedLayoutIds.includes("feed_before_after_split");
+  };
+
+  const openImagePicker = (campaign: DesignCampaign) => {
+    setSelectedCampaign(campaign);
+    setImageMode("auto");
+    setImageAssignments({});
+    setImagePickerOpen(true);
+  };
+
+  const updateAssignment = (index: number, slot: keyof ImageAssignment, url: string | null) => {
+    setImageAssignments((prev) => ({
+      ...prev,
+      [index]: {
+        ...prev[index],
+        [slot]: url || undefined,
+      },
+    }));
+  };
+
+  const handleConfirmGenerate = async () => {
+    if (!selectedCampaign) return;
+    const availableImageUrls = imageLibrary || [];
+    const assignments = imageMode === "manual" ? imageAssignments : undefined;
+    await handleGenerateDesignCampaign(selectedCampaign.id, selectedCampaign.title, {
+      imageMode,
+      availableImageUrls,
+      imageAssignments: assignments,
+    });
+    setImagePickerOpen(false);
+  };
+
+  // -------------------------------------------------------------------
+  // Weekly Pack generation
+  // -------------------------------------------------------------------
+  const [generatingWeeklyPack, setGeneratingWeeklyPack] = useState(false);
+
+  const handleGenerateWeeklyPack = async () => {
+    if (!currentWorkspace?.id) return;
+
+    if (brandKitMissing.length > 0) {
+      toast({
+        title: "Complete Brand Kit",
+        description: "Please finish your Brand Kit before generating a weekly pack.",
+        variant: "destructive",
+      });
+      navigate(`/workspaces/${currentWorkspace.id}/brand-dna`);
+      return;
+    }
+
+    try {
+      setGeneratingWeeklyPack(true);
+
+      toast({
+        title: "Generating week",
+        description: `Creating ${WEEKLY_PHOTO_FIRST_V1.slots.length} posts from Weekly Pack...`,
+      });
+
+      const { data: result, error } = await supabase.functions.invoke("generate-campaign", {
+        body: {
+          workspaceId: currentWorkspace.id,
+          type: "weekly-pack",
+          packId: WEEKLY_PHOTO_FIRST_V1.id,
+          availableImageUrls: imageLibrary || [],
+        },
+      });
+
+      if (error) {
+        // Prefer the actual error message from the function body over the generic supabase-js wrapper
+        const serverMsg = (result as any)?.error;
+        throw new Error(serverMsg || error.message || "Failed to generate weekly pack");
+      }
+
+      if (!result) {
+        throw new Error("No response returned from generate-campaign");
+      }
+
+      toast({
+        title: "Week generated!",
+        description: `Created ${result.creatives?.length || 0} creatives`,
+      });
+
+      const firstCreativeId = result.creatives?.[0]?.id;
+      if (firstCreativeId) {
+        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}/creatives/${firstCreativeId}`);
+      } else {
+        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}`);
+      }
+    } catch (error: any) {
+      console.error("Error generating weekly pack:", error);
+      toast({
+        title: "Generation failed",
+        description: error.message || "Failed to generate weekly pack",
+        variant: "destructive",
+      });
+    } finally {
+      setGeneratingWeeklyPack(false);
+    }
+  };
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-7xl mx-auto space-y-10 animate-fade-in">
-        {/* Header */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-4xl font-heading font-extrabold tracking-tight mb-3">
-                Dashboard
-              </h1>
-              <p className="text-lg text-muted-foreground">
-                Your LinkedIn content hub
-              </p>
-            </div>
-            <Button 
-              onClick={() => navigate('/create')}
-              size="lg"
-              className="gap-2 shadow-glow"
-            >
-              <Sparkles className="h-5 w-5" />
-              Create Content
-            </Button>
-          </div>
+      <PageShell className="space-y-8 animate-fade-in">
+        <div>
+          <h1 className="text-2xl font-heading font-bold">Dashboard</h1>
+          <p className="text-muted-foreground mt-2">
+            Generate a full week of posts from your Brand Kit.
+          </p>
         </div>
 
-        {/* LinkedIn Analytics Section */}
-        <section className="space-y-6">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-[#0A66C2]/10 rounded-lg">
-              <Linkedin className="h-6 w-6 text-[#0A66C2]" />
-            </div>
-            <h2 className="text-2xl font-heading font-bold">LinkedIn Analytics</h2>
-          </div>
+        {/* Coming up + This week */}
+        <div className="grid gap-4 md:grid-cols-2">
+          <Card className="border-pink-200 bg-pink-50/40">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Heart className="h-5 w-5 text-pink-500" />
+                Coming up (Valentines)
+              </CardTitle>
+              <CardDescription>
+                Seasonal campaign ready for Valentine’s week.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                {valentinesCampaign?.description || "Generate a seasonal set of 7 posts."}
+              </p>
+              <Button
+                onClick={() => valentinesCampaign && openImagePicker(valentinesCampaign)}
+                disabled={!valentinesCampaign || !brandKitReady || generatingCampaignId === "valentines"}
+                className="gap-2"
+              >
+                {generatingCampaignId === "valentines" ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate Valentines
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
 
-          {!linkedInAnalytics?.connected ? (
-            <Card className="hover:shadow-lg hover:border-primary/30 transition-all duration-300">
-              <CardContent className="flex flex-col items-center justify-center py-16">
-                <div className="p-4 bg-primary/10 rounded-full mb-6">
-                  <Linkedin className="h-12 w-12 text-primary" />
-                </div>
-                <p className="text-foreground font-medium mb-2">Connect your LinkedIn account</p>
-                <p className="text-sm text-muted-foreground mb-6 text-center max-w-sm">
-                  See real-time analytics and performance metrics for your posts
-                </p>
-                <Button onClick={() => navigate('/settings')} size="lg">
-                  Connect LinkedIn
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-6 md:grid-cols-4">
-              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm font-semibold">Profile</CardTitle>
-                  <div className="p-2 bg-primary/10 rounded-lg group-hover:bg-primary/20 transition-colors">
-                    <Users className="h-4 w-4 text-primary" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-heading font-bold mb-1">{linkedInAnalytics.profile?.name || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground font-medium">Connected Account</p>
-                </CardContent>
-              </Card>
+          <Card className="border-primary/20 bg-primary/5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CalendarDays className="h-5 w-5 text-primary" />
+                Weekly Pack
+              </CardTitle>
+              <CardDescription>
+                Generate a full week: 5 feed posts + 2 stories.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-muted-foreground">
+                {WEEKLY_PHOTO_FIRST_V1.slots.length} posts aligned to your Brand Kit.
+                Swap layouts per slot after generating.
+              </p>
+              <Button
+                onClick={handleGenerateWeeklyPack}
+                disabled={!brandKitReady || generatingWeeklyPack}
+                className="gap-2"
+              >
+                {generatingWeeklyPack ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate Week
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
 
-              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm font-semibold">Followers</CardTitle>
-                  <div className="p-2 bg-accent/10 rounded-lg group-hover:bg-accent/20 transition-colors">
-                    <Users className="h-4 w-4 text-accent" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-heading font-bold mb-1">{linkedInAnalytics.metrics?.followers || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground font-medium">Total followers</p>
-                </CardContent>
-              </Card>
+        {/* Brand Kit gate */}
+        {!brandKitReady && (
+          <Card className="border-warning/40 bg-warning/10">
+            <CardHeader>
+              <CardTitle>Complete Brand Kit to generate campaigns</CardTitle>
+              <CardDescription>
+                Missing: {brandKitMissing.join(", ")}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button onClick={() => navigate(`/workspaces/${currentWorkspace?.id}/brand-dna`)}>
+                Complete Brand Kit
+              </Button>
+            </CardContent>
+          </Card>
+        )}
 
-              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm font-semibold">Impressions</CardTitle>
-                  <div className="p-2 bg-blue-500/10 rounded-lg group-hover:bg-blue-500/20 transition-colors">
-                    <Eye className="h-4 w-4 text-blue-500" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-heading font-bold mb-1">{linkedInAnalytics.metrics?.impressions || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground font-medium">Recent posts</p>
-                </CardContent>
-              </Card>
-
-              <Card className="group hover:shadow-xl hover:scale-105 transition-all duration-300">
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-                  <CardTitle className="text-sm font-semibold">Engagement</CardTitle>
-                  <div className="p-2 bg-green-500/10 rounded-lg group-hover:bg-green-500/20 transition-colors">
-                    <ThumbsUp className="h-4 w-4 text-green-500" />
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-heading font-bold mb-1">{linkedInAnalytics.metrics?.reactions || 'N/A'}</div>
-                  <p className="text-xs text-muted-foreground font-medium">Total reactions</p>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-
-          {linkedInAnalytics?.limitedAccess && (
-            <Card className="mt-4 bg-muted/50">
-              <CardContent className="py-4">
-                <p className="text-sm text-muted-foreground">
-                  ℹ️ {linkedInAnalytics.message}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </section>
-
-        {/* Upcoming Scheduled Posts */}
-        <section className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-lg">
-                <Calendar className="h-6 w-6 text-primary" />
+        {/* Design System Campaigns */}
+        <Card>
+          <CardHeader>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <CardTitle>Design System Campaigns</CardTitle>
+                <CardDescription>Generate a 7-post campaign using the V1 design system.</CardDescription>
               </div>
-              <h2 className="text-2xl font-heading font-bold">Upcoming Posts</h2>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/design-system-preview')}
+              >
+                Preview JSON
+              </Button>
             </div>
-            <Button onClick={() => navigate("/calendar")} variant="outline" size="sm" className="gap-2">
-              View Calendar
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </div>
-
-          {upcomingPosts.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground mb-4">No scheduled posts yet</p>
-                <Button onClick={() => navigate("/calendar")}>
-                  Schedule Your First Post
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="space-y-3">
-              {upcomingPosts.map((post) => (
-                <Card key={post.id} className="group hover:shadow-lg hover:border-primary/30 transition-all duration-300">
-                  <CardContent className="flex items-center justify-between p-5">
-                    <div className="flex items-center gap-5 flex-1">
-                      <div className="flex flex-col items-center justify-center bg-gradient-to-br from-primary/20 to-accent/20 rounded-xl p-4 min-w-[90px] group-hover:scale-110 transition-transform">
-                        <div className="text-xs font-bold text-primary uppercase tracking-wide">
-                          {new Date(post.scheduled_date).toLocaleDateString('en-US', { month: 'short' })}
-                        </div>
-                        <div className="text-3xl font-heading font-extrabold text-primary">
-                          {new Date(post.scheduled_date).getDate()}
-                        </div>
-                        <div className="text-xs text-muted-foreground font-medium">
-                          {post.scheduled_time}
+          </CardHeader>
+          <CardContent>
+            {manifestLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : manifestError ? (
+              <div className="text-sm text-destructive">{manifestError}</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {orderedCampaigns.map((campaign) => (
+                  <Card key={campaign.id} className="border-muted/40">
+                    <CardContent className="pt-6 space-y-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="font-semibold">{campaign.title}</h3>
+                          <p className="text-sm text-muted-foreground">{campaign.description}</p>
                         </div>
                       </div>
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs text-muted-foreground">
+                          {campaign.postTypeSequence.length} posts
+                        </p>
+                        <Button
+                          onClick={() => openImagePicker(campaign)}
+                          disabled={!brandKitReady || generatingCampaignId === campaign.id}
+                          className="gap-2"
+                        >
+                          {generatingCampaignId === campaign.id ? (
+                            <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Generating...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-4 w-4" />
+                              Generate
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-                      <div className="flex-1 space-y-2">
-                        <div className="flex items-center gap-2">
-                          <Linkedin className="h-4 w-4 text-[#0A66C2]" />
-                          <Badge variant="secondary" className="font-semibold">{post.content_type}</Badge>
-                        </div>
-                        <p className="font-semibold text-base line-clamp-1">
-                          {post.generated_content?.headline || post.video_content?.ai_hook || 'Scheduled Post'}
-                        </p>
-                        <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed">
-                          {post.generated_content?.caption || post.video_content?.ai_caption || ''}
-                        </p>
+        <Dialog open={imagePickerOpen} onOpenChange={setImagePickerOpen}>
+          <DialogContent className="max-w-4xl">
+            <DialogHeader>
+              <DialogTitle>Choose images for this campaign</DialogTitle>
+              <DialogDescription>
+                Pick images per post, or let the platform auto-pick from your library.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant={imageMode === "auto" ? "default" : "outline"}
+                onClick={() => setImageMode("auto")}
+              >
+                Auto-pick images
+              </Button>
+              <Button
+                type="button"
+                variant={imageMode === "manual" ? "default" : "outline"}
+                onClick={() => setImageMode("manual")}
+              >
+                Pick per post
+              </Button>
+            </div>
+
+            {imageLibraryLoading && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Loading image library...
+              </div>
+            )}
+
+            {imageLibraryError && (
+              <div className="text-sm text-destructive">{imageLibraryError}</div>
+            )}
+
+            {imageMode === "auto" && (
+              <div className="text-sm text-muted-foreground">
+                We’ll randomly assign images from your library across the 7 posts.
+              </div>
+            )}
+
+            {imageMode === "manual" && selectedCampaign && (
+              <div className="space-y-6 max-h-[60vh] overflow-y-auto pr-2">
+                {selectedCampaign.postTypeSequence.map((postTypeId, index) => {
+                  const postType = designPostTypesById[postTypeId];
+                  const needsBeforeAfter = isProofPostType(postTypeId);
+                  const assignment = imageAssignments[index] || {};
+                  const imageOptions = imageLibrary.slice(0, 60);
+
+                  const renderPicker = (slot: keyof ImageAssignment, label: string) => (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm">{label}</Label>
+                        {assignment[slot] && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => updateAssignment(index, slot, null)}
+                          >
+                            Clear
+                          </Button>
+                        )}
+                      </div>
+                      {assignment[slot] && (
+                        <img
+                          src={assignment[slot]}
+                          alt="Selected"
+                          className="h-24 w-full object-cover rounded border"
+                        />
+                      )}
+                      <div className="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto">
+                        {imageOptions.map((url) => (
+                          <button
+                            key={`${index}-${slot}-${url}`}
+                            type="button"
+                            onClick={() => updateAssignment(index, slot, url)}
+                            className={`rounded border overflow-hidden ${
+                              assignment[slot] === url ? "ring-2 ring-primary" : "hover:border-primary"
+                            }`}
+                          >
+                            <img src={url} alt="Option" className="h-16 w-full object-cover" />
+                          </button>
+                        ))}
                       </div>
                     </div>
+                  );
 
-                    <Button 
-                      variant="ghost" 
-                      size="sm"
-                      onClick={() => navigate("/calendar")}
-                      className="group-hover:bg-primary/10 transition-colors"
-                    >
-                      View
-                      <ExternalLink className="h-4 w-4 ml-2" />
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* AI Post Suggestions */}
-        <section>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <Lightbulb className="h-5 w-5 text-yellow-500" />
-              <h2 className="text-xl font-semibold">AI Post Suggestions</h2>
-            </div>
-            <Button 
-              onClick={fetchPostSuggestions} 
-              variant="outline" 
-              size="sm"
-              disabled={loadingSuggestions}
-            >
-              {loadingSuggestions ? (
-                <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Refresh Ideas
-                </>
-              )}
-            </Button>
-          </div>
-
-          {loadingSuggestions ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
-                <p className="text-muted-foreground">Generating personalized post ideas...</p>
-              </CardContent>
-            </Card>
-          ) : suggestions.length === 0 ? (
-            <Card>
-              <CardContent className="flex flex-col items-center justify-center py-12">
-                <Lightbulb className="h-12 w-12 text-muted-foreground mb-4" />
-                <p className="text-muted-foreground mb-4">No suggestions yet</p>
-                <Button onClick={fetchPostSuggestions}>
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Generate Ideas
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-3">
-              {suggestions.map((suggestion, index) => (
-                <Card key={index} className="hover:shadow-lg transition-shadow">
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <Badge variant="secondary" className="mb-2">
-                        {suggestion.category}
-                      </Badge>
+                  return (
+                    <div key={`${postTypeId}-${index}`} className="space-y-3">
+                      <div className="text-sm font-semibold">
+                        {index + 1}. {postType?.title || postTypeId}
+                      </div>
+                      {needsBeforeAfter ? (
+                        <div className="grid gap-4 md:grid-cols-2">
+                          {renderPicker("image_1", "Before image")}
+                          {renderPicker("image_2", "After image")}
+                        </div>
+                      ) : (
+                        renderPicker("image", "Image")
+                      )}
                     </div>
-                    <CardTitle className="text-base">{suggestion.title}</CardTitle>
-                    <CardDescription className="line-clamp-3">
-                      {suggestion.description}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="mb-4 p-3 bg-muted/50 rounded-md">
-                      <p className="text-sm italic text-muted-foreground">
-                        "{suggestion.hook}"
-                      </p>
-                    </div>
-                    <Button 
-                      onClick={() => generateContentFromSuggestion(suggestion)}
-                      className="w-full"
-                      size="sm"
-                    >
-                      Generate This Post
-                      <ArrowRight className="h-4 w-4 ml-2" />
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setImagePickerOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                onClick={handleConfirmGenerate}
+                disabled={!selectedCampaign || !brandKitReady || generatingCampaignId === selectedCampaign?.id}
+                className="gap-2"
+              >
+                {generatingCampaignId === selectedCampaign?.id ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate campaign
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </PageShell>
     </AppLayout>
   );
 }

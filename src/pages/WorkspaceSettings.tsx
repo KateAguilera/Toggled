@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/AppLayout";
+import { PageShell } from "@/components/PageShell";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -101,18 +102,18 @@ export default function WorkspaceSettings() {
   if (!currentWorkspace) {
     return (
       <AppLayout>
-        <div className="container max-w-4xl py-8">
+        <PageShell variant="narrow">
           <p>No workspace selected</p>
-        </div>
+        </PageShell>
       </AppLayout>
     );
   }
 
   return (
     <AppLayout>
-      <div className="container max-w-4xl py-8">
-        <h1 className="text-3xl font-bold mb-2">Workspace Settings</h1>
-        <p className="text-muted-foreground mb-8">
+      <PageShell variant="narrow">
+        <h1 className="text-2xl font-heading font-bold">Workspace Settings</h1>
+        <p className="text-sm text-muted-foreground mt-2 mb-8">
           Manage your workspace configuration
         </p>
 
@@ -178,7 +179,7 @@ export default function WorkspaceSettings() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

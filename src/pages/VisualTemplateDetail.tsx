@@ -8,6 +8,7 @@ import { TemplatePreview } from "@/components/TemplatePreview";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, Sparkles } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface VisualTemplate {
   id: string;
@@ -95,7 +96,7 @@ export default function VisualTemplateDetail() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-6xl mx-auto animate-fade-in">
+      <PageShell className="animate-fade-in">
         <Button 
           variant="ghost" 
           onClick={() => navigate("/visual-templates")}
@@ -109,7 +110,7 @@ export default function VisualTemplateDetail() {
           {/* Header */}
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
-              <h1 className="text-4xl font-heading font-extrabold text-foreground mb-3 tracking-tight">
+              <h1 className="text-2xl font-heading font-bold text-foreground">
                 {template.name}
               </h1>
               <p className="text-lg text-muted-foreground mb-4">
@@ -229,7 +230,7 @@ export default function VisualTemplateDetail() {
             </Button>
           </div>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

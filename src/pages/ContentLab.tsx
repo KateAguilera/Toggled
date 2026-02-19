@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Sparkles, AlertTriangle, Image as ImageIcon, Edit3, Layers } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface GeneratedTextRecord {
   id: string;
@@ -651,11 +652,11 @@ export default function ContentLab() {
 
   return (
     <AppLayout>
-      <div className="max-w-6xl mx-auto space-y-8 py-4 px-2 md:px-0">
+      <PageShell className="space-y-8">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-sm uppercase tracking-wide text-muted-foreground">Workspace Content Lab</p>
-            <h1 className="text-3xl font-heading font-bold mt-1">Generate on-brand content</h1>
+            <h1 className="text-2xl font-heading font-bold">Generate on-brand content</h1>
             <p className="text-muted-foreground mt-2">
               Create social media posts with optional images, perfectly tailored to your Brand DNA.
             </p>
@@ -897,7 +898,7 @@ export default function ContentLab() {
           )}
         </section>
 
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

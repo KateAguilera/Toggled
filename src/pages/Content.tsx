@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Image, Video, Plus } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -133,10 +134,10 @@ export default function Content() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-7xl mx-auto">
+      <PageShell>
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-foreground mb-2">Content Library</h1>
+            <h1 className="text-2xl font-heading font-bold text-foreground">Content Library</h1>
             <p className="text-muted-foreground">Manage your generated content and history</p>
           </div>
           <Button onClick={() => navigate("/create")}>
@@ -280,7 +281,7 @@ export default function Content() {
             )}
           </TabsContent>
         </Tabs>
-      </div>
+      </PageShell>
 
       <ContentDetailModal
         open={modalOpen}

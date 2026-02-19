@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AppLayout } from '@/components/AppLayout';
+import { PageShell } from "@/components/PageShell";
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { loadDraft } from '@/campaigns/drafts/storage';
@@ -15,7 +16,7 @@ export default function PublicCreativeDraft() {
   if (!draft || !workspaceId) {
     return (
       <AppLayout>
-        <div className="p-8 max-w-3xl mx-auto">
+        <PageShell variant="narrow">
           <Card>
             <CardContent className="py-10 text-center space-y-4">
               <div className="text-muted-foreground">Draft not found (it may have expired).</div>
@@ -24,7 +25,7 @@ export default function PublicCreativeDraft() {
               </Button>
             </CardContent>
           </Card>
-        </div>
+        </PageShell>
       </AppLayout>
     );
   }

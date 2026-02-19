@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Loader2, Upload, Video } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 export default function UploadVideo() {
   const navigate = useNavigate();
@@ -96,7 +97,7 @@ export default function UploadVideo() {
   if (!brandId || !requestText) {
     return (
       <AppLayout>
-        <div className="p-8 max-w-3xl mx-auto">
+        <PageShell variant="narrow">
           <Card>
             <CardContent className="pt-6">
               <p className="text-muted-foreground">Missing required information. Please start from the Create page.</p>
@@ -105,16 +106,16 @@ export default function UploadVideo() {
               </Button>
             </CardContent>
           </Card>
-        </div>
+        </PageShell>
       </AppLayout>
     );
   }
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-3xl mx-auto">
+      <PageShell variant="narrow">
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
+          <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-2">
             <Video className="h-8 w-8 text-primary" />
             Upload Video
           </h1>
@@ -206,7 +207,7 @@ export default function UploadVideo() {
             </div>
           </CardContent>
         </Card>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

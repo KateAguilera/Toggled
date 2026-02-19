@@ -1,0 +1,46 @@
+<svg viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+  <!-- Grid Overlay (Rule of Thirds) -->
+  <g id="grid_overlay" stroke="white" stroke-width="1" opacity="0.3">
+    <line x1="360" y1="0" x2="360" y2="1920" />
+    <line x1="720" y1="0" x2="720" y2="1920" />
+    <line x1="0" y1="640" x2="1080" y2="640" />
+    <line x1="0" y1="1280" x2="1080" y2="1280" />
+  </g>
+
+  <!-- Focus Square & Sun Exposure Icon -->
+  <g id="focus_box_sun" transform="translate(400, 220)">
+    <rect x="0" y="0" width="180" height="180" fill="none" stroke="#FFD700" stroke-width="2" />
+    <g transform="translate(210, 75)">
+      <circle cx="15" cy="15" r="8" fill="none" stroke="#FFD700" stroke-width="2" />
+      <!-- Sun Rays -->
+      <path d="M15 2 V5 M15 25 V28 M2 15 H5 M25 15 H28 M6 6 L8 8 M22 22 L24 24 M6 24 L8 22 M22 6 L24 8" stroke="#FFD700" stroke-width="2" />
+    </g>
+  </g>
+
+  <!-- Zoom Dial Backgrounds -->
+  <g id="zoom_pills" opacity="0.85">
+    <circle cx="400" cy="1470" r="36" fill="#1C1C1E" />
+    <circle cx="520" cy="1470" r="42" fill="#1C1C1E" />
+    <circle cx="640" cy="1470" r="36" fill="#1C1C1E" />
+  </g>
+
+  <!-- Bottom bar background -->
+  <rect x="0" y="1720" width="1080" height="200" fill="rgba(0,0,0,0.65)" />
+
+  <!-- Gallery preview placeholder -->
+  <rect x="80" y="1748" width="110" height="110" rx="14" fill="#2C2C2E" opacity="0.95" />
+  <rect x="88" y="1756" width="94" height="94" rx="12" fill="#111111" opacity="0.65" />
+
+  <!-- Main Shutter Button -->
+  <g id="shutter_main" transform="translate(540, 1800)">
+    <circle cx="0" cy="0" r="80" fill="none" stroke="white" stroke-width="5" opacity="0.95" />
+    <circle cx="0" cy="0" r="68" fill="white" opacity="0.95" />
+  </g>
+
+  <!-- Camera Flip Button -->
+  <g id="flip_icon" transform="translate(960, 1800)">
+    <circle cx="0" cy="0" r="50" fill="#2C2C2E" opacity="0.95" />
+    <path d="M-15,-5 A18,18 0 1,1 15,5 M15,5 L10,0 M15,5 L20,0" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" opacity="0.95"/>
+    <path d="M15,5 A18,18 0 1,1 -15,-5 M-15,-5 L-10,0 M-15,-5 L-20,0" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" opacity="0.95"/>
+  </g>
+</svg>

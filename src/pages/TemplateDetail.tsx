@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, Sparkles, Image as ImageIcon, Video, Layers } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface Template {
   id: string;
@@ -90,7 +91,7 @@ export default function TemplateDetail() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-6xl mx-auto animate-fade-in">
+      <PageShell className="animate-fade-in">
         <Button 
           variant="ghost" 
           onClick={() => navigate("/templates")}
@@ -104,7 +105,7 @@ export default function TemplateDetail() {
           {/* Header */}
           <div className="flex items-start justify-between gap-4">
             <div className="flex-1">
-              <h1 className="text-4xl font-heading font-extrabold text-foreground mb-3 tracking-tight">
+              <h1 className="text-2xl font-heading font-bold text-foreground">
                 {template.name}
               </h1>
               <p className="text-lg text-muted-foreground mb-4">
@@ -213,7 +214,7 @@ export default function TemplateDetail() {
             </Button>
           </div>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

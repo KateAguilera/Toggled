@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { CreativeTemplate, TemplateLayer } from "@/config/creativeTemplates";
 
 interface Creative {
@@ -46,6 +46,9 @@ interface CreativeRendererProps {
   layerStyleOverrides?: Record<string, Partial<TemplateLayer>>;
   onLayerDragEnd?: (layerId: string, position: LayerOverride) => void;
   scale?: number; // Scale factor for accurate drag positioning
+  // Inline text editing props
+  onTextEdit?: (layerId: string, bind: string | null, newText: string) => void;
+  textOverrides?: Record<string, string>;
 }
 
 /**
@@ -64,10 +67,16 @@ export function CreativeRenderer({
   layerStyleOverrides = {},
   onLayerDragEnd,
   scale = 1,
+  onTextEdit,
+  textOverrides,
 }: CreativeRendererProps) {
 
   // Selection state
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  
+  // Inline text editing state
+  const [editingLayerId, setEditingLayerId] = useState<string | null>(null);
+  const editingTextRef = useRef<HTMLDivElement | null>(null);
   
   // Drag state
   const [dragState, setDragState] = useState<{
@@ -98,6 +107,134 @@ export function CreativeRenderer({
   } | null>(null);
   
   const containerRef = useRef<HTMLDivElement>(null);
+  const measureCtx = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    return canvas.getContext('2d');
+  }, []);
+
+  const buildFontString = (
+    fontSize: number,
+    fontFamily: string,
+    fontWeight?: number | string,
+    fontStyle?: string,
+  ) => {
+    const weight = fontWeight ? String(fontWeight) : '400';
+    const style = fontStyle ? String(fontStyle) : 'normal';
+    return `${style} ${weight} ${fontSize}px ${fontFamily}`;
+  };
+
+  const measureTextWidth = (
+    text: string,
+    fontSize: number,
+    fontFamily: string,
+    fontWeight?: number | string,
+    fontStyle?: string,
+    letterSpacing?: number,
+  ) => {
+    if (!measureCtx) return text.length * fontSize * 0.6;
+    measureCtx.font = buildFontString(fontSize, fontFamily, fontWeight, fontStyle);
+    const baseWidth = measureCtx.measureText(text).width;
+    if (!letterSpacing) return baseWidth;
+    return baseWidth + Math.max(0, text.length - 1) * letterSpacing;
+  };
+
+  const wrapTextToWidth = (
+    text: string,
+    maxWidth: number,
+    fontSize: number,
+    fontFamily: string,
+    fontWeight?: number | string,
+    fontStyle?: string,
+    letterSpacing?: number,
+  ) => {
+    const paragraphs = String(text ?? '').split('\n');
+    const lines: string[] = [];
+
+    const pushLine = (line: string) => {
+      if (line.length) lines.push(line);
+    };
+
+    paragraphs.forEach((paragraph, idx) => {
+      const words = paragraph.split(/\s+/).filter(Boolean);
+      let line = '';
+      words.forEach((word) => {
+        const next = line ? `${line} ${word}` : word;
+        const width = measureTextWidth(next, fontSize, fontFamily, fontWeight, fontStyle, letterSpacing);
+        if (width <= maxWidth || !line) {
+          line = next;
+          return;
+        }
+        pushLine(line);
+        line = word;
+      });
+      if (line) pushLine(line);
+    });
+
+    return lines;
+  };
+
+  const computeLineHeightPx = (fontSize: number, lineHeight?: number) => {
+    if (!lineHeight) return fontSize * 1.2;
+    if (lineHeight > 10) return lineHeight;
+    return lineHeight * fontSize;
+  };
+
+  const fitTextToBox = (params: {
+    text: string;
+    boxWidth: number;
+    boxHeight: number;
+    fontFamily: string;
+    fontWeight?: number | string;
+    fontStyle?: string;
+    letterSpacing?: number;
+    lineHeight?: number;
+    minFontSize: number;
+    maxFontSize: number;
+    maxLines?: number;
+  }) => {
+    const {
+      text,
+      boxWidth,
+      boxHeight,
+      fontFamily,
+      fontWeight,
+      fontStyle,
+      letterSpacing,
+      lineHeight,
+      minFontSize,
+      maxFontSize,
+      maxLines,
+    } = params;
+
+    let low = Math.floor(minFontSize);
+    let high = Math.floor(maxFontSize);
+    let bestFontSize = low;
+    let bestLines = wrapTextToWidth(text, boxWidth, bestFontSize, fontFamily, fontWeight, fontStyle, letterSpacing);
+
+    const fitsAt = (size: number) => {
+      const lines = wrapTextToWidth(text, boxWidth, size, fontFamily, fontWeight, fontStyle, letterSpacing);
+      const lineHeightPx = computeLineHeightPx(size, lineHeight);
+      const height = lines.length * lineHeightPx;
+      const tooManyLines = maxLines ? lines.length > maxLines : false;
+      return { fits: height <= boxHeight && !tooManyLines, lines, lineHeightPx };
+    };
+
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const result = fitsAt(mid);
+      if (result.fits) {
+        bestFontSize = mid;
+        bestLines = result.lines;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+
+    const finalLineHeight = computeLineHeightPx(bestFontSize, lineHeight);
+    return { fontSize: bestFontSize, lines: bestLines, lineHeightPx: finalLineHeight };
+  };
 
   // Check if a layer is draggable (not background layers)
   const isDraggable = (layer: TemplateLayer): boolean => {
@@ -295,6 +432,48 @@ export function CreativeRenderer({
     }
   }, []);
 
+  // Finish inline text editing and fire callback
+  const finishTextEdit = useCallback((layerId: string, bind: string | undefined | null) => {
+    const el = editingTextRef.current;
+    if (!el) {
+      setEditingLayerId(null);
+      return;
+    }
+    const newText = el.innerText?.trim() ?? '';
+    setEditingLayerId(null);
+    editingTextRef.current = null;
+    if (onTextEdit) {
+      onTextEdit(layerId, bind ?? null, newText);
+    }
+  }, [onTextEdit]);
+
+  // Start inline text editing on a layer
+  const startTextEdit = useCallback((layerId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setEditingLayerId(layerId);
+  }, []);
+
+  // When entering edit mode, focus the contentEditable element and select all text
+  useEffect(() => {
+    if (!editingLayerId) return;
+    // Wait one frame for the ref to attach and contentEditable to render
+    const raf = requestAnimationFrame(() => {
+      const el = editingTextRef.current;
+      if (!el) return;
+      el.focus();
+      // Select all text so the user can immediately start typing to replace
+      const selection = window.getSelection();
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [editingLayerId]);
+
   // Render selection box with resize handles
   const renderSelectionBox = (layer: TemplateLayer, posX: number, posY: number, width: number, height: number) => {
     if (!editable || selectedLayerId !== layer.id) return null;
@@ -372,15 +551,22 @@ export function CreativeRenderer({
    */
   const resolveBind = (bind: string | undefined): any => {
     if (!bind) return null;
-    
+
     const parts = bind.split('.');
-    if (parts[0] === 'creative') {
-      return (creative as any)[parts[1]];
+    const root = parts[0];
+    const path = parts.slice(1);
+
+    const getByPath = (obj: any, keys: string[]) =>
+      keys.reduce((acc, key) => (acc == null ? null : acc[key]), obj);
+
+    if (root === 'creative') {
+      return path.length ? getByPath(creative as any, path) : null;
     }
-    if (parts[0] === 'brand') {
-      if (parts[1] === 'logo_url') {
+    if (root === 'brand') {
+      if (path[0] === 'logo_url') {
         return brandLogoUrl || creative.brand_logo_url;
       }
+      return null;
     }
     return null;
   };
@@ -554,9 +740,10 @@ export function CreativeRenderer({
 
     // Text layer
     if (layer.type === 'text') {
-      // Support both dynamic binding and static text
-      let text = layer.staticText || resolveBind(layer.bind);
+      // Priority: textOverrides (per-layer) > bind (dynamic) > staticText (fallback)
+      let text = textOverrides?.[layer.id] ?? resolveBind(layer.bind) ?? layer.staticText;
       if (!text) return null;
+      text = String(text);
 
       // Truncate text if specified
       if (layer.truncate && layer.maxChars) {
@@ -579,8 +766,15 @@ export function CreativeRenderer({
       let adjustedLineHeight: string | number = layer.lineHeight && layer.lineHeight > 10 
         ? `${layer.lineHeight}px` 
         : (layer.lineHeight || 1.2);
-      
-      if (!layer.truncate && typeof adjustedLineHeight === 'number') {
+
+      const fontFamily = layer.fontFamily || creative.font_family || 'Inter';
+      const letterSpacing = layer.letterSpacing || 0;
+      const fitEnabled =
+        (layer.minFontSize !== undefined || layer.maxFontSize !== undefined || layer.maxLines !== undefined) &&
+        width > 0 &&
+        height > 0;
+
+      if (!fitEnabled && !layer.truncate && typeof adjustedLineHeight === 'number') {
         const textLength = text.length;
         if (textLength > 80 && layer.fontSize && layer.fontSize > 24) {
           adjustedFontSize = layer.fontSize * 0.85;
@@ -591,38 +785,65 @@ export function CreativeRenderer({
         }
       }
 
-      // Scale font when the layer is resized
-      const baseWidth = layer.width ?? width;
-      const baseHeight = layer.height ?? height;
-      const scaleFactor = baseHeight ? Math.max(0.3, Math.min(height / baseHeight, 3)) : 1;
-
-      const scaledFontSize = Math.max(6, Math.min(adjustedFontSize * scaleFactor, 400));
-
+      let scaledFontSize = adjustedFontSize;
       let scaledLineHeight: string | number = adjustedLineHeight;
-      if (typeof adjustedLineHeight === 'number') {
-        scaledLineHeight = adjustedLineHeight * scaleFactor;
-      } else if (typeof adjustedLineHeight === 'string' && adjustedLineHeight.endsWith('px')) {
-        const pxVal = parseFloat(adjustedLineHeight.replace('px', ''));
-        scaledLineHeight = `${Math.max(6, Math.min(pxVal * scaleFactor, 800))}px`;
-      }
-
-      const scaledLetterSpacing = layer.letterSpacing !== undefined
-        ? `${layer.letterSpacing * scaleFactor}px`
+      let scaledLetterSpacing = layer.letterSpacing !== undefined
+        ? `${layer.letterSpacing}px`
         : undefined;
+
+      if (fitEnabled) {
+        const minFontSize = layer.minFontSize ?? Math.min(adjustedFontSize, 12);
+        const maxFontSize = layer.maxFontSize ?? adjustedFontSize;
+        const fitResult = fitTextToBox({
+          text,
+          boxWidth: width,
+          boxHeight: height,
+          fontFamily,
+          fontWeight: layer.fontWeight,
+          fontStyle: layer.fontStyle,
+          letterSpacing,
+          lineHeight: layer.lineHeight,
+          minFontSize,
+          maxFontSize,
+          maxLines: layer.maxLines,
+        });
+        scaledFontSize = fitResult.fontSize;
+        scaledLineHeight = `${fitResult.lineHeightPx}px`;
+        text = fitResult.lines.join('\n');
+      } else {
+        // Scale font when the layer is resized
+        const baseHeight = layer.height ?? height;
+        const scaleFactor = baseHeight ? Math.max(0.3, Math.min(height / baseHeight, 3)) : 1;
+
+        scaledFontSize = Math.max(6, Math.min(adjustedFontSize * scaleFactor, 400));
+
+        if (typeof adjustedLineHeight === 'number') {
+          scaledLineHeight = adjustedLineHeight * scaleFactor;
+        } else if (typeof adjustedLineHeight === 'string' && adjustedLineHeight.endsWith('px')) {
+          const pxVal = parseFloat(adjustedLineHeight.replace('px', ''));
+          scaledLineHeight = `${Math.max(6, Math.min(pxVal * scaleFactor, 800))}px`;
+        }
+
+        scaledLetterSpacing = layer.letterSpacing !== undefined
+          ? `${layer.letterSpacing * scaleFactor}px`
+          : undefined;
+      }
 
       const textStyle: React.CSSProperties = {
         ...commonStyles,
         fontSize: `${scaledFontSize}px`,
         fontWeight: layer.fontWeight,
+        fontStyle: layer.fontStyle,
         lineHeight: scaledLineHeight,
         letterSpacing: scaledLetterSpacing,
         textAlign: layer.textAlign,
         textTransform: layer.textTransform || undefined,
         color: color,
         maxWidth: adjustedMaxWidth ? `${adjustedMaxWidth}px` : undefined,
-        fontFamily: layer.fontFamily || creative.font_family || 'Inter',
+        fontFamily: fontFamily,
         textShadow: (layer.staticText || layer.noTextShadow) ? undefined : '0 2px 8px rgba(0,0,0,0.3)',
-        display: layer.maxLines ? '-webkit-box' : 'flex',
+        whiteSpace: fitEnabled ? 'pre-wrap' : undefined,
+        display: (layer.maxLines && !fitEnabled) ? '-webkit-box' : 'flex',
         alignItems: layer.verticalAlign === 'center' ? 'center' : 
                    layer.verticalAlign === 'bottom' ? 'flex-end' : 'flex-start',
         justifyContent: layer.horizontalAlign === 'center' ? 'center' : 
@@ -635,17 +856,48 @@ export function CreativeRenderer({
       };
 
       // Add maxLines support (line clamping)
-      if (layer.maxLines) {
+      if (layer.maxLines && !fitEnabled) {
         textStyle.WebkitLineClamp = layer.maxLines;
         textStyle.WebkitBoxOrient = 'vertical';
         textStyle.overflow = 'hidden';
       }
 
+      const isEditing = editingLayerId === layer.id;
+      const canInlineEdit = layer.editable !== false && !!onTextEdit;
+
+      if (isEditing) {
+        // Remove textShadow in edit mode so cursor is visible
+        textStyle.textShadow = 'none';
+        // Add edit-mode visual indicator
+        textStyle.outline = '2px solid rgba(59,130,246,0.6)';
+        textStyle.outlineOffset = '2px';
+        textStyle.borderRadius = '2px';
+        textStyle.cursor = 'text';
+        // Disable line clamping while editing
+        textStyle.display = 'flex';
+        textStyle.WebkitLineClamp = undefined;
+        textStyle.WebkitBoxOrient = undefined;
+        textStyle.overflow = undefined;
+      } else if (canInlineEdit) {
+        textStyle.cursor = 'pointer';
+      }
+
       return wrapWithSelection(
         <div
           key={layer.id}
+          ref={isEditing ? (el) => { editingTextRef.current = el; } : undefined}
           style={textStyle}
-          onMouseDown={canDrag ? (e) => handleMouseDown(e, layer) : undefined}
+          contentEditable={isEditing}
+          suppressContentEditableWarning={isEditing}
+          onClick={canInlineEdit && !isEditing ? (e) => startTextEdit(layer.id, e) : undefined}
+          onBlur={isEditing ? () => finishTextEdit(layer.id, layer.bind) : undefined}
+          onKeyDown={isEditing ? (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              finishTextEdit(layer.id, layer.bind);
+            }
+          } : undefined}
+          onMouseDown={canDrag && !isEditing ? (e) => handleMouseDown(e, layer) : undefined}
         >
           {text}
         </div>
@@ -715,6 +967,84 @@ export function CreativeRenderer({
           onMouseDown={canDrag ? (e) => handleMouseDown(e, layer) : undefined}
         />
       );
+    }
+
+    // SVG layer (decorative)
+    if (layer.type === 'svg') {
+      const imageUrl = layer.staticImageUrl || (layer as any).imageUrl || resolveBind(layer.bind);
+      if (!imageUrl) return null;
+
+      return wrapWithSelection(
+        <img
+          key={layer.id}
+          src={imageUrl}
+          alt="Decorative SVG"
+          draggable={false}
+          style={{
+            ...commonStyles,
+            objectFit: layer.objectFit || 'contain',
+            borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
+          }}
+          onMouseDown={canDrag ? (e) => handleMouseDown(e, layer) : undefined}
+        />
+      );
+    }
+
+    // SVG layer (decorative vector assets)
+    if (layer.type === 'svg') {
+      const svgUrl = layer.staticImageUrl || (layer as any).imageUrl;
+      if (!svgUrl) return null;
+
+      return wrapWithSelection(
+        <img
+          key={layer.id}
+          src={svgUrl}
+          alt="Decorative SVG"
+          draggable={false}
+          style={{
+            ...commonStyles,
+            objectFit: layer.objectFit || 'contain',
+            borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
+          }}
+          onMouseDown={canDrag ? (e) => handleMouseDown(e, layer) : undefined}
+        />
+      );
+    }
+
+    // SVG layer (decorative overlays)
+    if (layer.type === 'svg') {
+      const imageUrl = layer.staticImageUrl || (layer as any).imageUrl;
+      if (imageUrl) {
+        return wrapWithSelection(
+          <img
+            key={layer.id}
+            src={imageUrl}
+            alt="SVG layer"
+            draggable={false}
+            style={{
+              ...commonStyles,
+              objectFit: layer.objectFit || 'contain',
+              borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
+            }}
+            onMouseDown={canDrag ? (e) => handleMouseDown(e, layer) : undefined}
+          />
+        );
+      }
+
+      if (layer.svgContent) {
+        return wrapWithSelection(
+          <div
+            key={layer.id}
+            style={{
+              ...commonStyles,
+              pointerEvents: 'none',
+            }}
+            dangerouslySetInnerHTML={{ __html: layer.svgContent }}
+          />
+        );
+      }
+
+      return null;
     }
 
     // Button layer

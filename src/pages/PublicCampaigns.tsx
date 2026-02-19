@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/AppLayout';
 import { Loader2 } from 'lucide-react';
+import { PageShell } from "@/components/PageShell";
 import { listPublicCampaignIds, loadPublicCampaignDefinition } from '@/campaigns/publicCampaigns';
 import { CampaignCard } from '@/components/CampaignCard';
 import { CampaignModal } from '@/components/CampaignModal';
@@ -180,10 +181,10 @@ export default function PublicCampaigns() {
 
   return (
     <AppLayout>
-      <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
+      <PageShell className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-heading font-bold">Campaign Library</h1>
+          <h1 className="text-2xl font-heading font-bold">Campaign Library</h1>
           <p className="text-muted-foreground mt-2">
             Browse campaigns and customize templates for your brand.
           </p>
@@ -239,13 +240,13 @@ export default function PublicCampaigns() {
         {/* Generating overlay */}
         {generating && (
           <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 shadow-xl flex items-center gap-3">
+            <div className="bg-card rounded-lg p-6 shadow-xl flex items-center gap-3">
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
               <span className="font-medium">Generating your creative...</span>
             </div>
           </div>
         )}
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

@@ -144,7 +144,7 @@ export function InteractiveCreativePanel({
           <div className="relative">
             {/* Creative Preview */}
             <div 
-              className="bg-white shadow-2xl rounded-lg overflow-hidden"
+              className="bg-card shadow-2xl rounded-lg overflow-hidden"
               style={{ width: '540px', height: '675px' }}
             >
               <div style={{ 

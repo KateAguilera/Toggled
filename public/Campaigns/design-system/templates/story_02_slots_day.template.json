@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "templateVersion": 1,
+  "id": "story_02_slots_day",
+  "name": "Story 02 – Slots Day",
+  "format": "story",
+  "size": "1080x1920",
+  "canvasWidth": 1080,
+  "canvasHeight": 1920,
+  "defaults": {
+    "lockedLayout": true,
+    "textEditable": true
+  },
+  "sampleFields": {
+    "headline": "AVAILABLE",
+    "subheading": "Appointments",
+    "text_1": "FRIDAY, OCT 14"
+  },
+  "layers": [
+    { "id": "bg", "type": "shape", "role": "background", "lockedLayout": true, "editable": false,
+      "x": 0, "y": 0, "width": 1080, "height": 1920, "zIndex": 0, "backgroundColor": "#C8C1B8" },
+    { "id": "hero-image", "type": "image", "role": "hero-image", "lockedLayout": true, "editable": true,
+      "imageReplaceable": true, "imageStyleTag": "photo", "bind": "creative.background_image_url",
+      "x": 0, "y": 0, "width": 1080, "height": 1920, "zIndex": 1, "objectFit": "cover" },
+    { "id": "warm-overlay", "type": "shape", "role": "decor", "lockedLayout": true, "editable": false,
+      "x": 0, "y": 0, "width": 1080, "height": 1920, "zIndex": 2, "backgroundColor": "rgba(200,190,178,0.25)" },
+
+    { "id": "title-available", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "bind": "creative.header_text",
+      "x": 0, "y": 80, "width": 1080, "height": 160, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 110, "fontWeight": 400,
+      "lineHeight": 1.0, "letterSpacing": 8.0,
+      "textAlign": "center", "horizontalAlign": "center", "textTransform": "uppercase",
+      "textColor": "#FFFFFF", "noTextShadow": true },
+
+    { "id": "title-appointments", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "bind": "creative.description_text",
+      "x": 0, "y": 220, "width": 1080, "height": 100, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 72, "fontWeight": 400,
+      "lineHeight": 1.0, "letterSpacing": 1.0, "fontStyle": "italic",
+      "textAlign": "center", "horizontalAlign": "center",
+      "textColor": "#FFFFFF", "noTextShadow": true },
+
+    { "id": "line-above-date", "type": "shape", "role": "decor", "lockedLayout": true, "editable": false,
+      "x": 260, "y": 380, "width": 560, "height": 2, "zIndex": 10,
+      "backgroundColor": "rgba(255,255,255,0.6)" },
+
+    { "id": "date-text", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "bind": "creative.content_text",
+      "x": 0, "y": 400, "width": 1080, "height": 50, "zIndex": 10,
+      "fontFamily": "Inter, sans-serif", "fontSize": 28, "fontWeight": 400,
+      "lineHeight": 1.0, "letterSpacing": 6.0,
+      "textAlign": "center", "horizontalAlign": "center", "textTransform": "uppercase",
+      "textColor": "#FFFFFF", "noTextShadow": true },
+
+    { "id": "line-below-date", "type": "shape", "role": "decor", "lockedLayout": true, "editable": false,
+      "x": 260, "y": 468, "width": 560, "height": 2, "zIndex": 10,
+      "backgroundColor": "rgba(255,255,255,0.6)" },
+
+    { "id": "glass-panel", "type": "shape", "role": "decor", "lockedLayout": true, "editable": false,
+      "x": 140, "y": 530, "width": 800, "height": 1220, "zIndex": 5,
+      "backgroundColor": "rgba(255,255,255,0.10)", "borderRadius": 40,
+      "borderWidth": 2, "borderColor": "rgba(255,255,255,0.35)" },
+
+    { "id": "slot-1", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "staticText": "09:00",
+      "x": 140, "y": 590, "width": 800, "height": 180, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 72, "fontWeight": 400,
+      "lineHeight": 1.0,
+      "textAlign": "center", "horizontalAlign": "center", "verticalAlign": "center",
+      "textColor": "#FFFFFF", "noTextShadow": true },
+
+    { "id": "slot-2", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "staticText": "12:00",
+      "x": 140, "y": 790, "width": 800, "height": 180, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 72, "fontWeight": 400,
+      "lineHeight": 1.0, "textDecoration": "line-through",
+      "textAlign": "center", "horizontalAlign": "center", "verticalAlign": "center",
+      "textColor": "rgba(255,255,255,0.5)", "noTextShadow": true },
+
+    { "id": "slot-3", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "staticText": "13:00",
+      "x": 140, "y": 990, "width": 800, "height": 180, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 72, "fontWeight": 400,
+      "lineHeight": 1.0,
+      "textAlign": "center", "horizontalAlign": "center", "verticalAlign": "center",
+      "textColor": "#FFFFFF", "noTextShadow": true },
+
+    { "id": "slot-4", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "staticText": "14:00",
+      "x": 140, "y": 1190, "width": 800, "height": 180, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 72, "fontWeight": 400,
+      "lineHeight": 1.0,
+      "textAlign": "center", "horizontalAlign": "center", "verticalAlign": "center",
+      "textColor": "#FFFFFF", "noTextShadow": true },
+
+    { "id": "slot-5", "type": "text", "role": "content", "lockedLayout": true, "editable": true,
+      "staticText": "16:00",
+      "x": 140, "y": 1390, "width": 800, "height": 180, "zIndex": 10,
+      "fontFamily": "Playfair Display, serif", "fontSize": 72, "fontWeight": 400,
+      "lineHeight": 1.0,
+      "textAlign": "center", "horizontalAlign": "center", "verticalAlign": "center",
+      "textColor": "#FFFFFF", "noTextShadow": true }
+  ],
+  "overlays": { "variants": { "none": { "layers": [] } } }
+}

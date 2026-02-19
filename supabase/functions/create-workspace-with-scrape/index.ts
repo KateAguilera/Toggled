@@ -1,6 +1,30 @@
 /// <reference path="../global.d.ts" />
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { load } from 'npm:cheerio@1.0.0-rc.12';
+import { scrapeSiteImages, scrapeSiteImagesWithDebug } from '../_shared/siteCrawl/scrapeSiteImages.ts';
+// Inline types to avoid module loading issues
+interface ServiceItem {
+  name: string;
+  price: string;
+}
+
+interface BookingInfo {
+  method: 'link' | 'phone' | 'dm' | null;
+  url: string | null;
+  phone: string | null;
+}
+
+type VibeType = 'clean' | 'luxury' | 'girly' | 'modern' | 'bold' | null;
+
+interface ExtractedBusinessData {
+  instagramHandle: string | null;
+  booking: BookingInfo;
+  services: ServiceItem[];
+  vibe: VibeType;
+  tagline: string | null;
+  brandValues: string[];
+  brandAesthetic: string[];
+}
 
 declare const Deno: {
   env: {
@@ -21,6 +45,18 @@ const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
 const MAX_HIGHLIGHT_TEXT = 2000;
 const MAX_STYLESHEETS = 2;
+const MAX_SAVED_IMAGES = 30;
+
+const selectSpread = <T,>(items: T[], maxItems: number) => {
+  if (items.length <= maxItems) return items;
+  const step = items.length / maxItems;
+  const selected: T[] = [];
+  for (let i = 0; i < maxItems; i++) {
+    const idx = Math.floor(i * step);
+    selected.push(items[idx]);
+  }
+  return selected;
+};
 
 interface ScrapeResult {
   brand_name: string | null;
@@ -32,6 +68,9 @@ interface ScrapeResult {
   secondary_colour: string | null;
   images: { src: string; alt: string }[];
   potentialLogos: string[];
+  fonts: string[];
+  businessData: ExtractedBusinessData;
+  html: string; // Store HTML for additional parsing
 }
 
 interface AiBrandInsights {
@@ -52,7 +91,9 @@ function normalizeUrl(url: string) {
   let normalized = url.trim();
   if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`;
   try {
-    return new URL(normalized).href;
+    const parsed = new URL(normalized);
+    parsed.hostname = parsed.hostname.replace(/\.$/, '');
+    return parsed.href;
   } catch {
     throw new Error('Invalid website URL');
   }
@@ -76,6 +117,62 @@ const hexFromRgb = (value: string) => {
   );
   return normalizeHex(`#${r}${g}${b}`);
 };
+
+const getExtensionFromUrl = (url: string) => {
+  try {
+    const pathname = new URL(url).pathname;
+    const ext = pathname.split('.').pop()?.toLowerCase();
+    if (ext && ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].includes(ext)) {
+      return ext === 'jpeg' ? 'jpg' : ext;
+    }
+  } catch {
+    // Ignore URL parse failures
+  }
+  return 'jpg';
+};
+
+async function uploadRemoteImageToStorage(
+  supabaseAdmin: ReturnType<typeof createClient>,
+  sourceUrl: string,
+  path: string,
+): Promise<string | null> {
+  try {
+    const response = await fetch(sourceUrl, {
+      headers: { 'User-Agent': USER_AGENT },
+    });
+    if (!response.ok) {
+      console.warn(`[uploadRemoteImageToStorage] Failed to fetch ${sourceUrl}: ${response.status}`);
+      return null;
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (contentType && !contentType.startsWith('image/')) {
+      console.warn(`[uploadRemoteImageToStorage] Skipping non-image content: ${contentType}`);
+      return null;
+    }
+
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from('brand-assets')
+      .upload(path, buffer, {
+        contentType: contentType ?? 'image/jpeg',
+        upsert: true,
+      });
+
+    if (uploadError) {
+      console.warn(`[uploadRemoteImageToStorage] Upload failed: ${uploadError.message}`);
+      return null;
+    }
+
+    const { data: publicUrlData } = supabaseAdmin.storage
+      .from('brand-assets')
+      .getPublicUrl(path);
+    return publicUrlData?.publicUrl ?? null;
+  } catch (error) {
+    console.warn('[uploadRemoteImageToStorage] Unexpected error', error);
+    return null;
+  }
+}
 
 function collectPalette(source: string, target: Set<string>) {
   const hexMatches = source.match(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g) || [];
@@ -155,7 +252,41 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     collectPalette(css, paletteSet);
   }
 
-  const palette = Array.from(paletteSet).slice(0, 6);
+  const palette = Array.from(paletteSet).slice(0, 5); // Expand to 5 colors
+  
+  // Extract fonts from Google Fonts links and font-family declarations
+  const fonts: string[] = [];
+  const seenFonts = new Set<string>();
+  
+  // Google Fonts links
+  $('link[href*="fonts.googleapis.com"]').each((_, el) => {
+    const href = $(el).attr('href') || '';
+    // Parse family parameter: fonts.googleapis.com/css2?family=Roboto:wght@400;700&family=Open+Sans
+    const familyMatches = href.match(/family=([^&:]+)/g) || [];
+    familyMatches.forEach(match => {
+      const fontName = decodeURIComponent(match.replace('family=', '').replace(/\+/g, ' '));
+      if (fontName && !seenFonts.has(fontName.toLowerCase())) {
+        fonts.push(fontName);
+        seenFonts.add(fontName.toLowerCase());
+      }
+    });
+  });
+  
+  // Font-face declarations in stylesheets
+  const fontFaceRegex = /font-family:\s*['"]?([^'";,}]+)['"]?/gi;
+  let fontMatch;
+  const allCss = inlineStyles + html;
+  while ((fontMatch = fontFaceRegex.exec(allCss)) !== null) {
+    const fontName = fontMatch[1].trim();
+    // Filter out generic font families and common system fonts
+    const genericFonts = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'inherit', 'initial', 'unset'];
+    if (fontName && !genericFonts.includes(fontName.toLowerCase()) && !seenFonts.has(fontName.toLowerCase())) {
+      fonts.push(fontName);
+      seenFonts.add(fontName.toLowerCase());
+    }
+  }
+  
+  console.log(`[scrapeBrandFromUrl] Fonts found: ${fonts.length}`, fonts.slice(0, 5));
   const selectors = ['img[src*="logo"]', 'img[alt*="logo" i]', 'img[class*="logo" i]'];
   let logoUrl: string | null = null;
   for (const selector of selectors) {
@@ -459,6 +590,77 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     console.log(`[scrapeBrandFromUrl] No images found! Total img tags: ${$('img').length}`);
   }
 
+  // Extract business data (Instagram, booking, services, vibe, etc.) - inline to avoid module issues
+  const businessData: ExtractedBusinessData = {
+    instagramHandle: null,
+    booking: { method: null, url: null, phone: null },
+    services: [],
+    vibe: null,
+    tagline: null,
+    brandValues: [],
+    brandAesthetic: [],
+  };
+
+  try {
+    // Extract Instagram handle
+    const instaLinks: string[] = [];
+    $('a[href*="instagram.com"]').each((_, el) => {
+      const href = $(el).attr('href') || '';
+      instaLinks.push(href);
+    });
+    for (const link of instaLinks) {
+      const match = link.match(/instagram\.com\/([a-zA-Z0-9_.]+)\/?(?:\?|$|#)?/);
+      if (match && match[1] && !['p', 'reel', 'stories', 'explore', 'accounts', 'direct'].includes(match[1].toLowerCase())) {
+        businessData.instagramHandle = `@${match[1]}`;
+        break;
+      }
+    }
+
+    // Extract booking info
+    const bookingSelectors = ['a[href*="book"]', 'a[href*="appointment"]', '.book-now', '.booking-button'];
+    for (const selector of bookingSelectors) {
+      try {
+        const el = $(selector).first();
+        if (el.length) {
+          const href = el.attr('href');
+          if (href && !href.startsWith('#') && !href.startsWith('javascript:')) {
+            try {
+              businessData.booking.url = new URL(href, url).href;
+              businessData.booking.method = 'link';
+              break;
+            } catch {
+              businessData.booking.url = href;
+              businessData.booking.method = 'link';
+              break;
+            }
+          }
+        }
+      } catch { /* ignore selector errors */ }
+    }
+
+    // Extract tagline from meta description
+    const metaDesc = cleanText($('meta[name="description"]').attr('content'));
+    if (metaDesc && metaDesc.length > 10 && metaDesc.length < 200) {
+      businessData.tagline = metaDesc;
+    }
+
+    // Infer vibe from colors
+    const hasBlackWhite = palette.some((c: string) => c === '#000000' || c === '#FFFFFF' || c.toLowerCase() === '#ffffff');
+    const hasPink = palette.some((c: string) => c.toLowerCase().match(/#f[a-f][0-9a-f]{4}/));
+    if (hasPink) businessData.vibe = 'girly';
+    else if (hasBlackWhite) businessData.vibe = 'clean';
+
+  } catch (error) {
+    console.warn('[scrapeBrandFromUrl] Error extracting business data:', error);
+  }
+
+  console.log(`[scrapeBrandFromUrl] Business data extracted:`, {
+    instagram: businessData.instagramHandle,
+    booking: businessData.booking.method,
+    services: businessData.services.length,
+    vibe: businessData.vibe,
+  });
+
   return {
     brand_name: cleanText($('title').first().text()) || null,
     logo_url: logoUrl,
@@ -469,6 +671,9 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     secondary_colour: palette[1] || null,
     images,
     potentialLogos,
+    fonts: fonts.slice(0, 5),
+    businessData,
+    html,
   };
 }
 
@@ -558,6 +763,10 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: authHeader } } },
     );
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    );
 
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Not authenticated');
@@ -565,6 +774,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const websiteInput = typeof body?.website_url === 'string' ? body.website_url.trim() : '';
+    const debugEnabled = Boolean(body?.debug);
     if (!name) throw new Error('Workspace name is required');
     if (!websiteInput) throw new Error('Website URL is required');
 
@@ -639,17 +849,131 @@ Deno.serve(async (req) => {
       warnings.push(`Workspace created but brand settings failed to save: ${brandError.message}`);
     }
 
+    const { error: voiceError } = await supabaseAdmin
+      .from('brand_voice')
+      .upsert(
+        {
+          workspace_id: workspace.id,
+          tone: aiInsights?.tone_of_voice || null,
+          bio: aiInsights?.summary || null,
+          audience: aiInsights?.audience || null,
+          keywords: [],
+          competitors: [],
+        },
+        { onConflict: 'workspace_id' },
+      );
+
+    if (voiceError) {
+      warnings.push(`Workspace created but brand voice failed to save: ${voiceError.message}`);
+    }
+
+    const uploadedImageUrls: string[] = [];
+    let uploadedLogoUrl: string | null = null;
+    const logoUrlToUpload = aiInsights?.logo_url || scraped?.logo_url || null;
+
+    if (logoUrlToUpload) {
+      const logoExt = getExtensionFromUrl(logoUrlToUpload);
+      const logoPath = `${workspace.id}/logo-scan.${logoExt}`;
+      uploadedLogoUrl = await uploadRemoteImageToStorage(supabaseAdmin, logoUrlToUpload, logoPath);
+    }
+
+    let crawledImages: { src: string; alt: string }[] = [];
+    let crawlDebug: unknown = null;
+    if (debugEnabled) {
+      const result = await scrapeSiteImagesWithDebug({
+        startUrl: website_url,
+        maxPages: 6,
+        sameDomainOnly: true,
+      });
+      crawledImages = result.images;
+      crawlDebug = result.debug;
+    } else {
+      crawledImages = await scrapeSiteImages({
+        startUrl: website_url,
+        maxPages: 6,
+        sameDomainOnly: true,
+      });
+    }
+    const imagesFromSite = crawledImages.length > 0 ? crawledImages : scraped?.images || [];
+
+    let mergedImages: string[] = [];
+    if (imagesFromSite.length) {
+      const imagesToSave = selectSpread(imagesFromSite, MAX_SAVED_IMAGES);
+      const finalImageUrls: string[] = [];
+      for (let i = 0; i < imagesToSave.length; i++) {
+        const sourceUrl = imagesToSave[i]?.src;
+        if (!sourceUrl) continue;
+        const ext = getExtensionFromUrl(sourceUrl);
+        const path = `${workspace.id}/images/scrape-${i + 1}.${ext}`;
+        const uploaded = await uploadRemoteImageToStorage(supabaseAdmin, sourceUrl, path);
+        finalImageUrls.push(uploaded || sourceUrl);
+      }
+      mergedImages = finalImageUrls;
+    } else {
+      const fallbackImages = imagesFromSite.map((img) => img.src).filter(Boolean);
+      mergedImages = selectSpread(fallbackImages, MAX_SAVED_IMAGES);
+    }
+    // Get fonts from scraped data
+    const extractedFonts = scraped?.fonts || [];
+    
+    const { error: assetsError } = await supabaseAdmin
+      .from('brand_assets')
+      .upsert(
+        {
+          workspace_id: workspace.id,
+          logo_url: uploadedLogoUrl || brandPayload.logo_url,
+          images: mergedImages,
+          colours,
+          fonts: extractedFonts,
+        },
+        { onConflict: 'workspace_id' },
+      );
+
+    if (assetsError) {
+      warnings.push(`Workspace created but brand assets failed to save: ${assetsError.message}`);
+    }
+
+    // Auto-populate brand_kit with extracted business data
+    const businessData = scraped?.businessData;
+    if (businessData) {
+      const { error: brandKitError } = await supabaseAdmin
+        .from('brand_kit')
+        .upsert(
+          {
+            workspace_id: workspace.id,
+            handle: businessData.instagramHandle || null,
+            location_enabled: false,
+            location_text: null,
+            booking_method: businessData.booking.method || null,
+            booking_url: businessData.booking.url || null,
+            services: businessData.services.length > 0 ? businessData.services : [],
+            vibe: businessData.vibe || null,
+          },
+          { onConflict: 'workspace_id' },
+        );
+
+      if (brandKitError) {
+        console.warn(`Brand kit upsert warning: ${brandKitError.message}`);
+        // Don't add to warnings - brand_kit is optional enhancement
+      } else {
+        console.log('[create-workspace-with-scrape] Brand kit saved successfully');
+      }
+    }
+
     const success = !brandError && warnings.length === 0;
     const message = success
       ? 'Workspace created and brand details captured.'
       : 'Workspace created. Please complete Brand DNA manually.';
 
     // Include scraped images in response
-    const scrapedImages = scraped?.images || [];
+    const scrapedImages = crawledImages.length > 0 ? crawledImages : scraped?.images || [];
     const scrapedLogos = scraped?.potentialLogos || [];
     
     console.log(`[create-workspace-with-scrape] Returning ${scrapedImages.length} images, ${scrapedLogos.length} logos`);
 
+    // Build comprehensive response with all extracted data
+    const extractedBusinessData = scraped?.businessData || null;
+    
     return new Response(
       JSON.stringify({
         success,
@@ -658,7 +982,19 @@ Deno.serve(async (req) => {
         brandSettings: brandSettings || null,
         warnings,
         scraped_images: scrapedImages,
+        crawl_debug: debugEnabled ? crawlDebug : null,
         potential_logos: scrapedLogos,
+        // New enhanced data
+        fonts: scraped?.fonts || [],
+        business_data: extractedBusinessData ? {
+          instagram_handle: extractedBusinessData.instagramHandle,
+          booking: extractedBusinessData.booking,
+          services: extractedBusinessData.services,
+          vibe: extractedBusinessData.vibe,
+          tagline: extractedBusinessData.tagline,
+          brand_values: extractedBusinessData.brandValues,
+          brand_aesthetic: extractedBusinessData.brandAesthetic,
+        } : null,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );

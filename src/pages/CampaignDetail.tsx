@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Download, Loader2, Heart, Edit, Calendar } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 import { format } from "date-fns";
 import { getTemplateById } from "@/config/creativeTemplates";
 import { getSVGTemplate } from "@/config/svgTemplates";
@@ -122,7 +123,7 @@ export default function CampaignDetail() {
   if (!campaign) {
     return (
       <AppLayout>
-        <div className="max-w-6xl mx-auto p-8">
+        <PageShell>
           <Card>
             <CardContent className="py-12 text-center">
               <p className="text-muted-foreground mb-4">Campaign not found</p>
@@ -132,7 +133,7 @@ export default function CampaignDetail() {
               </Button>
             </CardContent>
           </Card>
-        </div>
+        </PageShell>
       </AppLayout>
     );
   }
@@ -150,7 +151,7 @@ export default function CampaignDetail() {
 
     return (
       <AppLayout>
-        <div className="max-w-7xl mx-auto p-8 space-y-8">
+        <PageShell className="space-y-8">
           {/* Header */}
           <div className="flex items-start justify-between">
             <div className="space-y-2">
@@ -168,7 +169,7 @@ export default function CampaignDetail() {
                 {campaign.preset_id === 'valentines-glow' && (
                   <Heart className="h-8 w-8 text-pink-500" />
                 )}
-                <h1 className="text-4xl font-bold">{campaign.title}</h1>
+                <h1 className="text-2xl font-heading font-bold">{campaign.title}</h1>
                 <Badge variant="secondary">V2</Badge>
               </div>
               
@@ -263,7 +264,7 @@ export default function CampaignDetail() {
             campaignTitle={campaign.title}
             creativesCount={creatives.length}
           />
-        </div>
+        </PageShell>
       </AppLayout>
     );
   }
@@ -271,7 +272,7 @@ export default function CampaignDetail() {
   // V1 TRADITIONAL LAYOUT
   return (
     <AppLayout>
-      <div className="max-w-7xl mx-auto p-8 space-y-8">
+      <PageShell className="space-y-8">
         {/* Header */}
         <div className="flex items-start justify-between">
           <div className="space-y-2">
@@ -289,7 +290,7 @@ export default function CampaignDetail() {
               {campaign.preset_id === 'valentines-glow' && (
                 <Heart className="h-8 w-8 text-pink-500" />
               )}
-              <h1 className="text-4xl font-bold">{campaign.title}</h1>
+              <h1 className="text-2xl font-heading font-bold">{campaign.title}</h1>
             </div>
             
             {campaign.description && (
@@ -401,7 +402,7 @@ export default function CampaignDetail() {
             creativesCount={creatives.length}
           />
         )}
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

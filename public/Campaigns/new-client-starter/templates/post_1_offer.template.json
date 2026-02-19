@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "id": "post_1_offer",
+  "name": "Post 1 — Offer (JSON layout)",
+  "format": "post",
+  "size": "1080x1350",
+  "canvasWidth": 1080,
+  "canvasHeight": 1350,
+  "defaults": {
+    "lockedLayout": true,
+    "textEditable": true
+  },
+  "layers": [
+    {
+      "id": "bg_image",
+      "type": "image",
+      "role": "background",
+      "lockedLayout": true,
+      "editable": false,
+      "bind": "creative.background_image_url",
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 0,
+      "objectFit": "cover"
+    },
+    {
+      "id": "primary_overlay",
+      "type": "shape",
+      "role": "decor",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 5,
+      "backgroundGradient": "linear-gradient(180deg, rgba({{primaryRgb}}, 0) 0%, rgba({{primaryRgb}}, 0.8) 100%)"
+    },
+    {
+      "id": "headline",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.header_text",
+      "x": 60,
+      "y": 160,
+      "width": 960,
+      "height": 320,
+      "zIndex": 10,
+      "fontFamily": "Inter",
+      "fontSize": 110,
+      "minFontSize": 72,
+      "maxFontSize": 110,
+      "fontWeight": 800,
+      "lineHeight": 1.08,
+      "letterSpacing": 0,
+      "textAlign": "center",
+      "textTransform": "uppercase",
+      "maxLines": 2,
+      "textColor": "#FFFFFF",
+      "noTextShadow": true,
+      "horizontalAlign": "center",
+      "verticalAlign": "center"
+    },
+    {
+      "id": "subheading",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.description_text",
+      "x": 60,
+      "y": 470,
+      "width": 960,
+      "height": 70,
+      "zIndex": 12,
+      "fontFamily": "Inter",
+      "fontSize": 40,
+      "minFontSize": 26,
+      "maxFontSize": 40,
+      "fontWeight": 500,
+      "lineHeight": 1.2,
+      "letterSpacing": 0,
+      "textAlign": "center",
+      "textTransform": "uppercase",
+      "maxLines": 1,
+      "textColor": "#FFFFFF",
+      "noTextShadow": true,
+      "horizontalAlign": "center",
+      "verticalAlign": "center"
+    },
+    {
+      "id": "cta_button",
+      "type": "shape",
+      "role": "cta",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 365,
+      "y": 1150,
+      "width": 350,
+      "height": 100,
+      "zIndex": 20,
+      "backgroundColor": "#FFFFFF",
+      "borderRadius": 50
+    },
+    {
+      "id": "cta",
+      "type": "text",
+      "role": "cta",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.cta_text",
+      "x": 365,
+      "y": 1150,
+      "width": 350,
+      "height": 100,
+      "zIndex": 21,
+      "fontFamily": "Inter",
+      "fontSize": 32,
+      "minFontSize": 22,
+      "maxFontSize": 32,
+      "fontWeight": 800,
+      "lineHeight": 1.0,
+      "letterSpacing": 0,
+      "textAlign": "center",
+      "textTransform": "uppercase",
+      "maxLines": 1,
+      "textColor": "#111111",
+      "noTextShadow": true,
+      "horizontalAlign": "center",
+      "verticalAlign": "center"
+    },
+    {
+      "id": "logo",
+      "type": "logo",
+      "role": "logo",
+      "lockedLayout": true,
+      "editable": false,
+      "bind": "brand.logo_url",
+      "showIfBind": "creative.show_logo",
+      "x": 890,
+      "y": 1220,
+      "width": 160,
+      "height": 100,
+      "zIndex": 50,
+      "opacity": 0.95
+    }
+  ],
+  "overlays": {
+    "variants": {
+      "none": {
+        "layers": []
+      },
+      "valentines_corner": {
+        "layers": [
+          {
+            "id": "overlay_valentines_corner",
+            "type": "svg",
+            "role": "decor",
+            "lockedLayout": true,
+            "editable": false,
+            "staticImageUrl": "/overlays/valentines/heart_corner.svg",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "zIndex": 100,
+            "opacity": 1
+          }
+        ]
+      },
+      "valentines_sprinkle": {
+        "layers": [
+          {
+            "id": "overlay_valentines_sprinkle",
+            "type": "svg",
+            "role": "decor",
+            "lockedLayout": true,
+            "editable": false,
+            "staticImageUrl": "/overlays/valentines/sprinkle.svg",
+            "x": 0,
+            "y": 0,
+            "width": 1080,
+            "height": 1350,
+            "zIndex": 100,
+            "opacity": 1
+          }
+        ]
+      }
+    }
+  }
+}
+

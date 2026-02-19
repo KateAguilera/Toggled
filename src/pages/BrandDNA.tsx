@@ -2,12 +2,16 @@ import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { supabase } from "@/integrations/supabase/client";
+import { getBrandKit, updateBrandKit } from "@/actions/brandKit";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 export default function BrandDNA() {
   const { currentWorkspace, refreshWorkspaces } = useWorkspace();
@@ -28,6 +32,16 @@ export default function BrandDNA() {
   const [keywords, setKeywords] = useState<string[]>(['']);
   const [audience, setAudience] = useState('');
   const [competitors, setCompetitors] = useState<string[]>(['']);
+
+  // Brand Kit state (V1)
+  const [brandKitSaving, setBrandKitSaving] = useState(false);
+  const [brandHandle, setBrandHandle] = useState('');
+  const [locationEnabled, setLocationEnabled] = useState(false);
+  const [locationText, setLocationText] = useState('');
+  const [bookingMethod, setBookingMethod] = useState('');
+  const [bookingUrl, setBookingUrl] = useState('');
+  const [servicesJson, setServicesJson] = useState('[]');
+  const [vibe, setVibe] = useState('');
 
   // AI setup state
   const [websiteUrl, setWebsiteUrl] = useState('');
@@ -65,7 +79,7 @@ export default function BrandDNA() {
         .from('brand_assets')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
-        .single();
+        .maybeSingle();
 
       if (assetsError) {
         console.log('No existing brand assets found or error:', assetsError);
@@ -91,7 +105,7 @@ export default function BrandDNA() {
         .from('brand_voice')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
-        .single();
+        .maybeSingle();
 
       if (voiceError) {
         console.log('No existing brand voice found or error:', voiceError);
@@ -111,6 +125,25 @@ export default function BrandDNA() {
         setCompetitors(voiceData.competitors || ['']);
       } else {
         console.log('No brand voice data returned');
+      }
+
+      const brandKit = await getBrandKit(currentWorkspace.id);
+      if (brandKit) {
+        setBrandHandle(brandKit.handle || '');
+        setLocationEnabled(Boolean(brandKit.location_enabled));
+        setLocationText(brandKit.location_text || '');
+        setBookingMethod(brandKit.booking_method || '');
+        setBookingUrl(brandKit.booking_url || '');
+        setServicesJson(JSON.stringify(brandKit.services ?? [], null, 2));
+        setVibe(brandKit.vibe || '');
+      } else {
+        setBrandHandle('');
+        setLocationEnabled(false);
+        setLocationText('');
+        setBookingMethod('');
+        setBookingUrl('');
+        setServicesJson('[]');
+        setVibe('');
       }
     } catch (error) {
       console.error('Error loading data:', error);
@@ -223,6 +256,68 @@ export default function BrandDNA() {
     }
   };
 
+  const parseServicesJson = () => {
+    if (!servicesJson.trim()) return [];
+    try {
+      const parsed = JSON.parse(servicesJson);
+      if (parsed === null || typeof parsed !== "object") {
+        throw new Error("Services JSON must be an object or array");
+      }
+      return parsed;
+    } catch (error: any) {
+      toast({
+        title: "Invalid services JSON",
+        description: error?.message || "Please provide valid JSON",
+        variant: "destructive",
+      });
+      return null;
+    }
+  };
+
+  const handleBrandKitSave = async () => {
+    if (!currentWorkspace) return;
+
+    const parsedServices = parseServicesJson();
+    if (parsedServices === null) return;
+
+    try {
+      setBrandKitSaving(true);
+      const saved = await updateBrandKit(currentWorkspace.id, {
+        handle: brandHandle || null,
+        location_enabled: locationEnabled,
+        location_text: locationEnabled ? locationText || null : null,
+        booking_method: bookingMethod || null,
+        booking_url: bookingUrl || null,
+        services: parsedServices,
+        vibe: vibe || null,
+      });
+
+      if (saved) {
+        setBrandHandle(saved.handle || "");
+        setLocationEnabled(Boolean(saved.location_enabled));
+        setLocationText(saved.location_text || "");
+        setBookingMethod(saved.booking_method || "");
+        setBookingUrl(saved.booking_url || "");
+        setServicesJson(JSON.stringify(saved.services ?? [], null, 2));
+        setVibe(saved.vibe || "");
+      }
+
+      toast({
+        title: "Success",
+        description: "Brand Kit saved successfully",
+      });
+    } catch (error: any) {
+      console.error("Error saving Brand Kit:", error);
+      toast({
+        title: "Error",
+        description: error.message || "Failed to save Brand Kit",
+        variant: "destructive",
+      });
+    } finally {
+      setBrandKitSaving(false);
+    }
+  };
+
   const handleAISetup = async () => {
     if (!currentWorkspace || (!websiteUrl && !brandDescription)) {
       toast({
@@ -312,8 +407,8 @@ export default function BrandDNA() {
 
   return (
     <AppLayout>
-      <div className="container max-w-4xl py-8">
-        <h1 className="text-3xl font-bold mb-2">Brand DNA</h1>
+      <PageShell variant="narrow">
+        <h1 className="text-2xl font-heading font-bold">Brand DNA</h1>
         <p className="text-muted-foreground mb-8">
           Define your brand's identity and personality
         </p>
@@ -410,6 +505,109 @@ export default function BrandDNA() {
             </CardContent>
           </Card>
         )}
+
+        {/* Brand Kit (V1) */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Brand Kit (V1)</CardTitle>
+            <CardDescription>
+              Core business details used for campaign generation
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Handle</p>
+              <Input
+                type="text"
+                placeholder="@yourhandle"
+                value={brandHandle}
+                onChange={(e) => setBrandHandle(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Vibe</p>
+              <Select value={vibe} onValueChange={setVibe}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select vibe" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="clean">Clean</SelectItem>
+                  <SelectItem value="luxury">Luxury</SelectItem>
+                  <SelectItem value="girly">Girly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Booking method</p>
+                <Input
+                  type="text"
+                  placeholder="e.g. DM, Call, Online"
+                  value={bookingMethod}
+                  onChange={(e) => setBookingMethod(e.target.value)}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Booking link</p>
+                <Input
+                  type="url"
+                  placeholder="https://"
+                  value={bookingUrl}
+                  onChange={(e) => setBookingUrl(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium">Show location line</p>
+                <p className="text-xs text-muted-foreground">
+                  Include a location label in posts
+                </p>
+              </div>
+              <Switch
+                checked={locationEnabled}
+                onCheckedChange={setLocationEnabled}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Location text</p>
+              <Input
+                type="text"
+                placeholder="e.g. New York, NY"
+                value={locationText}
+                onChange={(e) => setLocationText(e.target.value)}
+                disabled={!locationEnabled}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Services + prices (JSON)</p>
+              <Textarea
+                value={servicesJson}
+                onChange={(e) => setServicesJson(e.target.value)}
+                rows={5}
+                placeholder='[{"name":"Consultation","price":"$50"}]'
+              />
+              <p className="text-xs text-muted-foreground">
+                Example: <code>{`[{"name":"Consultation","price":"$50"}]`}</code>
+              </p>
+            </div>
+
+            <Button
+              onClick={handleBrandKitSave}
+              disabled={brandKitSaving || !currentWorkspace}
+              size="lg"
+              className="w-full"
+            >
+              {brandKitSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Brand Kit
+            </Button>
+          </CardContent>
+        </Card>
 
         {/* Brand Assets Form */}
         <div className="space-y-6">
@@ -671,7 +869,7 @@ export default function BrandDNA() {
             Save Brand DNA
           </Button>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

@@ -1,0 +1,281 @@
+{
+  "id": "design-system",
+  "name": "Design System",
+  "description": "JSON-driven layouts for dashboard Design System Campaigns.",
+  "industries": ["general"],
+  "version": 1,
+  "formats": {
+    "post": { "size": "1080x1350" },
+    "story": { "size": "1080x1920" }
+  },
+  "brief": {
+    "campaignType": "Design System",
+    "goal": "Render dashboard-generated campaigns using JSON templates.",
+    "audiences": { "general": "" },
+    "tone": [],
+    "ctaPreference": [],
+    "postIntents": {},
+    "copyRules": []
+  },
+  "generationRules": {
+    "default": {
+      "strategy": "generate_within_constraints",
+      "fallbackIfOverLimit": "rewrite_shorter",
+      "newlineToken": "\n"
+    }
+  },
+  "constraints": {
+    "byTemplate": {}
+  },
+  "templates": [
+    {
+      "id": "feed_promo_feature",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_promo_feature.template.json",
+      "fields": ["headline", "subheading", "text_1", "cta", "image", "primary"]
+    },
+    {
+      "id": "feed_grid2_collage",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_grid2_collage.template.json",
+      "fields": ["text_1", "image_1", "image_2"]
+    },
+    {
+      "id": "feed_review_overlay",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_review_overlay.template.json",
+      "fields": ["headline", "subheading", "text_1", "cta", "image", "primary"]
+    },
+    {
+      "id": "feed_booking_nudge_sticker_corner",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_booking_nudge_sticker_corner.template.json",
+      "fields": ["text_1", "image"]
+    },
+    {
+      "id": "feed_photo_stack_3",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_photo_stack_3.template.json",
+      "fields": ["headline", "subheading", "text_1", "cta", "image_1", "image_2", "image_3", "primary"]
+    },
+    {
+      "id": "feed_grid3_collage_editorial",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_grid3_collage_editorial.template.json",
+      "fields": ["text_1", "image_1", "image_2", "image_3"]
+    },
+    {
+      "id": "feed_before_after_split",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_before_after_split.template.json",
+      "fields": ["headline", "text_1", "image_1", "image_2"]
+    },
+    {
+      "id": "feed_photo_spotlight_minimal",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_photo_spotlight_minimal.template.json",
+      "fields": ["text_1", "image"]
+    },
+    {
+      "id": "story_bts_phone_frame",
+      "format": "story",
+      "size": "1080x1920",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/story_bts_phone_frame.template.json",
+      "fields": ["headline", "subheading", "text_1", "cta", "image", "primary"]
+    },
+    {
+      "id": "layout_offer",
+      "format": "story",
+      "size": "1080x1920",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/layout_offer.template.json",
+      "fields": ["headline", "subheading", "cta", "image", "primary"]
+    },
+    {
+      "id": "feed_01_spotlight_polaroid",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_01_spotlight_polaroid.template.json",
+      "fields": ["subheading", "text_1", "image", "primary"]
+    },
+    {
+      "id": "feed_01_spotlight_noframe_label",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_01_spotlight_noframe_label.template.json",
+      "fields": ["headline", "text_1", "image", "primary"]
+    },
+    {
+      "id": "feed_02_grid2_sidebyside",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_02_grid2_sidebyside.template.json",
+      "fields": ["headline", "text_1", "image_1", "image_2", "primary"]
+    },
+    {
+      "id": "feed_02_grid2_stacked",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_02_grid2_stacked.template.json",
+      "fields": ["headline", "text_1", "image_1", "image_2", "primary"]
+    },
+    {
+      "id": "feed_03_grid3_hero_left",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_03_grid3_hero_left.template.json",
+      "fields": ["headline", "text_1", "image_3", "primary"]
+    },
+    {
+      "id": "feed_03_grid3_equal",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_03_grid3_equal.template.json",
+      "fields": ["headline", "text_1", "image_3", "primary"]
+    },
+    {
+      "id": "feed_04_beforeafter_side_labels",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_04_beforeafter_side_labels.template.json",
+      "fields": ["headline", "subheading", "cta", "text_1", "image_1", "image_2", "primary"]
+    },
+    {
+      "id": "feed_04_beforeafter_stack_labels",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_04_beforeafter_stack_labels.template.json",
+      "fields": ["headline", "subheading", "cta", "text_1", "image_1", "image_2", "primary"]
+    },
+    {
+      "id": "feed_05_booking_sticker_corner",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_05_booking_sticker_corner.template.json",
+      "fields": ["headline", "text_1", "image", "primary"],
+      "hidden": true
+    },
+    {
+      "id": "feed_05_booking_cta_bar",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_05_booking_cta_bar.template.json",
+      "fields": ["headline", "subheading", "text_1", "image", "primary"]
+    },
+    {
+      "id": "feed_05_booking_slots_panel",
+      "format": "post",
+      "size": "1080x1350",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/feed_05_booking_slots_panel.template.json",
+      "fields": ["headline", "subheading", "text_1", "image", "primary"]
+    },
+    {
+      "id": "story_01_bts_label_top",
+      "format": "story",
+      "size": "1080x1920",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/story_01_bts_label_top.template.json",
+      "fields": ["headline", "text_1", "image"]
+    },
+    {
+      "id": "story_01_bts_label_timestamp",
+      "format": "story",
+      "size": "1080x1920",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/story_01_bts_label_timestamp.template.json",
+      "fields": ["headline", "subheading", "text_1", "image"]
+    },
+    {
+      "id": "story_02_slots_week",
+      "format": "story",
+      "size": "1080x1920",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/story_02_slots_week.template.json",
+      "fields": ["headline", "subheading", "text_1", "image"]
+    },
+    {
+      "id": "story_02_slots_day",
+      "format": "story",
+      "size": "1080x1920",
+      "file": "templates/placeholder.svg",
+      "layoutFile": "templates/story_02_slots_day.template.json",
+      "fields": ["headline", "subheading", "text_1", "image"]
+    }
+  ],
+  "assets": {},
+  "uiOptions": {
+    "shared": {
+      "primary": ["#0F0F0F", "#111111", "#1A1A1A"],
+      "cta_caps": ["BOOK NOW", "TAP TO BOOK", "DM START"],
+      "cta_small": ["book now", "tap to book", "dm start"]
+    },
+    "general": {
+      "headline": {
+        "feed_photo_spotlight_minimal": ["Fresh nails", "New set", "Nail goals"],
+        "feed_01_spotlight_polaroid": ["Fresh nails", "New set", "Nail goals"],
+        "feed_01_spotlight_noframe_label": ["Fresh nails", "New set", "Nail goals"],
+        "feed_02_grid2_sidebyside": ["New set", "Fresh look", "Latest work"],
+        "feed_02_grid2_stacked": ["New set", "Fresh look", "Latest work"],
+        "feed_grid2_collage": ["New set", "Fresh look", "Latest work"],
+        "feed_03_grid3_hero_left": ["Which one's your fave?", "Pick your favourite", "Choose your vibe"],
+        "feed_03_grid3_equal": ["Which one's your fave?", "Pick your favourite", "Choose your vibe"],
+        "feed_grid3_collage_editorial": ["Pro tip", "Quick tip", "Nail tip"],
+        "feed_04_beforeafter_side_labels": ["Before", "Glow up", "Transformation"],
+        "feed_04_beforeafter_stack_labels": ["Before", "Glow up", "Transformation"],
+        "feed_booking_nudge_sticker_corner": ["Last call", "Final day", "Ends soon", "DM to book"],
+        "feed_05_booking_cta_bar": ["DM to book", "Book now", "Tap to book"],
+        "feed_05_booking_slots_panel": ["AVAILABLE APPOINTMENTS", "OPEN SLOTS", "BOOK YOUR SPOT"],
+        "story_01_bts_label_top": ["Today's set", "BTS", "In the chair"],
+        "story_01_bts_label_timestamp": ["11:00 AM", "2:30 PM", "10:00 AM"],
+        "story_bts_phone_frame": ["BTS", "Behind the scenes", "In the studio"],
+        "story_02_slots_week": ["AVAILABLE APPOINTMENTS", "OPEN SLOTS", "THIS WEEK"],
+        "story_02_slots_day": ["AVAILABLE", "OPEN TODAY", "BOOK NOW"]
+      },
+      "subheading": {
+        "feed_01_spotlight_polaroid": ["soft pink BIAB", "classic french", "gel overlay"],
+        "feed_04_beforeafter_side_labels": ["After", "The reveal", "Results"],
+        "feed_04_beforeafter_stack_labels": ["After", "The reveal", "Results"],
+        "feed_05_booking_slots_panel": ["AUGUST", "THIS WEEK", "SEPTEMBER"],
+        "story_01_bts_label_timestamp": ["pilates done & pictures", "fresh set ready", "morning vibes"],
+        "story_02_slots_week": ["AUGUST", "THIS WEEK", "SEPTEMBER"],
+        "story_02_slots_day": ["Appointments", "Slots open", "Book today"]
+      },
+      "cta": {
+        "feed_04_beforeafter_side_labels": ["Infill refresh", "Book now", "DM to book"],
+        "feed_04_beforeafter_stack_labels": ["Infill refresh", "Book now", "DM to book"],
+        "feed_05_booking_cta_bar": ["DM to book", "Book now", "Tap to book"],
+        "feed_photo_stack_3": ["Book now", "DM to book", "Tap here"],
+        "feed_promo_feature": ["BOOK NOW", "TAP TO BOOK", "DM START"]
+      }
+    }
+  },
+  "captionExamples": {}
+}

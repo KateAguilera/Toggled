@@ -29,9 +29,10 @@ export interface SVGTemplate {
   }[];
   defaultImageUrl?: string; // Template-specific default image when background_image_url is empty
   copyRules?: {
-    header_text?: { exactWords?: number; maxWords?: number; maxChars?: number };
-    description_text?: { exactWords?: number; maxWords?: number; maxChars?: number };
-    cta_text?: { exactWords?: number; maxWords?: number; maxChars?: number };
+    header_text?: { exactWords?: number; maxWords?: number; maxChars?: number; maxLines?: number };
+    description_text?: { exactWords?: number; maxWords?: number; maxChars?: number; maxLines?: number };
+    content_text?: { exactWords?: number; maxWords?: number; maxChars?: number; maxLines?: number };
+    cta_text?: { exactWords?: number; maxWords?: number; maxChars?: number; maxLines?: number };
   };
   imageRules?: {
     style: string;
@@ -453,6 +454,445 @@ const AIRDROP_NOTIFICATION_SVG = `
 </svg>
 `.trim();
 
+const LAYOUT_FEATURE_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_promo_feature" clip-path="url(#clip0_0_1)">
+<path id="Image" d="M1080 0H0V1350H1080V0Z" fill="#E5E5E5"/>
+<image id="image_main" x="0" y="0" width="1080" height="1350" preserveAspectRatio="xMidYMid slice" href=""/>
+<path id="Primary" d="M1080 0H0V1350H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="110" font-weight="bold" letter-spacing="0em"><tspan x="196.824" y="283.5">NEW CLIENT </tspan></text>
+<text id="headline2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="110" font-weight="bold" letter-spacing="0em"><tspan x="315.525" y="416.5">ENERGY </tspan></text>
+<text id="subheading1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="40" letter-spacing="0em"><tspan x="277.363" y="509.545">20% OFF YOUR FIRST VISIT </tspan></text>
+<g id="cta_button">
+<path id="Vector" d="M665 1150H415C387.386 1150 365 1172.39 365 1200C365 1227.61 387.386 1250 415 1250H665C692.614 1250 715 1227.61 715 1200C715 1172.39 692.614 1150 665 1150Z" fill="white"/>
+<text id="cta1" fill="black" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" font-weight="bold" letter-spacing="0em"><tspan x="449.234" y="1211.14">BOOK NOW </tspan></text>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="675" x2="540" y2="1350" gradientUnits="userSpaceOnUse">
+<stop stop-opacity="0"/>
+<stop offset="1" stop-opacity="0.8"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_PHOTO_SHOWCASE_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_photo_stack_3" clip-path="url(#clip0_0_1)">
+<path id="primary" d="M1080 0H0V1350H1080V0Z" fill="#0A0A0A"/>
+<g id="image1_placeholder">
+<path id="Vector" d="M1031.4 30.3799H48.6002C45.6179 30.3799 43.2002 32.0801 43.2002 34.1774V1127.85C43.2002 1129.95 45.6179 1131.65 48.6002 1131.65H1031.4C1034.38 1131.65 1036.8 1129.95 1036.8 1127.85V34.1774C1036.8 32.0801 1034.38 30.3799 1031.4 30.3799Z" fill="url(#paint0_linear_0_1)"/>
+<image id="image_main" x="48.6002" y="30.3799" width="982.8" height="1101.27" preserveAspectRatio="xMidYMid slice" href=""/>
+<path id="Vector_2" d="M1031.4 30.3799H48.6002C45.6179 30.3799 43.2002 32.0801 43.2002 34.1774V1127.85C43.2002 1129.95 45.6179 1131.65 48.6002 1131.65H1031.4C1034.38 1131.65 1036.8 1129.95 1036.8 1127.85V34.1774C1036.8 32.0801 1034.38 30.3799 1031.4 30.3799Z" stroke="white" stroke-opacity="0.1"/>
+</g>
+<text id="label1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" font-weight="bold" letter-spacing="0em"><tspan x="86.4004" y="80.7529">label1 (18c/1l)</tspan></text>
+<text id="label2" fill="white" fill-opacity="0.5" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="9" letter-spacing="0em"><tspan x="86.4004" y="113.203">label2 (22c/1l)</tspan></text>
+<text id="handle" fill="white" fill-opacity="0.6" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="10" letter-spacing="0em"><tspan x="967.884" y="1281.79">handle (16c/1l)</tspan></text>
+<path id="footer_line" d="M1036.8 1306.33H928.8V1308.23H1036.8V1306.33Z" fill="white" fill-opacity="0.2"/>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="30.3799" x2="540" y2="1131.65" gradientUnits="userSpaceOnUse">
+<stop stop-color="#222222"/>
+<stop offset="1" stop-color="#121212"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_NAIL_ART_FOCUS_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_grid3_collage_editorial" clip-path="url(#clip0_0_1)">
+<path id="primary" d="M1080 0H0V1350H1080V0Z" fill="#0A0A0A"/>
+<g id="image1_container">
+<path id="Vector" d="M1016 60H64C61.7909 60 60 61.7909 60 64V906C60 908.209 61.7909 910 64 910H1016C1018.21 910 1020 908.209 1020 906V64C1020 61.7909 1018.21 60 1016 60Z" fill="url(#paint0_linear_0_1)"/>
+<image id="image_main" x="60" y="60" width="960" height="850" preserveAspectRatio="xMidYMid slice" href=""/>
+<path id="Vector_2" d="M1016 60H64C61.7909 60 60 61.7909 60 64V906C60 908.209 61.7909 910 64 910H1016C1018.21 910 1020 908.209 1020 906V64C1020 61.7909 1018.21 60 1016 60Z" stroke="white" stroke-opacity="0.05"/>
+<g id="label1_16c_1l_chip">
+<path id="Vector_3" d="M244 100H116C107.163 100 100 107.163 100 116C100 124.837 107.163 132 116 132H244C252.837 132 260 124.837 260 116C260 107.163 252.837 100 244 100Z" fill="black" fill-opacity="0.6"/>
+<text id="label1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="12" font-weight="bold" letter-spacing="0em"><tspan x="139.289" y="120.864">label1 (16c/1l)</tspan></text>
+</g>
+</g>
+<g id="editorial_block">
+<g id="headline1_26c_2l">
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="52" letter-spacing="0em"><tspan x="80" y="1008.41">headline1 (26c/2l)</tspan></text>
+<text id="headline2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="52" letter-spacing="0em"><tspan x="80" y="1068.41">second line text     </tspan></text>
+</g>
+<g id="primary1_45c_2l">
+<text id="primary1" fill="white" fill-opacity="0.6" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="80" y="1122.5">primary1 (45c/2l) description goes</tspan></text>
+<text id="primary2" fill="white" fill-opacity="0.6" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="80" y="1156.5">here for editorial context block.     </tspan></text>
+</g>
+</g>
+<g id="cta_group">
+<path id="Vector_4" d="M273 1220H107C92.0883 1220 80 1232.09 80 1247C80 1261.91 92.0883 1274 107 1274H273C287.912 1274 300 1261.91 300 1247C300 1232.09 287.912 1220 273 1220Z" fill="white"/>
+<text id="cta1" fill="black" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="16" font-weight="bold" letter-spacing="0em"><tspan x="142.32" y="1252.32">cta1 (14c/1l)</tspan></text>
+<path id="Vector_5" d="M370 1246H330V1247H370V1246Z" fill="white" fill-opacity="0.3"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="60" x2="540" y2="910" gradientUnits="userSpaceOnUse">
+<stop stop-color="#252525"/>
+<stop offset="1" stop-color="#121212"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_LIST_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_grid2_collage" clip-path="url(#clip0_0_1)">
+<path id="Primary" d="M1080 0H0V1350H1080V0Z" fill="#1C1C1C"/>
+<text id="headline1" fill="#F0F0F0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="180" font-style="italic" letter-spacing="0em"><tspan x="138.807" y="244.455">our menu</tspan></text>
+<g id="Group">
+<text id="list1" fill="#E0E0E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="394.136">BIAB OVERLAY</tspan></text>
+<path id="Vector" d="M139 606H939" stroke="#333333"/>
+<path id="Vector_2" d="M140 415H940" stroke="#333333"/>
+<text id="list2" fill="#E0E0E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="480.136">GEL POLISH MANICURE</tspan></text>
+<path id="Vector_3" d="M140 501H940" stroke="#333333"/>
+<text id="list3" fill="#E0E0E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="579.136">FRENCH TIP FINISH</tspan></text>
+<path id="Vector_4" d="M140 599H940" stroke="#333333"/>
+<text id="list4" fill="#E0E0E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="139" y="662.136">ACRILIC</tspan></text>
+<text id="list5" fill="#E0E0E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="748.136">CHROME/GLAZED FINISH</tspan></text>
+<text id="list6" fill="#E0E0E0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="830.136">BUILDER GEL EXTENSIONS</tspan></text>
+<path id="Vector_5" d="M139 683H939" stroke="#333333"/>
+<path id="Vector_6" d="M140 765H940" stroke="#333333"/>
+<path id="Vector_7" d="M140 849H940" stroke="#333333"/>
+</g>
+<path id="Image" d="M690 945H390V1245H690V945Z" fill="#333333"/>
+<image id="image_main" x="390" y="945" width="300" height="300" preserveAspectRatio="xMidYMid slice" href=""/>
+</g>
+<defs>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_REVIEW_PHOTO_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_review_overlay" clip-path="url(#clip0_0_1)">
+<path id="image1_bg" d="M1080 0H0V1350H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<image id="image_main" x="0" y="0" width="1080" height="1350" preserveAspectRatio="xMidYMid slice" href=""/>
+<path id="vignette" d="M1080 0H0V1350H1080V0Z" fill="url(#paint1_radial_0_1)"/>
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="24" font-weight="bold" letter-spacing="0em"><tspan x="438.352" y="119.227">HEADLINE1 (18C)</tspan></text>
+<g id="review_card_container">
+<path id="card_bg" d="M880 320H200C166.863 320 140 346.863 140 380V960C140 993.137 166.863 1020 200 1020H880C913.137 1020 940 993.137 940 960V380C940 346.863 913.137 320 880 320Z" fill="white" fill-opacity="0.1"/>
+<path id="Vector" d="M880 320H200C166.863 320 140 346.863 140 380V960C140 993.137 166.863 1020 200 1020H880C913.137 1020 940 993.137 940 960V380C940 346.863 913.137 320 880 320Z" stroke="white" stroke-opacity="0.2"/>
+<path id="quote_icon" d="M220 400C220 370 240 360 260 360V420H230C230 440 260 450 260 480V520H200V440C200 410 210 400 220 400ZM300 400C300 370 320 360 340 360V420H310C310 440 340 450 340 480V520H280V440C280 410 290 400 300 400Z" fill="white" fill-opacity="0.2"/>
+<g id="review1_110c_4l">
+<text id="review1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="36" letter-spacing="0em"><tspan x="242.068" y="599.091">&#x201c;review1 (110c/4l) this is a stunning</tspan></text>
+<text id="experience. the attention to detail is" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="36" letter-spacing="0em"><tspan x="234.053" y="654.091">experience. the attention to detail is</tspan></text>
+<text id="unmatched and the results are truly" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="36" letter-spacing="0em"><tspan x="237.639" y="709.091">unmatched and the results are truly</tspan></text>
+<text id="gorgeous. highly recommend!&#226;&#128;&#157;" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="36" letter-spacing="0em"><tspan x="280.951" y="764.091">gorgeous. highly recommend!&#x201d;     </tspan></text>
+</g>
+<g id="stars">
+<path id="Vector_2" d="M445 840L448.5 850.5H460L450.5 857L454 867.5L445 861L436 867.5L439.5 857L430 850.5H441.5L445 840Z" fill="white"/>
+<path id="Vector_3" d="M490 840L493.5 850.5H505L495.5 857L499 867.5L490 861L481 867.5L484.5 857L475 850.5H486.5L490 840Z" fill="white"/>
+<path id="Vector_4" d="M535 840L538.5 850.5H550L540.5 857L544 867.5L535 861L526 867.5L529.5 857L520 850.5H531.5L535 840Z" fill="white"/>
+<path id="Vector_5" d="M580 840L583.5 850.5H595L585.5 857L589 867.5L580 861L571 867.5L574.5 857L565 850.5H576.5L580 840Z" fill="white"/>
+<path id="Vector_6" d="M625 840L628.5 850.5H640L630.5 857L634 867.5L625 861L616 867.5L619.5 857L610 850.5H621.5L625 840Z" fill="white"/>
+</g>
+<text id="name1" fill="white" fill-opacity="0.9" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="20" font-weight="bold" letter-spacing="0em"><tspan x="468.604" y="939.273">name1 (18c/1l)</tspan></text>
+</g>
+<text id="handle" fill="white" fill-opacity="0.5" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="491.759" y="1279.59">handle (16c/1l)</tspan></text>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="0" y1="0" x2="1080" y2="1350" gradientUnits="userSpaceOnUse">
+<stop stop-color="#2D2926"/>
+<stop offset="1" stop-color="#1A1816"/>
+</linearGradient>
+<radialGradient id="paint1_radial_0_1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse">
+<stop stop-opacity="0"/>
+<stop offset="1" stop-opacity="0.6"/>
+</radialGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_BEFORE_AFTER_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_before_after_split" clip-path="url(#clip0_0_1)">
+<path id="primary" d="M1080 0H0V1350H1080V0Z" fill="#0A0A0A"/>
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="405.734" y="100.136">headline1 (22c/1l)</tspan></text>
+<g id="image1">
+<path id="Vector" d="M539 160H40V1190H539V160Z" fill="url(#paint0_linear_0_1)"/>
+<image id="image_1" x="40" y="160" width="499" height="1030" preserveAspectRatio="xMidYMid slice" href=""/>
+<text id="label1_10c_1l" fill="white" fill-opacity="0.6" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" font-weight="bold" letter-spacing="0em"><tspan x="60" y="194.591">BEFORE</tspan></text>
+</g>
+<g id="image2">
+<path id="Vector_2" d="M1040 160H541V1190H1040V160Z" fill="url(#paint1_linear_0_1)"/>
+<image id="image_2" x="541" y="160" width="499" height="1030" preserveAspectRatio="xMidYMid slice" href=""/>
+<text id="label2_10c_1l" fill="white" fill-opacity="0.6" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" font-weight="bold" letter-spacing="0em"><tspan x="561" y="194.591">AFTER</tspan></text>
+</g>
+<path id="divider" d="M540.5 160H539.5V1190H540.5V160Z" fill="white" fill-opacity="0.15"/>
+<g id="cta_group">
+<text id="cta1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="18" font-style="italic" letter-spacing="0em"><tspan x="489.243" y="1259.55">cta1 (14c/1l)</tspan></text>
+<path id="Vector_3" d="M580 1275H500V1276H580V1275Z" fill="white" fill-opacity="0.3"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="289.5" y1="160" x2="289.5" y2="1190" gradientUnits="userSpaceOnUse">
+<stop stop-color="#1A1A1A"/>
+<stop offset="1" stop-color="#121212"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_1" x1="790.5" y1="160" x2="790.5" y2="1190" gradientUnits="userSpaceOnUse">
+<stop stop-color="#1E1E1E"/>
+<stop offset="1" stop-color="#141414"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_ANNOUNCEMENT_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_photo_spotlight_minimal" clip-path="url(#clip0_0_1)">
+<path id="image_background" d="M1080 0H0V1350H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<path id="overlay" d="M1080 0H0V1350H1080V0Z" fill="url(#paint1_linear_0_1)"/>
+<g id="badge1_12c_1l">
+<path id="Vector" d="M202 40H58C48.0589 40 40 48.0589 40 58C40 67.9411 48.0589 76 58 76H202C211.941 76 220 67.9411 220 58C220 48.0589 211.941 40 202 40Z" fill="black" fill-opacity="0.4"/>
+<path id="Vector_2" d="M202 40H58C48.0589 40 40 48.0589 40 58C40 67.9411 48.0589 76 58 76H202C211.941 76 220 67.9411 220 58C220 48.0589 211.941 40 202 40Z" stroke="white" stroke-opacity="0.3"/>
+<text id="badge1" fill="white" fill-opacity="0.9" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="11" font-weight="bold" letter-spacing="0em"><tspan x="88.8682" y="61.5">badge1 (12c/1l)</tspan></text>
+</g>
+<g id="content_container">
+<g id="headline1_22c_2l">
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="72" letter-spacing="0em"><tspan x="236.215" y="237.682">headline1 (22c/2l)</tspan></text>
+<text id="headline2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="72" letter-spacing="0em"><tspan x="286.699" y="317.682">announcement     </tspan></text>
+</g>
+<g id="primary1_80c_4l">
+<text id="primary1 (80c/4l) providing essential context about" fill="white" fill-opacity="0.7" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="274.34" y="392.5">primary1 (80c/4l) providing essential context about</tspan></text>
+<text id="seasonal changes, holiday availability, or new studio" fill="white" fill-opacity="0.7" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="269.001" y="432.5">seasonal changes, holiday availability, or new studio</tspan></text>
+<text id="updates for our high-end clientele to stay" fill="white" fill-opacity="0.7" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="324.377" y="472.5">updates for our high-end clientele to stay</tspan></text>
+<text id="informed throughout the month." fill="white" fill-opacity="0.7" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="22" letter-spacing="0em"><tspan x="373.125" y="512.5">informed throughout the month.     </tspan></text>
+</g>
+</g>
+<g id="schedule_list">
+<g id="list1">
+<text id="list1_28c_1l" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" font-style="italic" letter-spacing="0em"><tspan x="190" y="679.182">list1 (28c/1l) Mon-Fri</tspan></text>
+<text id="09:00 &#226;&#128;&#148; 20:00" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="24" letter-spacing="0em"><tspan x="719.773" y="707.227">09:00 &#x2014; 20:00</tspan></text>
+<path id="Vector_3" d="M890 730H190V731H890V730Z" fill="white" fill-opacity="0.2"/>
+</g>
+<g id="list2">
+<text id="list2_28c_1l" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" font-style="italic" letter-spacing="0em"><tspan x="190" y="789.182">list2 (28c/1l) Saturday</tspan></text>
+<text id="10:00 &#226;&#128;&#148; 18:00" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="24" letter-spacing="0em"><tspan x="727.18" y="817.227">10:00 &#x2014; 18:00</tspan></text>
+<path id="Vector_4" d="M890 840H190V841H890V840Z" fill="white" fill-opacity="0.2"/>
+</g>
+<g id="list3">
+<text id="list3_28c_1l" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" font-style="italic" letter-spacing="0em"><tspan x="190" y="899.182">list3 (28c/1l) Sunday</tspan></text>
+<text id="CLOSED" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="24" letter-spacing="0em"><tspan x="794.539" y="927.227">CLOSED</tspan></text>
+<path id="Vector_5" d="M890 950H190V951H890V950Z" fill="white" fill-opacity="0.2"/>
+</g>
+</g>
+<g id="cta_group">
+<path id="Vector_6" d="M650 1150H430C413.431 1150 400 1163.43 400 1180C400 1196.57 413.431 1210 430 1210H650C666.569 1210 680 1196.57 680 1180C680 1163.43 666.569 1150 650 1150Z" fill="white"/>
+<text id="cta1" fill="black" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="16" font-weight="bold" letter-spacing="0em"><tspan x="492.32" y="1185.32">cta1 (14c/1l)</tspan></text>
+<path id="Vector_7" d="M534 1230L540 1236L546 1230" stroke="white" stroke-opacity="0.5" stroke-width="2"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="0" y1="0" x2="1080" y2="1350" gradientUnits="userSpaceOnUse">
+<stop stop-color="#333333"/>
+<stop offset="0.5" stop-color="#1A1A1A"/>
+<stop offset="1" stop-color="#0F0F0F"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_1" x1="540" y1="0" x2="540" y2="1350" gradientUnits="userSpaceOnUse">
+<stop stop-opacity="0.85"/>
+<stop offset="0.4" stop-opacity="0.5"/>
+<stop offset="0.6" stop-opacity="0.5"/>
+<stop offset="1" stop-opacity="0.9"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_STORY_PHOTO_SVG = `
+<svg width="1080" height="1920" viewBox="0 0 1080 1920" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1920" fill="#F5F5F5"/>
+<g id="layout_story_photo" clip-path="url(#clip0_0_1)">
+<path id="image1" d="M1080 0H0V1920H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<image id="image_main" x="0" y="0" width="1080" height="1920" preserveAspectRatio="xMidYMid slice" href=""/>
+<path id="Vector" opacity="0.6" d="M1080 0H0V1920H1080V0Z" fill="url(#paint1_linear_0_1)"/>
+<g id="top_labels">
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" font-weight="bold" letter-spacing="0em"><tspan x="60" y="119.136">label1 (18c/1l)</tspan></text>
+<text id="subheading1" fill="white" fill-opacity="0.7" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="24" font-style="italic" letter-spacing="0em"><tspan x="60" y="164.227">label2 (22c/1l)</tspan></text>
+</g>
+<g id="footer_section">
+<g id="cta_group">
+<text id="cta1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="461.291" y="1719.18">cta1 (16c/1l)</tspan></text>
+<path id="Vector_2" opacity="0.8" d="M532 1750L540 1758L548 1750" stroke="white" stroke-width="2"/>
+</g>
+<text id="handle" fill="white" fill-opacity="0.5" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="20" letter-spacing="0em"><tspan x="471.084" y="1819.27">handle (16c/1l)</tspan></text>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="0" x2="540" y2="1920" gradientUnits="userSpaceOnUse">
+<stop stop-color="#2C2C2C"/>
+<stop offset="1" stop-color="#121212"/>
+</linearGradient>
+<linearGradient id="paint1_linear_0_1" x1="540" y1="0" x2="540" y2="1920" gradientUnits="userSpaceOnUse">
+<stop stop-opacity="0.8"/>
+<stop offset="0.2" stop-opacity="0"/>
+<stop offset="0.8" stop-opacity="0"/>
+<stop offset="1" stop-opacity="0.8"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1920" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_STORY_AVAILABILITY_SVG = `
+<svg width="1080" height="1920" viewBox="0 0 1080 1920" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1920" fill="#F5F5F5"/>
+<g id="layout_story_availability" clip-path="url(#clip0_0_1)">
+<path id="Vector" d="M1080 0H0V1920H1080V0Z" fill="#0A0A0A"/>
+<g id="header_section">
+<g id="headline1_22c_2l">
+<text id="headline1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="110" font-weight="bold" letter-spacing="0em"><tspan x="236.355" y="275.5">AVAILABLE </tspan></text>
+<text id="headline2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="110" font-weight="bold" letter-spacing="0em"><tspan x="104.173" y="408.5">SLOTS (22C/2L)     </tspan></text>
+</g>
+</g>
+<g id="list_container">
+<g id="list1_group">
+<path id="Vector_2" d="M1016 560H64C61.7909 560 60 561.791 60 564V836C60 838.209 61.7909 840 64 840H1016C1018.21 840 1020 838.209 1020 836V564C1020 561.791 1018.21 560 1016 560Z" stroke="white" stroke-opacity="0.2" stroke-width="2"/>
+<text id="list1_label" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="54" font-weight="bold" letter-spacing="0em"><tspan x="378.286" y="648.136">list1 (28c/1l)</tspan></text>
+<g id="list1_slots">
+<path id="Vector_3" d="M335 700H145C120.147 700 100 720.147 100 745C100 769.853 120.147 790 145 790H335C359.853 790 380 769.853 380 745C380 720.147 359.853 700 335 700Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list1_time1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="179.775" y="754.182">11:00 AM</tspan></text>
+<path id="Vector_4" d="M635 700H445C420.147 700 400 720.147 400 745C400 769.853 420.147 790 445 790H635C659.853 790 680 769.853 680 745C680 720.147 659.853 700 635 700Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list1_time2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="478.381" y="754.182">12:00 PM</tspan></text>
+<path id="Vector_5" d="M935 700H745C720.147 700 700 720.147 700 745C700 769.853 720.147 790 745 790H935C959.853 790 980 769.853 980 745C980 720.147 959.853 700 935 700Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list1_time3" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="775.975" y="754.182">02:30 PM</tspan></text>
+</g>
+</g>
+<g id="list2_group">
+<path id="Vector_6" d="M1016 880H64C61.7909 880 60 881.791 60 884V1156C60 1158.21 61.7909 1160 64 1160H1016C1018.21 1160 1020 1158.21 1020 1156V884C1020 881.791 1018.21 880 1016 880Z" stroke="white" stroke-opacity="0.2" stroke-width="2"/>
+<text id="list2_label" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="54" font-weight="bold" letter-spacing="0em"><tspan x="372.489" y="968.136">list2 (28c/1l)</tspan></text>
+<g id="list2_slots">
+<path id="Vector_7" d="M335 1020H145C120.147 1020 100 1040.15 100 1065C100 1089.85 120.147 1110 145 1110H335C359.853 1110 380 1089.85 380 1065C380 1040.15 359.853 1020 335 1020Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list2_time1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="179.775" y="1074.18">11:00 AM</tspan></text>
+<path id="Vector_8" d="M635 1020H445C420.147 1020 400 1040.15 400 1065C400 1089.85 420.147 1110 445 1110H635C659.853 1110 680 1089.85 680 1065C680 1040.15 659.853 1020 635 1020Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list2_time2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="478.381" y="1074.18">12:00 PM</tspan></text>
+<path id="Vector_9" d="M935 1020H745C720.147 1020 700 1040.15 700 1065C700 1089.85 720.147 1110 745 1110H935C959.853 1110 980 1089.85 980 1065C980 1040.15 959.853 1020 935 1020Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list2_time3" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="775.975" y="1074.18">02:30 PM</tspan></text>
+</g>
+</g>
+<g id="list3_group">
+<path id="Vector_10" d="M1016 1200H64C61.7909 1200 60 1201.79 60 1204V1476C60 1478.21 61.7909 1480 64 1480H1016C1018.21 1480 1020 1478.21 1020 1476V1204C1020 1201.79 1018.21 1200 1016 1200Z" stroke="white" stroke-opacity="0.2" stroke-width="2"/>
+<text id="list3_label" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="54" font-weight="bold" letter-spacing="0em"><tspan x="371.698" y="1288.14">list3 (28c/1l)</tspan></text>
+<g id="list3_slots">
+<path id="Vector_11" d="M335 1340H145C120.147 1340 100 1360.15 100 1385C100 1409.85 120.147 1430 145 1430H335C359.853 1430 380 1409.85 380 1385C380 1360.15 359.853 1340 335 1340Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list3_time1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="179.775" y="1394.18">11:00 AM</tspan></text>
+<path id="Vector_12" d="M635 1340H445C420.147 1340 400 1360.15 400 1385C400 1409.85 420.147 1430 445 1430H635C659.853 1430 680 1409.85 680 1385C680 1360.15 659.853 1340 635 1340Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list3_time2" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="478.381" y="1394.18">12:00 PM</tspan></text>
+<path id="Vector_13" d="M935 1340H745C720.147 1340 700 1360.15 700 1385C700 1409.85 720.147 1430 745 1430H935C959.853 1430 980 1409.85 980 1385C980 1360.15 959.853 1340 935 1340Z" stroke="white" stroke-opacity="0.3" stroke-width="2"/>
+<text id="list3_time3" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="28" letter-spacing="0em"><tspan x="775.975" y="1394.18">02:30 PM</tspan></text>
+</g>
+</g>
+</g>
+<g id="footer_section">
+<text id="cta1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="450.047" y="1679.14">cta1 (16c/1l)</tspan></text>
+<text id="handle" fill="white" fill-opacity="0.5" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="24" letter-spacing="0em"><tspan x="457.301" y="1739.23">handle (16c/1l)</tspan></text>
+<path id="Vector_14" d="M530 1800L540 1810L550 1800" stroke="white" stroke-opacity="0.3" stroke-width="3"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1920" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_STORY_URGENCY_SVG = `
+<svg width="1080" height="1920" viewBox="0 0 1080 1920" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1920" fill="#F5F5F5"/>
+<g id="layout_story_urgency" clip-path="url(#clip0_0_1)">
+<path id="Image" d="M1080 0H0V1920H1080V0Z" fill="#1C1C1C"/>
+<path id="Vector" d="M1080 0H0V1920H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<text id="headline1" fill="#F0F0F0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="220" font-style="italic" letter-spacing="0em"><tspan x="321.541" y="513.5">new </tspan></text>
+<text id="headline2" fill="#F0F0F0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="220" font-style="italic" letter-spacing="0em"><tspan x="262.137" y="738.5">vibes </tspan></text>
+<g id="Group">
+<path id="Vector_2" d="M700 860H380C357.909 860 340 877.909 340 900C340 922.091 357.909 940 380 940H700C722.091 940 740 922.091 740 900C740 877.909 722.091 860 700 860Z" fill="white" fill-opacity="0.1" stroke="white"/>
+<text id="subheading1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="471.344" y="911.136">20% OFF </tspan></text>
+</g>
+<g id="Group_2">
+<path id="Vector_3" d="M540 1550V1590M540 1590L525 1575M540 1590L555 1575" stroke="white" stroke-width="2"/>
+<text id="cta1" fill="white" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="40" font-style="italic" letter-spacing="0em"><tspan x="431.758" y="1518.55">tap to book </tspan></text>
+<path id="Vector_4" opacity="0.5" d="M680 1612H400C394.477 1612 390 1616.48 390 1622V1682C390 1687.52 394.477 1692 400 1692H680C685.523 1692 690 1687.52 690 1682V1622C690 1616.48 685.523 1612 680 1612Z" stroke="#666666" stroke-width="2" stroke-dasharray="10 10"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="0" x2="540" y2="1920" gradientUnits="userSpaceOnUse">
+<stop stop-color="#111111" stop-opacity="0.6"/>
+<stop offset="0.4" stop-color="#111111" stop-opacity="0"/>
+<stop offset="0.6" stop-color="#111111" stop-opacity="0"/>
+<stop offset="1" stop-opacity="0.95"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1920" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
+const LAYOUT_URGENCY_SVG = `
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="feed_booking_nudge_sticker_corner" clip-path="url(#clip0_0_1)">
+<path id="Image" d="M1080 0H0V1350H1080V0Z" fill="#0F0F0F"/>
+<path id="Vector" d="M1080 0H0V1350H1080V0Z" fill="url(#paint0_radial_0_1)"/>
+<path id="Vector_2" d="M80 86C83.3137 86 86 83.3137 86 80C86 76.6863 83.3137 74 80 74C76.6863 74 74 76.6863 74 80C74 83.3137 76.6863 86 80 86Z" fill="#CC3333"/>
+<text id="badge1" fill="#CC3333" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" font-weight="bold" letter-spacing="0em"><tspan x="100" y="84.5909">ENDING SOON </tspan></text>
+<text id="23:59:00" fill="#666666" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="14" letter-spacing="0em"><tspan x="940.145" y="84.5909">23:59:00 </tspan></text>
+<g id="Group">
+<text id="headline1" fill="#F0F0F0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="250" letter-spacing="0em"><tspan x="292.075" y="525.409">final </tspan></text>
+<text id="headline2" fill="#F0F0F0" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="250" letter-spacing="0em"><tspan x="340.415" y="750.409">call </tspan></text>
+</g>
+<text id="subheading1" fill="#999999" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="25" letter-spacing="0em"><tspan x="398.594" y="852.091">Schedule closes tonight </tspan></text>
+<g id="Group_2">
+<path id="Vector_3" d="M650 1050H430C407.909 1050 390 1067.91 390 1090C390 1112.09 407.909 1130 430 1130H650C672.091 1130 690 1112.09 690 1090C690 1067.91 672.091 1050 650 1050Z" fill="#F0F0F0"/>
+<text id="cta1" fill="#111111" style="white-space: pre" xml:space="preserve" font-family="Inter" font-size="20" font-weight="bold" letter-spacing="0em"><tspan x="477.676" y="1097.27">CLAIM SPOT </tspan></text>
+</g>
+</g>
+<defs>
+<radialGradient id="paint0_radial_0_1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(540 675) rotate(90) scale(1000 1000)">
+<stop stop-color="#222222" stop-opacity="0.6"/>
+<stop offset="1" stop-opacity="0.9"/>
+</radialGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>
+`.trim();
+
 /**
  * Template registry
  */
@@ -851,6 +1291,456 @@ export const svgTemplates: Record<string, SVGTemplate> = {
       style: "AirDrop-style reveal, clean, modern, premium",
       subject: "beauty result relevant to the industry",
       avoid: ["text", "logos", "watermarks"]
+    },
+  },
+  'feed_promo_feature': {
+    id: 'feed_promo_feature',
+    name: 'Promo Feature',
+    description: 'Promotional feature with hero image, headline, subheading, CTA, optional logo and fineprint',
+    svg: LAYOUT_FEATURE_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline Line 1',
+        defaultValue: 'NEW CLIENT',
+        bind: 'header_text',
+      },
+      {
+        id: 'headline2',
+        label: 'Headline Line 2',
+        defaultValue: 'ENERGY',
+        bind: 'description_text',
+      },
+      {
+        id: 'subheading1',
+        label: 'Subheading',
+        defaultValue: '20% OFF YOUR FIRST VISIT',
+        bind: 'content_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'BOOK NOW',
+        bind: 'cta_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_main',
+        label: 'Background Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 17, maxLines: 2 },
+      content_text: { maxChars: 27, maxLines: 1 },
+      cta_text: { maxChars: 9, maxLines: 1 },
+    },
+  },
+  'feed_photo_stack_3': {
+    id: 'feed_photo_stack_3',
+    name: 'Photo Showcase',
+    description: 'Full-bleed photo with labels and handle',
+    svg: LAYOUT_PHOTO_SHOWCASE_SVG,
+    editableText: [
+      {
+        id: 'label1',
+        label: 'Label',
+        defaultValue: 'label1',
+        bind: 'header_text',
+      },
+      {
+        id: 'label2',
+        label: 'Sub Label',
+        defaultValue: 'label2',
+        bind: 'description_text',
+      },
+      {
+        id: 'handle',
+        label: 'Handle',
+        defaultValue: 'handle',
+        bind: 'content_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_main',
+        label: 'Main Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 18, maxLines: 1 },
+      description_text: { maxChars: 22, maxLines: 1 },
+      content_text: { maxChars: 16, maxLines: 1 },
+    },
+  },
+  'feed_grid3_collage_editorial': {
+    id: 'feed_grid3_collage_editorial',
+    name: 'Nail Art Focus',
+    description: 'Large photo with editorial headline and CTA',
+    svg: LAYOUT_NAIL_ART_FOCUS_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline Line 1',
+        defaultValue: 'headline1',
+        bind: 'header_text',
+      },
+      {
+        id: 'headline2',
+        label: 'Headline Line 2',
+        defaultValue: 'second line text',
+        bind: 'description_text',
+      },
+      {
+        id: 'primary1',
+        label: 'Body Line',
+        defaultValue: 'primary1 description goes',
+        bind: 'content_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'cta1',
+        bind: 'cta_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_main',
+        label: 'Main Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 26, maxLines: 2 },
+      description_text: { maxChars: 26, maxLines: 1 },
+      content_text: { maxChars: 45, maxLines: 2 },
+      cta_text: { maxChars: 14, maxLines: 1 },
+    },
+  },
+  'feed_grid2_collage': {
+    id: 'feed_grid2_collage',
+    name: 'Layout List',
+    description: 'Menu-style list with optional image block',
+    svg: LAYOUT_LIST_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline',
+        defaultValue: 'our menu',
+        bind: 'header_text',
+      },
+      {
+        id: 'list1',
+        label: 'List Item 1',
+        defaultValue: 'BIAB OVERLAY',
+        bind: 'description_text',
+      },
+      {
+        id: 'list2',
+        label: 'List Item 2',
+        defaultValue: 'GEL POLISH MANICURE',
+        bind: 'content_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_main',
+        label: 'Accent Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 8, maxLines: 1 },
+      description_text: { maxChars: 31, maxLines: 1 },
+      content_text: { maxChars: 31, maxLines: 1 },
+    },
+  },
+  'feed_review_overlay': {
+    id: 'feed_review_overlay',
+    name: 'Review Photo',
+    description: 'Photo background with review card',
+    svg: LAYOUT_REVIEW_PHOTO_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline',
+        defaultValue: 'HEADLINE1',
+        bind: 'header_text',
+      },
+      {
+        id: 'review1',
+        label: 'Review Line 1',
+        defaultValue: '"review1 (110c/4l) this is a stunning',
+        bind: 'description_text',
+      },
+      {
+        id: 'name1',
+        label: 'Reviewer Name',
+        defaultValue: 'name1',
+        bind: 'content_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_main',
+        label: 'Background Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 18, maxLines: 1 },
+      description_text: { maxChars: 110, maxLines: 4 },
+      content_text: { maxChars: 18, maxLines: 1 },
+    },
+  },
+  'feed_before_after_split': {
+    id: 'feed_before_after_split',
+    name: 'Service Breakdown Split',
+    description: 'Side-by-side service breakdown with optional tags and bullets',
+    svg: LAYOUT_BEFORE_AFTER_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline',
+        defaultValue: 'headline1',
+        bind: 'header_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'cta1',
+        bind: 'cta_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_1',
+        label: 'Before Image',
+        bind: 'background_image_url',
+      },
+      {
+        id: 'image_2',
+        label: 'After Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 22, maxLines: 1 },
+      cta_text: { maxChars: 14, maxLines: 1 },
+    },
+  },
+  'feed_photo_spotlight_minimal': {
+    id: 'feed_photo_spotlight_minimal',
+    name: 'Announcement',
+    description: 'Announcement header with schedule and CTA',
+    svg: LAYOUT_ANNOUNCEMENT_SVG,
+    editableText: [
+      {
+        id: 'badge1',
+        label: 'Badge',
+        defaultValue: 'badge1',
+        bind: 'content_text',
+      },
+      {
+        id: 'headline1',
+        label: 'Headline Line 1',
+        defaultValue: 'headline1',
+        bind: 'header_text',
+      },
+      {
+        id: 'headline2',
+        label: 'Headline Line 2',
+        defaultValue: 'announcement',
+        bind: 'description_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'cta1',
+        bind: 'cta_text',
+      },
+    ],
+    editableImages: [],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 22, maxLines: 2 },
+      description_text: { maxChars: 22, maxLines: 1 },
+      content_text: { maxChars: 12, maxLines: 1 },
+      cta_text: { maxChars: 14, maxLines: 1 },
+    },
+  },
+  'layout_story_photo': {
+    id: 'layout_story_photo',
+    name: 'Story Photo',
+    description: 'Story photo with labels and CTA',
+    svg: LAYOUT_STORY_PHOTO_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Label',
+        defaultValue: 'label1',
+        bind: 'header_text',
+      },
+      {
+        id: 'subheading1',
+        label: 'Sub Label',
+        defaultValue: 'label2',
+        bind: 'description_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'cta1',
+        bind: 'cta_text',
+      },
+      {
+        id: 'handle',
+        label: 'Handle',
+        defaultValue: 'handle',
+        bind: 'content_text',
+      },
+    ],
+    editableImages: [
+      {
+        id: 'image_main',
+        label: 'Background Image',
+        bind: 'background_image_url',
+      },
+    ],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 18, maxLines: 1 },
+      description_text: { maxChars: 22, maxLines: 1 },
+      content_text: { maxChars: 16, maxLines: 1 },
+      cta_text: { maxChars: 16, maxLines: 1 },
+    },
+  },
+  'layout_story_availability': {
+    id: 'layout_story_availability',
+    name: 'Story Availability',
+    description: 'Story availability with headline and slots',
+    svg: LAYOUT_STORY_AVAILABILITY_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline Line 1',
+        defaultValue: 'AVAILABLE',
+        bind: 'header_text',
+      },
+      {
+        id: 'headline2',
+        label: 'Headline Line 2',
+        defaultValue: 'SLOTS',
+        bind: 'description_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'cta1',
+        bind: 'cta_text',
+      },
+      {
+        id: 'handle',
+        label: 'Handle',
+        defaultValue: 'handle',
+        bind: 'content_text',
+      },
+    ],
+    editableImages: [],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 22, maxLines: 2 },
+      content_text: { maxChars: 16, maxLines: 1 },
+      cta_text: { maxChars: 16, maxLines: 1 },
+    },
+  },
+  'layout_story_urgency': {
+    id: 'layout_story_urgency',
+    name: 'Story Urgency',
+    description: 'Story urgency with headline and CTA',
+    svg: LAYOUT_STORY_URGENCY_SVG,
+    editableText: [
+      {
+        id: 'headline1',
+        label: 'Headline Line 1',
+        defaultValue: 'new',
+        bind: 'header_text',
+      },
+      {
+        id: 'headline2',
+        label: 'Headline Line 2',
+        defaultValue: 'vibes',
+        bind: 'description_text',
+      },
+      {
+        id: 'subheading1',
+        label: 'Subheading',
+        defaultValue: '20% OFF',
+        bind: 'content_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'tap to book',
+        bind: 'cta_text',
+      },
+    ],
+    editableImages: [],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 9, maxLines: 2 },
+      description_text: { maxChars: 9, maxLines: 1 },
+      content_text: { maxChars: 12, maxLines: 1 },
+      cta_text: { maxChars: 11, maxLines: 1 },
+    },
+  },
+  'feed_booking_nudge_sticker_corner': {
+    id: 'feed_booking_nudge_sticker_corner',
+    name: 'Urgency',
+    description: 'Urgency message with CTA button',
+    svg: LAYOUT_URGENCY_SVG,
+    editableText: [
+      {
+        id: 'badge1',
+        label: 'Badge',
+        defaultValue: 'ENDING SOON',
+        bind: 'content_text',
+      },
+      {
+        id: 'headline1',
+        label: 'Headline Line 1',
+        defaultValue: 'final',
+        bind: 'header_text',
+      },
+      {
+        id: 'headline2',
+        label: 'Headline Line 2',
+        defaultValue: 'call',
+        bind: 'description_text',
+      },
+      {
+        id: 'cta1',
+        label: 'CTA',
+        defaultValue: 'CLAIM SPOT',
+        bind: 'cta_text',
+      },
+    ],
+    editableImages: [],
+    colorVariables: [],
+    copyRules: {
+      header_text: { maxChars: 10, maxLines: 2 },
+      description_text: { maxChars: 10, maxLines: 1 },
+      content_text: { maxChars: 40, maxLines: 1 },
+      cta_text: { maxChars: 22, maxLines: 1 },
     },
   },
 };

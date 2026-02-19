@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "templateVersion": 6,
+  "id": "feed_01_spotlight_polaroid",
+  "name": "Feed 01 – Spotlight Polaroid",
+  "format": "post",
+  "size": "1080x1350",
+  "canvasWidth": 1080,
+  "canvasHeight": 1350,
+  "defaults": {
+    "lockedLayout": true,
+    "textEditable": true
+  },
+  "sampleFields": {
+    "headline": "",
+    "subheading": "soft pink BIAB",
+    "cta": "",
+    "text_1": "@{{handle}}"
+  },
+  "layers": [
+    {
+      "id": "bg",
+      "type": "shape",
+      "role": "background",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 0,
+      "backgroundColor": "#C5C7C6"
+    },
+    {
+      "id": "bg-texture",
+      "type": "svg",
+      "role": "decor",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 1,
+      "svgContent": "<svg width=\"1080\" height=\"1350\" viewBox=\"0 0 1080 1350\" xmlns=\"http://www.w3.org/2000/svg\"><filter id=\"noise\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.65\" numOctaves=\"3\" stitchTiles=\"stitch\"/><feColorMatrix type=\"saturate\" values=\"0\"/></filter><rect width=\"1080\" height=\"1350\" filter=\"url(#noise)\" opacity=\"0.06\"/></svg>"
+    },
+    {
+      "id": "polaroid-frame",
+      "type": "shape",
+      "role": "decor",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 160,
+      "y": 110,
+      "width": 760,
+      "height": 1000,
+      "zIndex": 3,
+      "backgroundColor": "#FFFFFF",
+      "borderRadius": 2,
+      "boxShadow": "3px 5px 20px rgba(0,0,0,0.18), 1px 2px 6px rgba(0,0,0,0.08)",
+      "rotation": 4.5
+    },
+    {
+      "id": "polaroid-image",
+      "type": "image",
+      "role": "hero-image",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.background_image_url",
+      "x": 210,
+      "y": 180,
+      "width": 660,
+      "height": 760,
+      "zIndex": 4,
+      "objectFit": "cover",
+      "rotation": 4.5
+    },
+    {
+      "id": "polaroid-caption",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "staticText": "soft pink BIAB",
+      "bind": "creative.description_text",
+      "showIfBind": "creative.show_description",
+      "x": 230,
+      "y": 975,
+      "width": 500,
+      "height": 60,
+      "zIndex": 5,
+      "fontFamily": "Caveat, cursive",
+      "fontSize": 36,
+      "fontWeight": 400,
+      "lineHeight": 1.2,
+      "letterSpacing": 0.5,
+      "textAlign": "left",
+      "horizontalAlign": "left",
+      "textColor": "#555555",
+      "noTextShadow": true,
+      "rotation": 4.5
+    },
+    {
+      "id": "handle-watermark",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.content_text",
+      "x": 40,
+      "y": 1290,
+      "width": 400,
+      "height": 40,
+      "zIndex": 10,
+      "fontFamily": "Inter, sans-serif",
+      "fontSize": 20,
+      "fontWeight": 400,
+      "lineHeight": 1.0,
+      "letterSpacing": 0.3,
+      "textAlign": "left",
+      "textColor": "#888888",
+      "opacity": 0.55,
+      "noTextShadow": true
+    }
+  ],
+  "overlays": {
+    "variants": {
+      "none": {
+        "layers": []
+      }
+    }
+  }
+}

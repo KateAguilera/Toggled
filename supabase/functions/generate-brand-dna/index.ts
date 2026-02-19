@@ -1,5 +1,31 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts';
+import { scrapeSiteImages } from '../_shared/siteCrawl/scrapeSiteImages.ts';
+
+const MAX_SAVED_IMAGES = 30;
+
+function normalizeUrl(url: string) {
+  let normalized = url.trim();
+  if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`;
+  try {
+    const parsed = new URL(normalized);
+    parsed.hostname = parsed.hostname.replace(/\.$/, '');
+    return parsed.href;
+  } catch {
+    throw new Error('Invalid website URL');
+  }
+}
+
+const selectSpread = <T,>(items: T[], maxItems: number) => {
+  if (items.length <= maxItems) return items;
+  const step = items.length / maxItems;
+  const selected: T[] = [];
+  for (let i = 0; i < maxItems; i++) {
+    const idx = Math.floor(i * step);
+    selected.push(items[idx]);
+  }
+  return selected;
+};
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -460,10 +486,11 @@ Deno.serve(async (req) => {
 
   try {
     const { workspace_id, website_url, brand_description } = await req.json();
+    const normalizedWebsiteUrl = website_url ? normalizeUrl(String(website_url)) : null;
     
     console.log('=== Brand DNA Generation Started ===');
     console.log('Workspace ID:', workspace_id);
-    console.log('Website URL:', website_url);
+    console.log('Website URL:', normalizedWebsiteUrl || website_url);
     console.log('Brand Description:', brand_description);
 
     if (!workspace_id) {
@@ -558,10 +585,10 @@ Deno.serve(async (req) => {
     let uploadedImageUrls: string[] = [];
 
     // Scrape website if URL provided
-    if (website_url) {
+    if (normalizedWebsiteUrl) {
       try {
-        console.log('Scraping website:', website_url);
-        scrapedData = await scrapeWebsite(website_url);
+        console.log('Scraping website:', normalizedWebsiteUrl);
+        scrapedData = await scrapeWebsite(normalizedWebsiteUrl);
         
         console.log('=== Website Scraping Complete ===');
         console.log('Data extracted:', {
@@ -587,16 +614,28 @@ Deno.serve(async (req) => {
           if (uploadedUrl) uploadedLogoUrls.push(uploadedUrl);
         }
 
-        // Upload 10 content images
-        for (let i = 0; i < Math.min(10, scrapedData.images.length); i++) {
+        const crawledImages = await scrapeSiteImages({
+          startUrl: normalizedWebsiteUrl,
+          maxPages: 6,
+          sameDomainOnly: true,
+        });
+        const crawledImageUrls = crawledImages.map((img) => img.src).filter(Boolean);
+        const imagesToUpload = selectSpread(
+          crawledImageUrls.length > 0 ? crawledImageUrls : scrapedData.images,
+          MAX_SAVED_IMAGES,
+        );
+        const finalImageUrls: string[] = [];
+        for (let i = 0; i < imagesToUpload.length; i++) {
+          const sourceUrl = imagesToUpload[i];
           const uploadedUrl = await uploadImageToStorage(
             supabase,
-            scrapedData.images[i],
+            sourceUrl,
             workspace_id,
             `image-${i + 1}.png`
           );
-          if (uploadedUrl) uploadedImageUrls.push(uploadedUrl);
+          finalImageUrls.push(uploadedUrl || sourceUrl);
         }
+        uploadedImageUrls = finalImageUrls;
 
         console.log('Assets uploaded:', { logoCount: uploadedLogoUrls.length, imageCount: uploadedImageUrls.length });
       } catch (scrapeError) {
@@ -607,13 +646,13 @@ Deno.serve(async (req) => {
 
     // Create prompt based on what user provided
     let prompt = '';
-    if (website_url && scrapedData) {
+    if (normalizedWebsiteUrl && scrapedData) {
       // Extract domain for better AI context
-      const domain = website_url.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+      const domain = normalizedWebsiteUrl.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
       
       prompt = `Analyze this brand based on their website data and extract comprehensive brand DNA in JSON format:
 
-Website: ${website_url} (${domain})
+Website: ${normalizedWebsiteUrl} (${domain})
 Title: ${scrapedData.title}
 Description: ${scrapedData.description}
 Content Sample: ${scrapedData.textContent.slice(0, 3000)}

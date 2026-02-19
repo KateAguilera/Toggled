@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, ArrowLeft, Sparkles } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface Brand {
   id: string;
@@ -64,7 +65,7 @@ export default function BrandKit() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-5xl mx-auto">
+      <PageShell>
         <div className="mb-8">
           <Button
             variant="ghost"
@@ -77,7 +78,7 @@ export default function BrandKit() {
           </Button>
           <div className="flex items-start justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
+              <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-2">
                 <Sparkles className="h-8 w-8 text-primary" />
                 Brand Kit: {brand.brand_name}
               </h1>
@@ -185,7 +186,7 @@ export default function BrandKit() {
             </Button>
           </div>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

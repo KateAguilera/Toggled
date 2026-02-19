@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Loader2, Instagram, Facebook, Linkedin, RefreshCw } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 const PLATFORM_ICONS: Record<string, any> = {
   Instagram: Instagram,
@@ -106,10 +107,10 @@ export default function PublishingLogs() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-6xl mx-auto">
+      <PageShell>
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-foreground mb-2">Publishing Logs</h1>
+            <h1 className="text-2xl font-heading font-bold text-foreground">Publishing Logs</h1>
             <p className="text-muted-foreground">Monitor your scheduled post activity and status</p>
           </div>
           <Button onClick={fetchLogs} variant="outline" size="sm">
@@ -203,7 +204,7 @@ export default function PublishingLogs() {
             </p>
           </CardContent>
         </Card>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

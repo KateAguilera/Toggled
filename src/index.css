@@ -138,17 +138,6 @@
 
   /* Creative Editor scoped sizing tokens (Canva-like) */
   .creative-editor {
-    --ce-rail-w: 64px;
-    --ce-rail-gap: 10px;
-    --ce-rail-item-h: 64px;
-    --ce-icon-size: 22px;
-    --ce-rail-radius: 12px;
-
-    --ce-panel-w: 340px;
-    --ce-panel-padding: 16px;
-    --ce-panel-section-gap: 16px;
-    --ce-panel-radius: 16px;
-
     --ce-pill-h: 44px;
     --ce-pill-radius: 999px;
     --ce-pill-gap: 10px;

@@ -25,7 +25,7 @@ export function AppLayout({ children, header, sidebarCollapsible = "none", sideb
         {header !== null && (
           <header className="sticky top-0 z-10">
             {header ?? (
-              <div className="flex h-14 items-center gap-3 border-b border-border/70 bg-card/90 px-4 shadow-sm backdrop-blur lg:h-[60px]">
+              <div className="flex h-14 items-center gap-3 border-b border-border/70 bg-card/90 px-4 shadow-sm backdrop-blur">
                 <SidebarTrigger className="-ml-1 rounded-[12px] border border-border/60 bg-muted/40 text-foreground hover:bg-muted/60" />
                 <Separator orientation="vertical" className="mr-2 h-4" />
               </div>
@@ -33,7 +33,7 @@ export function AppLayout({ children, header, sidebarCollapsible = "none", sideb
           </header>
         )}
         <main
-          className="flex-1 p-6"
+          className="flex-1"
           style={{
             backgroundImage: "var(--gradient-primary)",
             backgroundRepeat: "no-repeat",

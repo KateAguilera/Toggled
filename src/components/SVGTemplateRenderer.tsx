@@ -676,7 +676,7 @@ function InlineTextEditor({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-white rounded-lg shadow-2xl border border-gray-200 p-3">
+      <div className="bg-card rounded-lg shadow-2xl border border-border p-3">
         <div className="flex items-center justify-between mb-2">
           <div
             className="flex items-center gap-2"
@@ -698,16 +698,16 @@ function InlineTextEditor({
             }}
             title="Drag"
           >
-            <span className="text-xs font-semibold text-gray-700">{label}</span>
+            <span className="text-xs font-semibold text-foreground">{label}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowColors((v) => !v)}
-              className="flex items-center justify-center w-7 h-7 rounded border border-gray-200 hover:bg-gray-50"
+              className="flex items-center justify-center w-7 h-7 rounded border border-border hover:bg-muted"
               title="Text color"
             >
-              <Palette className="w-4 h-4 text-gray-700" />
+              <Palette className="w-4 h-4 text-foreground" />
             </button>
             <button
               onClick={handleAIGenerate}
@@ -723,14 +723,14 @@ function InlineTextEditor({
         </div>
 
         {showColors && (
-          <div className="mb-2 p-2 bg-gray-50 border border-gray-200 rounded-md space-y-2">
+          <div className="mb-2 p-2 bg-muted border border-border rounded-md space-y-2">
             {uniqueBrandColors.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {uniqueBrandColors.map((c) => (
                   <button
                     key={c}
                     type="button"
-                    className="w-6 h-6 rounded-full border border-gray-300"
+                    className="w-6 h-6 rounded-full border border-border"
                     style={{ backgroundColor: c }}
                     title={c}
                     onClick={() => onColorChange?.(c)}
@@ -747,7 +747,7 @@ function InlineTextEditor({
               />
               <input
                 type="text"
-                className="flex-1 h-8 px-2 border border-gray-300 rounded text-xs font-mono"
+                className="flex-1 h-8 px-2 border border-border rounded text-xs font-mono"
                 placeholder="#000000"
                 onChange={(e) => onColorChange?.(e.target.value)}
               />
@@ -760,17 +760,17 @@ function InlineTextEditor({
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           onKeyDown={handleKeyDown}
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm resize-none"
+          className="w-full px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm resize-none"
           rows={3}
           style={{ minWidth: '300px' }}
         />
         
         <div className="flex items-center justify-between mt-2">
-          <span className="text-xs text-gray-500">Enter to save, Esc to cancel</span>
+          <span className="text-xs text-muted-foreground">Enter to save, Esc to cancel</span>
           <div className="flex gap-2">
             <button
               onClick={onCancel}
-              className="px-3 py-1 text-xs text-gray-600 hover:text-gray-800"
+              className="px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
             >
               Cancel
             </button>

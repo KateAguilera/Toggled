@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Dialog,
   DialogContent,
@@ -11,12 +11,37 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { Loader2, CheckCircle, AlertCircle } from "lucide-react";
+import { Loader2, CheckCircle, AlertCircle, Sparkles, Link2 } from "lucide-react";
 import { BrandSettings } from "@/types/brandDNA";
 import { useToast } from "@/hooks/use-toast";
 import { useNavigate } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { createWorkspaceWithScrape, WorkspaceRecord } from "@/actions/workspaces";
+
+// Processing step configuration
+const PROCESSING_STEPS = [
+  { id: 'connect', label: 'Connecting to website', duration: 2000 },
+  { id: 'fonts', label: 'Picking brand fonts', duration: 3000 },
+  { id: 'colors', label: 'Extracting color palette', duration: 2500 },
+  { id: 'images', label: 'Pulling images from your website', duration: 4000 },
+  { id: 'voice', label: 'Analyzing brand voice', duration: 3000 },
+  { id: 'services', label: 'Finding services & pricing', duration: 2000 },
+  { id: 'finalize', label: 'Finalizing your Business DNA', duration: 2000 },
+];
+
+interface BusinessData {
+  instagram_handle: string | null;
+  booking: {
+    method: string | null;
+    url: string | null;
+    phone: string | null;
+  };
+  services: Array<{ name: string; price: string }>;
+  vibe: string | null;
+  tagline: string | null;
+  brand_values: string[];
+  brand_aesthetic: string[];
+}
 
 interface CreateWorkspaceModalProps {
   open: boolean;
@@ -41,6 +66,33 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
   const [warnings, setWarnings] = useState<string[]>([]);
   const [createdWorkspaceId, setCreatedWorkspaceId] = useState<string | null>(null);
   const [scrapedImages, setScrapedImages] = useState<{ src: string; alt: string }[]>([]);
+  
+  // New state for enhanced processing UI
+  const [processingStepIndex, setProcessingStepIndex] = useState(0);
+  const [scrapedFonts, setScrapedFonts] = useState<string[]>([]);
+  const [businessData, setBusinessData] = useState<BusinessData | null>(null);
+  
+  // Animate through processing steps
+  useEffect(() => {
+    if (step !== 'processing') {
+      setProcessingStepIndex(0);
+      return;
+    }
+    
+    const stepDurations = PROCESSING_STEPS.map(s => s.duration);
+    let currentIndex = 0;
+    
+    const advanceStep = () => {
+      if (currentIndex < PROCESSING_STEPS.length - 1) {
+        currentIndex++;
+        setProcessingStepIndex(currentIndex);
+        setTimeout(advanceStep, stepDurations[currentIndex]);
+      }
+    };
+    
+    const timeout = setTimeout(advanceStep, stepDurations[0]);
+    return () => clearTimeout(timeout);
+  }, [step]);
 
   const resetForm = () => {
     setStep("form");
@@ -53,6 +105,9 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
     setLoading(false);
     setCreatedWorkspaceId(null);
     setScrapedImages([]);
+    setProcessingStepIndex(0);
+    setScrapedFonts([]);
+    setBusinessData(null);
   };
 
   const handleOpenChange = (newOpen: boolean) => {
@@ -123,6 +178,16 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
       console.log("[CreateWorkspaceModal] Setting scraped images, count:", images.length);
       setScrapedImages(images);
       
+      // Store fonts
+      const fonts = result.fonts || [];
+      console.log("[CreateWorkspaceModal] Setting fonts:", fonts);
+      setScrapedFonts(fonts);
+      
+      // Store business data
+      const bData = result.business_data || null;
+      console.log("[CreateWorkspaceModal] Setting business data:", bData);
+      setBusinessData(bData);
+      
       if (images.length === 0) {
         console.warn("[CreateWorkspaceModal] No images received from scrape!");
       }
@@ -164,9 +229,9 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
   const handleGoToBrandDNA = () => {
     handleOpenChange(false);
     if (createdWorkspaceId) {
-      // Pass scraped images to Brand DNA page via navigation state
-      navigate(`/workspaces/${createdWorkspaceId}/brand-dna`, {
-        state: { scrapedImages }
+      // Navigate to the Pomelli-style Business DNA Summary page
+      navigate(`/workspaces/${createdWorkspaceId}/business-dna`, {
+        state: { scrapedImages, fonts: scrapedFonts, businessData }
       });
     } else {
       navigate("/brand-dna", {
@@ -219,20 +284,50 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
           )}
 
           {step === "processing" && (
-            <div className="flex flex-col items-center justify-center py-10 space-y-4">
-              <div className="relative">
-                <div className="absolute inset-0 bg-primary/20 rounded-full animate-ping" />
-                <div className="bg-primary/10 p-4 rounded-full relative">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <div className="flex flex-col items-center py-6 space-y-6">
+              {/* Header */}
+              <div className="text-center space-y-2">
+                <h2 className="text-2xl font-serif italic text-foreground">
+                  Generating your Business DNA
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  We're researching and analyzing your business.
+                  <br />
+                  It will take several minutes. Feel free to come back later.
+                </p>
+              </div>
+              
+              {/* Current step indicator */}
+              <div className="flex items-center gap-3 px-6 py-3 rounded-full bg-primary/10 border border-primary/20">
+                <Sparkles className="h-5 w-5 text-primary animate-pulse" />
+                <span className="text-sm font-medium text-foreground">
+                  {PROCESSING_STEPS[processingStepIndex]?.label || 'Processing...'}
+                </span>
+              </div>
+              
+              {/* Website preview card */}
+              <div className="w-full max-w-md rounded-2xl overflow-hidden border border-border/50 shadow-lg bg-card">
+                <div className="aspect-[16/10] bg-muted relative">
+                  <iframe
+                    src={websiteUrl}
+                    className="w-full h-full border-0 pointer-events-none"
+                    title="Website preview"
+                    sandbox="allow-same-origin"
+                    loading="lazy"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-card to-transparent" />
+                </div>
+                <div className="p-4 flex items-center gap-3 bg-card border-t border-border/30">
+                  <Link2 className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm text-primary truncate">{websiteUrl}</span>
                 </div>
               </div>
-              <p className="text-sm font-medium text-center animate-pulse">
-                Scraping {websiteUrl}...
-                <br />
-                <span className="text-xs text-muted-foreground font-normal">
-                  Extracting logos, colors, tone of voice, and audience insights.
-                </span>
-              </p>
+              
+              {/* Time estimate */}
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span className="text-sm">About 2-4 minutes left</span>
+              </div>
             </div>
           )}
 
@@ -351,12 +446,27 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
 
                   {scrapedBrandSettings.colours && scrapedBrandSettings.colours.length > 0 && (
                     <div className="space-y-2">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Palette</p>
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Colors</p>
                       <div className="flex flex-wrap gap-3">
                         {scrapedBrandSettings.colours.slice(0, 5).map((color, index) => (
-                          <div key={index} className="flex items-center gap-2">
-                            <div className="h-8 w-8 rounded-full border" style={{ backgroundColor: color }} />
-                            <span className="text-xs font-medium">{color}</span>
+                          <div key={index} className="flex flex-col items-center gap-1">
+                            <div className="h-12 w-12 rounded-full border shadow-sm" style={{ backgroundColor: color }} />
+                            <span className="text-xs text-muted-foreground">{color}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Fonts section */}
+                  {scrapedFonts.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Fonts</p>
+                      <div className="flex flex-wrap gap-4">
+                        {scrapedFonts.slice(0, 3).map((font, index) => (
+                          <div key={index} className="rounded-lg border p-3 bg-muted/30">
+                            <p className="text-2xl font-bold" style={{ fontFamily: font }}>Aa</p>
+                            <p className="text-xs text-muted-foreground mt-1">{font}</p>
                           </div>
                         ))}
                       </div>
@@ -367,6 +477,84 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground uppercase tracking-wide">Audience</p>
                       <p className="text-sm">{scrapedBrandSettings.audience}</p>
+                    </div>
+                  )}
+
+                  {/* Business Data sections */}
+                  {businessData?.tagline && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Tagline</p>
+                      <p className="text-sm italic text-primary">{businessData.tagline}</p>
+                    </div>
+                  )}
+
+                  {businessData?.brand_values && businessData.brand_values.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Brand Values</p>
+                      <div className="flex flex-wrap gap-2">
+                        {businessData.brand_values.map((value, index) => (
+                          <span key={index} className="px-3 py-1 rounded-full bg-muted text-xs font-medium">
+                            {value}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {businessData?.brand_aesthetic && businessData.brand_aesthetic.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Brand Aesthetic</p>
+                      <div className="flex flex-wrap gap-2">
+                        {businessData.brand_aesthetic.map((item, index) => (
+                          <span key={index} className="px-3 py-1 rounded-full border text-xs font-medium">
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {businessData?.vibe && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Vibe</p>
+                      <span className="px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-medium capitalize">
+                        {businessData.vibe}
+                      </span>
+                    </div>
+                  )}
+
+                  {businessData?.instagram_handle && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Instagram</p>
+                      <p className="text-sm font-medium text-primary">{businessData.instagram_handle}</p>
+                    </div>
+                  )}
+
+                  {businessData?.booking?.method && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Booking</p>
+                      <p className="text-sm">
+                        <span className="capitalize">{businessData.booking.method}</span>
+                        {businessData.booking.url && (
+                          <span className="text-muted-foreground ml-2">• {businessData.booking.url}</span>
+                        )}
+                      </p>
+                    </div>
+                  )}
+
+                  {businessData?.services && businessData.services.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">
+                        Services ({businessData.services.length})
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 max-h-32 overflow-y-auto">
+                        {businessData.services.slice(0, 8).map((service, index) => (
+                          <div key={index} className="flex justify-between text-xs p-2 rounded bg-muted/30">
+                            <span className="truncate">{service.name}</span>
+                            <span className="font-medium text-primary ml-2">{service.price}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -409,20 +597,35 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
 
         <DialogFooter className="flex-col gap-2 sm:flex-row">
           {step === "form" && (
-            <Button onClick={handleSubmit} disabled={loading}>
+            <Button onClick={handleSubmit} disabled={loading} className="w-full sm:w-auto">
               {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Create workspace
             </Button>
           )}
 
+          {step === "processing" && (
+            <p className="text-xs text-muted-foreground text-center w-full">
+              You can close this modal and come back later. Your workspace is being created.
+            </p>
+          )}
+
           {step === "result" && (
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-between">
-              <Button variant="outline" onClick={handleCreateAnother}>
-                Create another
-              </Button>
-              <Button onClick={handleGoToBrandDNA} disabled={resultStatus !== "success"}>
-                Go to Brand DNA
-              </Button>
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
+              <p className="text-sm text-muted-foreground">
+                Next we'll use your Business DNA to generate social media campaigns
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={handleCreateAnother}>
+                  Create another
+                </Button>
+                <Button 
+                  onClick={handleGoToBrandDNA} 
+                  disabled={resultStatus === "error"}
+                  className="bg-primary/90 hover:bg-primary"
+                >
+                  Looks good
+                </Button>
+              </div>
             </div>
           )}
         </DialogFooter>

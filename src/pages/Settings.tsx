@@ -23,6 +23,7 @@ import {
   Link as LinkIcon,
 } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
+import { PageShell } from "@/components/PageShell";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -202,11 +203,11 @@ export default function Settings() {
 
         {/* Settings Content */}
         <main className="flex-1 overflow-y-auto">
-          <div className="max-w-4xl p-8 space-y-8">
+          <PageShell variant="narrow" className="space-y-8">
             {/* Header */}
             <div>
-              <h1 className="text-3xl font-bold text-foreground mb-2">Settings</h1>
-              <p className="text-muted-foreground">Manage your account and application preferences</p>
+              <h1 className="text-2xl font-heading font-bold">Settings</h1>
+              <p className="text-sm text-muted-foreground mt-2">Manage your account and application preferences</p>
             </div>
 
             <Separator />
@@ -388,7 +389,7 @@ export default function Settings() {
                 </CardContent>
               </Card>
             </section>
-          </div>
+          </PageShell>
         </main>
       </div>
 

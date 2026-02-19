@@ -8,6 +8,7 @@ import { TemplatePreview } from "@/components/TemplatePreview";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, Sparkles, LayoutTemplate } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface VisualTemplate {
   id: string;
@@ -63,9 +64,9 @@ export default function VisualTemplates() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-7xl mx-auto animate-fade-in">
+      <PageShell className="animate-fade-in">
         <div className="mb-8">
-          <h1 className="text-3xl font-heading font-extrabold text-foreground mb-2 flex items-center gap-2 tracking-tight">
+          <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-2">
             <LayoutTemplate className="h-8 w-8 text-primary" />
             Visual Templates
           </h1>
@@ -129,7 +130,7 @@ export default function VisualTemplates() {
             </CardContent>
           </Card>
         )}
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

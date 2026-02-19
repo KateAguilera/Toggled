@@ -6,6 +6,11 @@ export interface PublicCampaignTemplate {
   format: PublicCampaignFormat;
   size: string;
   file: string;
+  /**
+   * Optional JSON-driven layout file (preferred).
+   * If present, the editor should render this template via the JSON renderer.
+   */
+  layoutFile?: string;
   fields: string[];
   notes?: string;
 }

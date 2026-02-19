@@ -80,6 +80,7 @@
         "format": "post",
         "size": "1080x1350",
         "file": "templates/post_1_offer.svg",
+        "layoutFile": "templates/post_1_offer.template.json",
         "fields": ["headline", "subheading", "cta", "image", "primary"]
       },
       {

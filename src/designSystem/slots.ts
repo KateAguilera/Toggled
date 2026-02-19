@@ -1,0 +1,30 @@
+export const SLOT_NAMES = [
+  "headline1",
+  "headline2",
+  "primary1",
+  "primary2",
+  "cta1",
+  "cta2",
+  "badge1",
+  "badge2",
+  "image1",
+  "image2",
+  "image3",
+  "logo",
+  "handle",
+  "location",
+  "price1",
+  "price2",
+  "price3",
+  "service1",
+  "service2",
+  "service3",
+  "review1",
+  "reviewer_name",
+  "tagline",
+  "date",
+  "time",
+] as const;
+
+export type SlotName = (typeof SLOT_NAMES)[number];
+

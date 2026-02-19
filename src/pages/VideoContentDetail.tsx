@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Video } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 import { SchedulePostDialog } from "@/components/SchedulePostDialog";
 
 interface VideoContent {
@@ -103,7 +104,7 @@ export default function VideoContentDetail() {
   if (!videoContent) {
     return (
       <AppLayout>
-        <div className="p-8 max-w-4xl mx-auto">
+        <PageShell variant="narrow">
           <Card>
             <CardContent className="pt-6">
               <p className="text-muted-foreground">Video content not found</p>
@@ -112,14 +113,14 @@ export default function VideoContentDetail() {
               </Button>
             </CardContent>
           </Card>
-        </div>
+        </PageShell>
       </AppLayout>
     );
   }
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-4xl mx-auto">
+      <PageShell variant="narrow">
         <div className="mb-6">
           <Button
             variant="ghost"
@@ -131,7 +132,7 @@ export default function VideoContentDetail() {
           </Button>
           <div className="flex items-center gap-3 mb-2">
             <Video className="h-8 w-8 text-primary" />
-            <h1 className="text-3xl font-bold text-foreground">Video Content</h1>
+            <h1 className="text-2xl font-heading font-bold text-foreground">Video Content</h1>
           </div>
           <p className="text-muted-foreground">
             Created {new Date(videoContent.created_at).toLocaleDateString()}
@@ -302,7 +303,7 @@ export default function VideoContentDetail() {
             </CardContent>
           </Card>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

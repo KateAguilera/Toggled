@@ -5,6 +5,49 @@ import { injectImages } from '@/utils/svgImageSlots';
 import { ENABLE_PUBLIC_SVG_IMAGE_INJECTION } from '@/config/featureFlags';
 import { loadPublicTemplateSvg } from '@/campaigns/publicCampaigns';
 
+const overlaySvgCache = new Map<string, string>();
+const overlaySvgInflight = new Map<string, Promise<string>>();
+
+async function loadOverlaySvg(url: string): Promise<string> {
+  const cached = overlaySvgCache.get(url);
+  if (cached) return cached;
+
+  const inflight = overlaySvgInflight.get(url);
+  if (inflight) return inflight;
+
+  const request = fetch(url)
+    .then(async (res) => {
+      if (!res.ok) {
+        throw new Error(`Failed to load overlay SVG (HTTP ${res.status})`);
+      }
+      const text = await res.text();
+      overlaySvgCache.set(url, text);
+      return text;
+    })
+    .finally(() => {
+      overlaySvgInflight.delete(url);
+    });
+
+  overlaySvgInflight.set(url, request);
+  return request;
+}
+
+function extractSvgContent(svg: string): string {
+  const match = svg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
+  if (match?.[1]) return match[1].trim();
+  return svg.trim();
+}
+
+function injectOverlay(svg: string, overlaySvg: string): string {
+  const content = extractSvgContent(overlaySvg);
+  if (!content) return svg;
+  const overlayLayer = `<g data-overlay="valentines">${content}</g>`;
+  if (/<\/svg>\s*$/i.test(svg)) {
+    return svg.replace(/<\/svg>\s*$/i, `${overlayLayer}</svg>`);
+  }
+  return svg + overlayLayer;
+}
+
 type RenderFields = Record<string, string | undefined>;
 
 function replaceTextById(svg: string, textId: string, value: string): string {
@@ -216,6 +259,7 @@ export interface PublicCampaignRendererProps {
   templateFile: string; // relative within campaign (e.g. templates/post_1_offer.svg)
   primary: string;
   fields: RenderFields;
+  overlayPack?: string | null;
   image?: string;
   image_1?: string;
   image_2?: string;
@@ -239,6 +283,7 @@ export function PublicCampaignRenderer({
   templateFile,
   primary,
   fields,
+  overlayPack,
   image,
   image_1,
   image_2,
@@ -258,11 +303,16 @@ export function PublicCampaignRenderer({
   const [error, setError] = useState<string | null>(null);
   const [isFetchingTemplate, setIsFetchingTemplate] = useState(false);
   const [loadedTemplateId, setLoadedTemplateId] = useState<TemplateId | null>(null);
+  const [overlaySvg, setOverlaySvg] = useState<string>('');
   const idPrefix = useIdPrefix();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ pointerId: number; x: number; y: number; offsetX: number; offsetY: number } | null>(null);
 
   const url = useMemo(() => `/Campaigns/${campaignId}/${templateFile}`, [campaignId, templateFile]);
+  const overlayUrl = useMemo(() => {
+    if (overlayPack === 'valentines') return '/overlays/valentines/heart_corner.svg';
+    return null;
+  }, [overlayPack]);
 
   useEffect(() => {
     let cancelled = false;
@@ -290,6 +340,27 @@ export function PublicCampaignRenderer({
       cancelled = true;
     };
   }, [url, templateId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!overlayUrl) {
+      setOverlaySvg('');
+      return () => {
+        cancelled = true;
+      };
+    }
+    loadOverlaySvg(overlayUrl)
+      .then((text) => {
+        if (!cancelled) setOverlaySvg(text);
+      })
+      .catch((e) => {
+        console.error('[PublicCampaignRenderer] Failed to load overlay SVG:', e);
+        if (!cancelled) setOverlaySvg('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [overlayUrl]);
 
   const displayTemplateId = loadedTemplateId ?? templateId;
 
@@ -418,11 +489,15 @@ export function PublicCampaignRenderer({
       }
     }
 
+    if (overlayPack === 'valentines' && overlaySvg) {
+      svg = injectOverlay(svg, overlaySvg);
+    }
+
     // Namespace at the very end to avoid breaking slot lookups during injection
     svg = namespaceSvgIds(svg, idPrefix);
 
     return svg;
-  }, [processedWithoutImages, displayTemplateId, image, image_1, image_2, imageCropOffsets, campaignId, idPrefix]);
+  }, [processedWithoutImages, displayTemplateId, image, image_1, image_2, imageCropOffsets, campaignId, idPrefix, overlayPack, overlaySvg]);
 
   // Attach click handlers to text elements based on textMappings (public-only)
   useEffect(() => {
@@ -522,7 +597,7 @@ export function PublicCampaignRenderer({
 
   if (!processed) {
     return (
-      <div className={cn('flex items-center justify-center p-3 text-sm text-gray-400', className)}>
+      <div className={cn('flex items-center justify-center p-3 text-sm text-muted-foreground', className)}>
         Loading...
       </div>
     );
@@ -631,7 +706,7 @@ export function PublicCampaignRenderer({
       />
 
       {isFetchingTemplate && (
-        <div className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-xs text-muted-foreground shadow">
+        <div className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow">
           <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
           Loading template...
         </div>

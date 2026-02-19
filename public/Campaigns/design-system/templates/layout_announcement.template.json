@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "templateVersion": 1,
+  "id": "feed_photo_spotlight_minimal",
+  "name": "Feed Photo Spotlight Minimal",
+  "format": "post",
+  "size": "1080x1350",
+  "canvasWidth": 1080,
+  "canvasHeight": 1350,
+  "defaults": {
+    "lockedLayout": true,
+    "textEditable": true
+  },
+  "sampleFields": {
+    "text_1": "@{{handle}}"
+  },
+  "layers": [
+    {
+      "id": "bg",
+      "type": "shape",
+      "role": "background",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 0,
+      "backgroundColor": "#111111"
+    },
+    {
+      "id": "hero-image",
+      "type": "image",
+      "role": "hero-image",
+      "lockedLayout": true,
+      "editable": true,
+      "imageReplaceable": true,
+      "imageStyleTag": "photo",
+      "bind": "creative.background_image_url",
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 1,
+      "objectFit": "cover"
+    },
+    {
+      "id": "label",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "staticText": "New set",
+      "x": 48,
+      "y": 48,
+      "width": 300,
+      "height": 36,
+      "zIndex": 10,
+      "fontFamily": "Inter",
+      "fontSize": 22,
+      "fontWeight": 500,
+      "lineHeight": 1.0,
+      "letterSpacing": 0.5,
+      "textAlign": "left",
+      "textColor": "#FFFFFF",
+      "noTextShadow": true
+    },
+    {
+      "id": "handle-watermark",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.content_text",
+      "x": 48,
+      "y": 1290,
+      "width": 400,
+      "height": 36,
+      "zIndex": 10,
+      "fontFamily": "Inter",
+      "fontSize": 22,
+      "fontWeight": 400,
+      "lineHeight": 1.0,
+      "letterSpacing": 0.3,
+      "textAlign": "left",
+      "textColor": "rgba(255,255,255,0.55)",
+      "noTextShadow": true
+    }
+  ],
+  "overlays": {
+    "variants": {
+      "none": {
+        "layers": []
+      }
+    }
+  }
+}

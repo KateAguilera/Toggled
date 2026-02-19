@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { AppLayout } from "@/components/AppLayout";
+import { PageShell } from "@/components/PageShell";
 import { Calendar as BigCalendar, momentLocalizer, View, Views } from "react-big-calendar";
 import withDragAndDrop from "react-big-calendar/lib/addons/dragAndDrop";
 import moment from "moment";
@@ -280,7 +281,7 @@ export default function Calendar() {
 
   return (
     <AppLayout>
-      <div className="p-8 flex gap-6">
+      <PageShell className="flex gap-6">
         {/* Status Panels */}
         <div className="w-80 flex-shrink-0 space-y-4">
           <div className="mb-6">
@@ -342,7 +343,7 @@ export default function Calendar() {
         {/* Calendar */}
         <div className="flex-1">
           <div className="mb-6">
-            <h1 className="text-3xl font-bold text-foreground mb-2">Content Calendar</h1>
+            <h1 className="text-2xl font-heading font-bold">Content Calendar</h1>
             <p className="text-muted-foreground">Drag posts to reschedule or change status</p>
           </div>
 
@@ -371,7 +372,7 @@ export default function Calendar() {
             />
           </div>
         </div>
-      </div>
+      </PageShell>
 
       {selectedEvent && (
         <EventDetailModal

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Loader2, FileText } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -76,10 +77,10 @@ export default function MyRequests() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-7xl mx-auto">
+      <PageShell>
         <div className="mb-8 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-foreground mb-2 flex items-center gap-2">
+            <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-2">
               <FileText className="h-8 w-8" />
               My Requests
             </h1>
@@ -147,7 +148,7 @@ export default function MyRequests() {
             ))}
           </div>
         )}
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

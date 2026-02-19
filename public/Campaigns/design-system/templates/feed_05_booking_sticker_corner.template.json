@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "templateVersion": 1,
+  "id": "feed_05_booking_sticker_corner",
+  "name": "Feed 05 – Booking Sticker Corner",
+  "hidden": true,
+  "format": "post",
+  "size": "1080x1350",
+  "canvasWidth": 1080,
+  "canvasHeight": 1350,
+  "defaults": {
+    "lockedLayout": true,
+    "textEditable": true
+  },
+  "sampleFields": {
+    "headline": "DM to book",
+    "subheading": "",
+    "cta": "",
+    "text_1": "@{{handle}}"
+  },
+  "layers": [
+    {
+      "id": "bg",
+      "type": "shape",
+      "role": "background",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 0,
+      "backgroundColor": "#111111"
+    },
+    {
+      "id": "hero-image",
+      "type": "image",
+      "role": "hero-image",
+      "lockedLayout": true,
+      "editable": false,
+      "bind": "creative.background_image_url",
+      "x": 0,
+      "y": 0,
+      "width": 1080,
+      "height": 1350,
+      "zIndex": 1,
+      "objectFit": "cover"
+    },
+    {
+      "id": "sticker-bg",
+      "type": "shape",
+      "role": "decor",
+      "lockedLayout": true,
+      "editable": false,
+      "x": 712,
+      "y": 56,
+      "width": 320,
+      "height": 72,
+      "zIndex": 10,
+      "backgroundColor": "#FFFFFF",
+      "borderRadius": 36,
+      "boxShadow": "2px 4px 16px rgba(0,0,0,0.18)"
+    },
+    {
+      "id": "sticker-text",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.header_text",
+      "x": 724,
+      "y": 56,
+      "width": 296,
+      "height": 72,
+      "zIndex": 11,
+      "fontFamily": "Inter",
+      "fontSize": 24,
+      "fontWeight": 600,
+      "lineHeight": 1.0,
+      "letterSpacing": 0.5,
+      "textAlign": "center",
+      "textColor": "#111111",
+      "noTextShadow": true,
+      "horizontalAlign": "center",
+      "verticalAlign": "center"
+    },
+    {
+      "id": "handle-watermark",
+      "type": "text",
+      "role": "content",
+      "lockedLayout": true,
+      "editable": true,
+      "bind": "creative.content_text",
+      "x": 48,
+      "y": 1286,
+      "width": 400,
+      "height": 36,
+      "zIndex": 10,
+      "fontFamily": "Inter",
+      "fontSize": 20,
+      "fontWeight": 400,
+      "lineHeight": 1.0,
+      "letterSpacing": 0.3,
+      "textAlign": "left",
+      "textColor": "rgba(255,255,255,0.55)",
+      "verticalAlign": "center"
+    }
+  ],
+  "overlays": {
+    "variants": {
+      "none": {
+        "layers": []
+      }
+    }
+  }
+}

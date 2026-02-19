@@ -106,9 +106,7 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
 export async function testEdgeFunctionConnection(functionName: string) {
   if (!EDGE_FUNCTION_BASE) {
     throw new Error(ERROR_MESSAGES.missingEnv);
-  }
-
-  const url = `${EDGE_FUNCTION_BASE}/${functionName}`;
+  }  const url = `${EDGE_FUNCTION_BASE}/${functionName}`;
   try {
     const response = await fetch(url, { method: 'OPTIONS' });
     return {
@@ -122,4 +120,3 @@ export async function testEdgeFunctionConnection(functionName: string) {
     throw new Error(`Failed to reach Supabase edge function OPTIONS endpoint.${detail} URL: ${url}`);
   }
 }
-

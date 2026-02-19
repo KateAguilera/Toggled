@@ -22,6 +22,7 @@ import Calendar from "./pages/Calendar";
 import Settings from "./pages/Settings";
 import PublishingLogs from "./pages/PublishingLogs";
 import BrandDNA from "./pages/BrandDNA";
+import BusinessDNASummary from "./pages/BusinessDNASummary";
 import WorkspaceSettings from "./pages/WorkspaceSettings";
 import ContentLab from "./pages/ContentLab";
 import Home from "./pages/Home";
@@ -29,6 +30,7 @@ import CampaignDetail from "./pages/CampaignDetail";
 import CreativeEditor from "./pages/CreativeEditor";
 import PublicCampaigns from "./pages/PublicCampaigns";
 import PublicCreativeDraft from "./pages/PublicCreativeDraft";
+import DesignSystemJsonPreview from "./pages/DesignSystemJsonPreview";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -45,6 +47,7 @@ const App = () => (
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="/auth" element={<Auth />} />
               <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+              <Route path="/design-system-preview" element={<ProtectedRoute><DesignSystemJsonPreview /></ProtectedRoute>} />
               
               {/* Content Creation & Management */}
               <Route path="/create" element={<ProtectedRoute><Create /></ProtectedRoute>} />
@@ -70,6 +73,7 @@ const App = () => (
               <Route path="/logs" element={<ProtectedRoute><PublishingLogs /></ProtectedRoute>} />
               <Route path="/brand-dna" element={<ProtectedRoute><BrandDNA /></ProtectedRoute>} />
               <Route path="/workspaces/:workspaceId/brand-dna" element={<ProtectedRoute><BrandDNA /></ProtectedRoute>} />
+              <Route path="/workspaces/:workspaceId/business-dna" element={<ProtectedRoute><BusinessDNASummary /></ProtectedRoute>} />
               <Route path="/workspaces/:workspaceId/content-lab" element={<ProtectedRoute><ContentLab /></ProtectedRoute>} />
               <Route path="/workspaces/:workspaceId/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
               <Route path="/workspaces/:workspaceId/public-campaigns" element={<ProtectedRoute><PublicCampaigns /></ProtectedRoute>} />

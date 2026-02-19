@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 import { SchedulePostDialog } from "@/components/SchedulePostDialog";
 
 interface ContentDetail {
@@ -149,7 +150,7 @@ export default function ContentDetail() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-5xl mx-auto space-y-6">
+      <PageShell className="space-y-6">
         <div className="flex items-center justify-between">
           <Button
             variant="ghost"
@@ -167,7 +168,7 @@ export default function ContentDetail() {
 
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-3xl font-heading font-bold text-foreground mb-2 flex items-center gap-3">
+            <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-3">
               <Sparkles className="h-8 w-8 text-primary" />
               {content.brands?.brand_name}
             </h1>
@@ -398,7 +399,7 @@ export default function ContentDetail() {
             </Button>
           </div>
         </div>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

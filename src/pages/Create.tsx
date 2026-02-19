@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { toast } from "sonner";
 import { Loader2, Sparkles, Upload, Image as ImageIcon, Palette } from "lucide-react";
+import { PageShell } from "@/components/PageShell";
 
 interface Brand {
   id: string;
@@ -257,11 +258,11 @@ export default function Create() {
 
   return (
     <AppLayout>
-      <div className="p-8 max-w-4xl mx-auto animate-fade-in">
+      <PageShell variant="narrow" className="animate-fade-in">
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h1 className="text-3xl font-heading font-extrabold text-foreground mb-2 flex items-center gap-2 tracking-tight">
+              <h1 className="text-2xl font-heading font-bold text-foreground flex items-center gap-2">
                 <Sparkles className="h-8 w-8 text-primary" />
                 Create Content
               </h1>
@@ -590,7 +591,7 @@ export default function Create() {
             </Button>
           </div>
         </form>
-      </div>
+      </PageShell>
     </AppLayout>
   );
 }

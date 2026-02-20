@@ -148,7 +148,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
       variant="floating"
     >
       <SidebarHeader>
-        <SidebarMenu className="gap-2 items-center">
+        <SidebarMenu className="gap-0.5 items-center">
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -211,7 +211,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarMenu className="gap-1 items-center">
+        <SidebarMenu className="gap-0.5 items-center">
           {menuItems.map((item) => {
             const resolvedPath = item.path;
             const isActive = item.matchPath
@@ -238,7 +238,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
       </SidebarContent>
 
       <SidebarFooter>
-        <SidebarMenu className="gap-1 items-center">
+        <SidebarMenu className="gap-0.5 items-center">
           {/* Dark mode toggle */}
           <SidebarMenuItem>
             <SidebarMenuButton

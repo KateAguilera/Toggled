@@ -153,13 +153,12 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
-                  size="sm"
-                  className="w-full justify-between gap-1 px-2 py-1.5"
+                  className="w-full h-9 justify-between gap-2 px-2.5 text-sm font-medium"
                 >
-                  <span className="truncate text-sm font-medium">
+                  <span className="truncate font-medium">
                     {currentWorkspace?.name || "Select Workspace"}
                   </span>
-                  <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+                  <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent

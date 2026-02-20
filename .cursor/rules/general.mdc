@@ -2,21 +2,152 @@
 alwaysApply: true
 ---
 
-# Toggled — General Rules
+# Toggled — General Coding Rules
+
+These rules apply to **every file you touch**. Read them before making any change.
+
+---
 
 ## Tech Stack
-- React + TypeScript + Vite
-- Supabase (Auth, Database, Storage)
-- Tailwind CSS + shadcn/ui
-- Workspace-based multi-tenancy — every data table has a `workspace_id` FK
+
+| Layer | Technology | Version |
+|-------|------------|--------|
+| Frontend | React | 18.3.1 |
+| Language | TypeScript | 5.8.3 |
+| Build tool | Vite | 5.4.19 |
+| Styling | Tailwind CSS + shadcn/ui | latest |
+| Backend | Supabase (Auth, Database, Storage, Edge Functions) | latest |
+| Multi-tenancy | `workspace_id` FK on every data table | — |
+
+---
+
+## 🚫 ABSOLUTE RULES — NEVER BREAK THESE
+
+### Database Safety
+- **NEVER delete database tables or columns** — only ADD new ones. Removing columns destroys live user data.
+- **NEVER modify existing migration files** — migrations are permanent history. Always create a NEW migration file with a timestamp name.
+- **NEVER remove or weaken RLS (Row Level Security) policies** — they are the only thing separating one user's data from another's.
+- **NEVER use `CREATE POLICY IF NOT EXISTS`** — it is not valid PostgreSQL. Use `DROP POLICY IF EXISTS` then `CREATE POLICY`.
+
+### Security
+- **NEVER expose API keys in frontend code** — all secrets go in Supabase edge function environment variables (`supabase secrets set KEY=value`).
+- **NEVER use `dangerouslySetInnerHTML` without DOMPurify sanitisation** — unsanitised HTML/SVG enables XSS attacks.
+  ```tsx
+  // ✅ CORRECT
+  import DOMPurify from 'dompurify';
+  <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(content) }} />
+  
+  // ❌ WRONG — never do this
+  <div dangerouslySetInnerHTML={{ __html: content }} />
+  ```
+- **NEVER fetch user-provided URLs server-side without IP validation** — this enables SSRF (Server-Side Request Forgery). Reject private IP ranges (10.x, 172.16–31.x, 192.168.x, 127.x, ::1) and only allow `http://` and `https://`.
+- **NEVER commit `.env` files** — if secrets are leaked in git history, they must be rotated immediately.
+
+### Error Handling
+- **NEVER ignore Supabase query errors** — always destructure and check `error`:
+  ```ts
+  // ✅ CORRECT
+  const { data, error } = await supabase.from('table').select('*');
+  if (error) throw new Error(`Failed to fetch: ${error.message}`);
+  
+  // ❌ WRONG
+  const { data } = await supabase.from('table').select('*'); // ignoring error
+  ```
+- **NEVER use `catch (error: any)`** — use `catch (error: unknown)` with an `instanceof Error` guard:
+  ```ts
+  // ✅ CORRECT
+  catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error(message);
+  }
+  
+  // ❌ WRONG
+  catch (error: any) {
+    console.error(error.message); // bypasses TypeScript safety
+  }
+  ```
+
+### Data Scoping
+- **Always filter by `workspace_id`** — every database query on a data table MUST include a `workspace_id` filter matching the user's current workspace. Missing this filter is a data-leakage bug.
+  ```ts
+  // ✅ CORRECT
+  const { data } = await supabase
+    .from('brand_assets')
+    .select('*')
+    .eq('workspace_id', currentWorkspaceId);
+  
+  // ❌ WRONG — returns ALL workspaces' data
+  const { data } = await supabase.from('brand_assets').select('*');
+  ```
+- **All edge functions must validate the auth header** and verify the authenticated user owns the workspace they are acting on.
+
+---
+
+## Schema Facts (Read Before Writing Queries or Migrations)
+
+- **`workspaces.owner_id`** references the owning user — NOT `user_id`. That column was renamed.
+- **`workspace_members` table does NOT exist.** Do not reference it. Use this pattern for ownership checks:
+  ```sql
+  EXISTS (
+    SELECT 1 FROM public.workspaces
+    WHERE workspaces.id = <table>.workspace_id
+    AND workspaces.owner_id = auth.uid()
+  )
+  ```
+- Use `.maybeSingle()` instead of `.single()` when a query might return 0 rows — `.single()` throws a 406 error on empty results.
+
+---
+
+## Before Making Any Changes
+
+1. **Check for TypeScript errors first:**
+   ```bash
+   npx tsc --noEmit
+   ```
+   Fix all errors before proceeding.
+
+2. **If changing edge functions**, deploy after every change:
+   ```bash
+   npx supabase functions deploy <function-name> --no-verify-jwt
+   ```
+
+3. **If changing migrations**, do a dry run first:
+   ```bash
+   npx supabase db push --dry-run
+   ```
+
+---
+
+## Git Rules
+
+- Work on **`main` branch only** — do NOT create new branches unless explicitly asked.
+- Commit **frequently** with descriptive messages (e.g., `fix: add workspace_id filter to brand assets query`).
+- **Never commit `.env` files** or any file containing real secrets.
+- Migrations auto-deploy to Supabase via **GitHub Actions** on every push to `main` — be careful!
+
+---
+
+## AI / LLM Usage
+
+When writing code that calls AI/LLM APIs:
+
+| Purpose | Value |
+|---------|-------|
+| Text generation model | `gpt-5-mini-2025-08-07` |
+| Image generation model | `gpt-image-1-mini` |
+| Image generation endpoint | `https://api.openai.com/v1/images/generations` |
+| API key environment variable | `OPENAI_API_KEY` (Supabase secret — NEVER in code) |
+
+- **NEVER use the Lovable API gateway** — all AI calls must go through OpenAI directly.
+- **NEVER hardcode the API key** — it must come from `Deno.env.get('OPENAI_API_KEY')` inside edge functions.
+- AI calls belong in **edge functions**, not in frontend code.
+
+---
 
 ## Code Style
-- TypeScript strict mode
-- Prefer named exports
-- async/await over .then() chains
-- Always check `error` from Supabase queries — never ignore it
 
-## Git
-- Work on `main` branch. Do NOT create new branches unless explicitly asked.
-- Commit frequently with descriptive messages.
-- Never commit `.env` files with real secrets.
+- TypeScript strict mode (enable `strict: true` in tsconfig where possible)
+- Prefer named exports
+- `async/await` over `.then()` chains
+- One responsibility per function
+- Meaningful variable names — no `data2`, `temp`, `x`

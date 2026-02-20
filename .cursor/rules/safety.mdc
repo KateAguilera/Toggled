@@ -1,0 +1,72 @@
+---
+alwaysApply: true
+---
+
+# Safety & Verification Rules
+
+These rules exist to protect the app and its data. Follow them on **every single change**.
+
+---
+
+## Before EVERY Change
+
+1. **Explain what you're about to do in plain English** — describe the change, what file(s) it affects, and why.
+2. **Wait for confirmation before modifying files** — do not make changes speculatively.
+3. **After changes, verify the build still works:**
+   ```bash
+   npx tsc --noEmit
+   ```
+   Report the result. If there are errors, fix them before moving on.
+
+---
+
+## NEVER Do These Without Explicit Permission
+
+- ❌ Delete files, tables, columns, or any data
+- ❌ Change authentication logic or RLS (Row Level Security) policies
+- ❌ Modify `.env` or environment variables
+- ❌ Change API keys, model names, endpoints, or third-party service configs
+- ❌ Run destructive database commands (`DROP`, `DELETE`, `TRUNCATE`, `ALTER ... DROP`)
+- ❌ Create new Supabase edge functions
+- ❌ Modify existing edge functions (they are live production services)
+- ❌ Push to `main` without confirming the changes are correct
+- ❌ Install new npm packages without explaining what they do and why they're needed
+
+---
+
+## If Something Breaks
+
+- **Don't try multiple fixes in rapid succession** — this makes it hard to know what worked.
+- **Explain the error clearly** in plain English, not just the raw error message.
+- **Suggest ONE specific fix** with an explanation of why it will work.
+- **Wait for approval before applying** the fix.
+- If you're unsure what caused the break, say so — don't guess and apply changes blindly.
+
+---
+
+## Common Mistakes to Catch (Check These Every Time)
+
+| Mistake | Why It Matters |
+|---------|----------------|
+| Missing `workspace_id` filter in a query | Data from all workspaces leaks to the wrong user |
+| Using `.single()` on a query that might return 0 rows | Causes a 406 HTTP error and crashes the page |
+| Forgetting to deploy an edge function after editing it | The live app keeps running the old code |
+| Creating migrations that reference `workspace_members` | That table doesn't exist — the migration will fail |
+| Using `workspaces.user_id` instead of `workspaces.owner_id` | Wrong column — queries will return no results |
+| Using `CREATE POLICY IF NOT EXISTS` in SQL | Invalid PostgreSQL syntax — migration fails |
+| Hardcoding API keys in frontend TypeScript files | Security breach — keys are exposed to anyone who views page source |
+| Catching errors as `catch (error: any)` | Bypasses TypeScript type safety |
+| Using `dangerouslySetInnerHTML` without DOMPurify | XSS vulnerability — attackers can run arbitrary code |
+
+---
+
+## Deployment Checklist
+
+Before pushing any change to `main`:
+
+- [ ] `npx tsc --noEmit` passes with no errors
+- [ ] All new queries include `.eq('workspace_id', workspaceId)`
+- [ ] No API keys or secrets in frontend code
+- [ ] If a migration was added: tested with `npx supabase db push --dry-run`
+- [ ] If an edge function was changed: deployed with `npx supabase functions deploy <name> --no-verify-jwt`
+- [ ] Commit message is descriptive and meaningful

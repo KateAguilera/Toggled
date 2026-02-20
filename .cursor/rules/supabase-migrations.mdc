@@ -1,0 +1,32 @@
+---
+globs: supabase/migrations/**
+alwaysApply: false
+description: Rules for writing Supabase migration files
+---
+
+# Supabase Migration Rules
+
+## Syntax
+- NEVER use `CREATE POLICY IF NOT EXISTS` — not valid PostgreSQL. Use:
+  ```sql
+  DROP POLICY IF EXISTS "policy name" ON table;
+  CREATE POLICY "policy name" ON table ...;
+  ```
+- Use `IF NOT EXISTS` for CREATE TABLE and CREATE INDEX
+- Use `ADD COLUMN IF NOT EXISTS` for ALTER TABLE
+- Wrap operations on tables that might not exist in `DO $$ ... END $$` blocks
+
+## Schema Facts
+- `workspaces.owner_id` references the owning user (NOT `user_id`)
+- `workspace_members` table does NOT exist. Use this pattern instead:
+  ```sql
+  EXISTS (SELECT 1 FROM public.workspaces
+    WHERE workspaces.id = <table>.workspace_id
+    AND workspaces.owner_id = auth.uid())
+  ```
+
+## Process
+- One schema change per migration file
+- Every migration must be self-contained — no references to tables/columns from other pending migrations
+- Test with `npx supabase db push --dry-run` before committing
+- Migrations auto-deploy via GitHub Actions on push to main

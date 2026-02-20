@@ -1,0 +1,22 @@
+---
+alwaysApply: true
+---
+
+# Toggled — General Rules
+
+## Tech Stack
+- React + TypeScript + Vite
+- Supabase (Auth, Database, Storage)
+- Tailwind CSS + shadcn/ui
+- Workspace-based multi-tenancy — every data table has a `workspace_id` FK
+
+## Code Style
+- TypeScript strict mode
+- Prefer named exports
+- async/await over .then() chains
+- Always check `error` from Supabase queries — never ignore it
+
+## Git
+- Work on `main` branch. Do NOT create new branches unless explicitly asked.
+- Commit frequently with descriptive messages.
+- Never commit `.env` files with real secrets.

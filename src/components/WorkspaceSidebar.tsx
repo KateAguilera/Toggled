@@ -243,12 +243,11 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={toggleTheme}
-              size="sm"
               tooltip={theme === "dark" ? "Light Mode" : "Dark Mode"}
-              className="w-full text-muted-foreground hover:text-foreground hover:bg-accent"
+              className="w-full h-9 px-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-muted"
             >
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              <span className="text-xs">{theme === "dark" ? "Light" : "Dark"}</span>
+              <span>{theme === "dark" ? "Light" : "Dark"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
 
@@ -256,12 +255,11 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={handleSignOut}
-              size="sm"
               tooltip="Sign Out"
-              className="w-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+              className="w-full h-9 px-2.5 text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             >
               <LogOut className="size-4" />
-              <span className="text-xs">Sign Out</span>
+              <span>Sign Out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

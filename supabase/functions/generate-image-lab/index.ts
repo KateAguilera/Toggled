@@ -16,7 +16,7 @@ import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts'
 
 const corsHeaders = getCorsHeaders();
 
-const OPENAI_TEXT_MODEL = 'gpt-4o-mini';
+const OPENAI_TEXT_MODEL = 'gpt-5-mini-2025-08-07';
 
 // Normalized Brand DNA structure for AI generation
 interface NormalizedBrandDNA {
@@ -346,7 +346,7 @@ Return this EXACT JSON structure:
         models_used: {
           text: OPENAI_TEXT_MODEL,
           image: 'flux-dev',
-          scene_transform: 'gpt-4o-mini'
+          scene_transform: 'gpt-5-mini-2025-08-07'
         },
         clean_pipeline: true,
         total_variants: uploadedVariants.length

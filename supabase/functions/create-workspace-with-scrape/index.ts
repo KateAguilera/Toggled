@@ -537,7 +537,7 @@ Brand name should default to "${fallbackName}" if you cannot infer it.
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-4o-mini',
+      model: 'gpt-5-mini-2025-08-07',
       temperature: 0.4,
       messages: [
         {

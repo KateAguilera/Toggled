@@ -297,7 +297,7 @@ Respond in this EXACT JSON format:
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini-2025-08-07',
         messages,
         max_tokens: 800,
         temperature: 0.3, // Lower temperature for more consistent structure
@@ -410,7 +410,7 @@ Format your response as a concise style description (2-3 sentences maximum) that
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini-2025-08-07',
         messages,
         max_tokens: 300,
         temperature: 0.5
@@ -977,7 +977,7 @@ export async function transformPromptToScene(
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini-2025-08-07',
         messages: [{
           role: 'user',
           content: `Transform this marketing prompt into a simple visual scene description (2-3 sentences max, no text/logos):

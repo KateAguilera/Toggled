@@ -117,7 +117,7 @@ Generate content that matches the brand voice and achieves the content goal.`;
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: "gpt-5-mini-2025-08-07",
           messages: [
             { role: "user", content: textPrompt }
           ],
@@ -218,21 +218,17 @@ Content: ${headline || body || 'Feature the brand in an appealing way'}`;
 
       console.log("Generating main image with prompt:", mainImagePrompt);
 
-      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [
-            {
-              role: "user",
-              content: mainImagePrompt
-            }
-          ],
-          modalities: ["image", "text"]
+          model: "gpt-image-1-mini",
+          prompt: mainImagePrompt,
+          n: 1,
+          size: "1024x1024",
         }),
       });
 
@@ -243,7 +239,7 @@ Content: ${headline || body || 'Feature the brand in an appealing way'}`;
       }
 
       const imageData = await imageResponse.json();
-      const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+      const generatedImageUrl = imageData.data?.[0]?.url;
       
       if (generatedImageUrl) {
         console.log("Main image generated, uploading to storage...");
@@ -264,22 +260,23 @@ Colors: ${brandColors.join(', ') || 'brand colors'}
 Mood: ${brandVoice?.tone || 'professional'}
 Purpose: Supporting visual element`;
 
-      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [{ role: "user", content: secondaryPrompt }],
-          modalities: ["image", "text"]
+          model: "gpt-image-1-mini",
+          prompt: secondaryPrompt,
+          n: 1,
+          size: "1024x1024",
         }),
       });
 
       if (imageResponse.ok) {
         const imageData = await imageResponse.json();
-        const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        const generatedImageUrl = imageData.data?.[0]?.url;
         if (generatedImageUrl) {
           console.log("Secondary image generated, uploading to storage...");
           const publicUrl = await uploadBase64Image(generatedImageUrl, 'secondary-image');
@@ -299,22 +296,23 @@ Style: Abstract pattern, texture, or simple graphic
 Colors: ${brandColors.join(', ') || 'brand colors'}
 Purpose: Background accent or decorative element`;
 
-      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [{ role: "user", content: tertiaryPrompt }],
-          modalities: ["image", "text"]
+          model: "gpt-image-1-mini",
+          prompt: tertiaryPrompt,
+          n: 1,
+          size: "1024x1024",
         }),
       });
 
       if (imageResponse.ok) {
         const imageData = await imageResponse.json();
-        const generatedImageUrl = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+        const generatedImageUrl = imageData.data?.[0]?.url;
         if (generatedImageUrl) {
           console.log("Tertiary image generated, uploading to storage...");
           const publicUrl = await uploadBase64Image(generatedImageUrl, 'tertiary-image');

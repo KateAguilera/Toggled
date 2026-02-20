@@ -22,7 +22,7 @@ async function generateCtaOptions(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      model: 'gpt-4o-mini',
+      model: 'gpt-5-mini-2025-08-07',
       messages: [
         {
           role: 'system',

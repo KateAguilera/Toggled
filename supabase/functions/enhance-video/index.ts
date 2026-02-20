@@ -120,7 +120,7 @@ Return ONLY a JSON object with this exact structure:
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini-2025-08-07',
         messages: [
           { 
             role: 'system', 
@@ -155,28 +155,24 @@ Return ONLY a JSON object with this exact structure:
     let coverImageUrl = null;
     try {
       console.log('Generating cover image with prompt:', contentJson.coverImagePrompt);
-      const imageResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+      const imageResponse = await fetch('https://api.openai.com/v1/images/generations', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${openaiApiKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            {
-              role: 'user',
-              content: contentJson.coverImagePrompt
-            }
-          ],
-          modalities: ['image', 'text']
+          model: 'gpt-image-1-mini',
+          prompt: contentJson.coverImagePrompt,
+          n: 1,
+          size: '1024x1024',
         }),
       });
 
       if (imageResponse.ok) {
         const imageData = await imageResponse.json();
-        if (imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url) {
-          coverImageUrl = imageData.choices[0].message.images[0].image_url.url;
+        if (imageData.data?.[0]?.url) {
+          coverImageUrl = imageData.data[0].url;
           console.log('Cover image generated successfully');
         }
       }

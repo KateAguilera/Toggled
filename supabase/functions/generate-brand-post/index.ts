@@ -126,7 +126,7 @@ Generate:
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: "gpt-5-mini-2025-08-07",
           messages: [{ role: "user", content: textPrompt }],
           tools: [{
             type: "function",
@@ -175,16 +175,17 @@ Create an image that matches this brand's identity and the requested content.`;
 
       console.log('Generating hero image...');
 
-      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
-          messages: [{ role: "user", content: imagePrompt }],
-          modalities: ["image", "text"]
+          model: "gpt-image-1-mini",
+          prompt: imagePrompt,
+          n: 1,
+          size: "1024x1024",
         }),
       });
 
@@ -193,7 +194,7 @@ Create an image that matches this brand's identity and the requested content.`;
       }
 
       const imageData = await imageResponse.json();
-      const generatedImageBase64 = imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+      const generatedImageBase64 = imageData.data?.[0]?.url;
       
       if (generatedImageBase64) {
         // Upload generated image
@@ -247,16 +248,17 @@ ${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
 - Professional typography with proper spacing
 - Modern, clean design that matches brand identity`;
 
-    const finalImageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const finalImageResponse = await fetch("https://api.openai.com/v1/images/generations", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${OPENAI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [{ role: "user", content: brandedImagePrompt }],
-        modalities: ["image", "text"]
+        model: "gpt-image-1-mini",
+        prompt: brandedImagePrompt,
+        n: 1,
+        size: "1024x1024",
       }),
     });
 
@@ -265,7 +267,7 @@ ${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
     }
 
     const finalImageData = await finalImageResponse.json();
-    const finalImageBase64 = finalImageData.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+    const finalImageBase64 = finalImageData.data?.[0]?.url;
     
     let finalComposedUrl = finalImageUrl; // Fallback to hero image
 

@@ -3,7 +3,7 @@ import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts'
 
 const corsHeaders = getCorsHeaders();
 
-const OPENAI_MODEL = 'gpt-4o-mini';
+const OPENAI_MODEL = 'gpt-5-mini-2025-08-07';
 
 const normalizeStringArray = (value: unknown): string[] => {
   if (!value) return [];

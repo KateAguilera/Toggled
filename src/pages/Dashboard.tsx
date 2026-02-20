@@ -188,8 +188,24 @@ export default function Dashboard() {
     }
   };
 
-  const fetchPostSuggestions = async () => {
+  const fetchPostSuggestions = async (forceRefresh = false) => {
     if (!currentWorkspace) return;
+
+    const CACHE_KEY = `suggestions_${currentWorkspace.id}`;
+    const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+    if (!forceRefresh) {
+      try {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          const { suggestions: cachedSuggestions, timestamp } = JSON.parse(cached);
+          if (Date.now() - timestamp < CACHE_TTL && cachedSuggestions?.length > 0) {
+            setSuggestions(cachedSuggestions);
+            return;
+          }
+        }
+      } catch {}
+    }
 
     setLoadingSuggestions(true);
     try {
@@ -199,6 +215,10 @@ export default function Dashboard() {
 
       if (error) throw error;
       setSuggestions(data?.suggestions || []);
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        suggestions: data?.suggestions || [],
+        timestamp: Date.now()
+      }));
     } catch {
       setSuggestions([]);
     } finally {
@@ -443,7 +463,7 @@ export default function Dashboard() {
               <h2 className="text-xl font-semibold">AI Post Suggestions</h2>
             </div>
             <Button 
-              onClick={fetchPostSuggestions} 
+              onClick={() => fetchPostSuggestions(true)} 
               variant="outline" 
               size="sm"
               disabled={loadingSuggestions}

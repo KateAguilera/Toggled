@@ -168,7 +168,7 @@ Deno.serve(async (req) => {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'dall-e-3',
+            model: 'gpt-image-1-mini',
             prompt: candidatePrompt,
             n: 1,
             size: '1024x1792', // Portrait orientation (closest to 4:5)

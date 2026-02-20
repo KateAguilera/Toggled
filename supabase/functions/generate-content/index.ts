@@ -127,7 +127,7 @@ Return ONLY a JSON object with this exact structure:
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: 'gpt-5-mini-2025-08-07',
         messages: [
           { 
             role: 'system', 
@@ -189,28 +189,24 @@ Return ONLY a JSON object with this exact structure:
     if (contentType !== 'video') {
       try {
         console.log('Generating image with prompt:', contentJson.imagePrompt);
-        const imageResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+        const imageResponse = await fetch('https://api.openai.com/v1/images/generations', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${openaiKey}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'gpt-4o-mini',
-            messages: [
-              {
-                role: 'user',
-                content: contentJson.imagePrompt
-              }
-            ],
-            modalities: ['image', 'text']
+            model: 'gpt-image-1-mini',
+            prompt: contentJson.imagePrompt,
+            n: 1,
+            size: '1024x1024',
           }),
         });
 
         if (imageResponse.ok) {
           const imageData = await imageResponse.json();
-          if (imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url) {
-            generatedImageUrl = imageData.choices[0].message.images[0].image_url.url;
+          if (imageData.data?.[0]?.url) {
+            generatedImageUrl = imageData.data[0].url;
             console.log('Image generated successfully');
           }
         } else {

@@ -102,7 +102,6 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
     },
     {
       title: "Brand DNA",
-      // Use workspace-scoped path when available, fall back to global route
       path: workspaceBasePath ? `${workspaceBasePath}/brand-dna` : "/brand-dna",
       matchPath: "/brand-dna",
       icon: Dna,
@@ -130,8 +129,8 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
   return (
     <Sidebar
       collapsible={collapsible}
-      style={{ "--sidebar-width": "140px" } as React.CSSProperties}
-      className="w-[140px] rounded-[20px] border border-border/60 bg-white py-5 px-[5px] shadow-[var(--shadow-lg)] overflow-auto
+      style={{ "--sidebar-width": "180px" } as React.CSSProperties}
+      className="w-[180px] rounded-[20px] border border-border/60 bg-background py-5 px-[5px] shadow-[var(--shadow-lg)] overflow-auto
         group-data-[collapsible=offcanvas]:w-0
         group-data-[collapsible=offcanvas]:px-0
         group-data-[collapsible=offcanvas]:py-0
@@ -139,7 +138,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
         group-data-[collapsible=offcanvas]:shadow-none
         group-data-[collapsible=offcanvas]:bg-transparent
         [&_[data-sidebar=sidebar]]:rounded-[20px]
-        [&_[data-sidebar=sidebar]]:bg-white
+        [&_[data-sidebar=sidebar]]:bg-background
         [&_[data-sidebar=sidebar]]:border
         [&_[data-sidebar=sidebar]]:border-border/60
         [&_[data-sidebar=sidebar]]:shadow-[var(--shadow-lg)]
@@ -154,23 +153,13 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
-                  size="lg"
-                  className="w-[104px] h-[80px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[state=open]:bg-primary data-[state=open]:text-primary-foreground flex-col items-center justify-center gap-2 text-center mx-auto"
+                  size="sm"
+                  className="w-full justify-between gap-1 px-2 py-1.5"
                 >
-                  <div className="flex aspect-square size-[30px] items-center justify-center rounded-[8px] bg-primary text-primary-foreground">
-                    <Briefcase className="size-4" />
-                  </div>
-                  <div className="grid text-center text-sm leading-tight">
-                    <span className="truncate font-semibold max-w-[84px] mx-auto">
-                      {currentWorkspace?.name || "Select Workspace"}
-                    </span>
-                    <span className="truncate text-xs max-w-[84px] mx-auto">
-                      {workspaces.length > 1
-                        ? `${workspaces.length} workspaces`
-                        : "Free Plan"}
-                    </span>
-                  </div>
-                  <ChevronsUpDown className="size-4" />
+                  <span className="truncate text-sm font-medium">
+                    {currentWorkspace?.name || "Select Workspace"}
+                  </span>
+                  <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -236,7 +225,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
                   isActive={isActive}
                   tooltip={item.title}
                   size="lg"
-                  className="w-[104px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
+                  className="w-full bg-muted/50 text-foreground border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                 >
                   <Link to={resolvedPath}>
                     <item.icon />
@@ -257,7 +246,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
               onClick={toggleTheme}
               size="sm"
               tooltip={theme === "dark" ? "Light Mode" : "Dark Mode"}
-              className="w-[104px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-1 text-center mx-auto"
+              className="w-full justify-start gap-2 px-2 bg-muted/50 text-foreground border border-sidebar-border/40 shadow-[var(--shadow-sm)]"
             >
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
               <span className="text-xs">{theme === "dark" ? "Light" : "Dark"}</span>
@@ -270,7 +259,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
               onClick={handleSignOut}
               size="sm"
               tooltip="Sign Out"
-              className="w-[104px] bg-[rgba(255,230,230,0.46)] text-destructive border border-destructive/20 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-1 text-center mx-auto hover:bg-destructive/10"
+              className="w-full justify-start gap-2 px-2 bg-muted/50 text-destructive border border-destructive/20 shadow-[var(--shadow-sm)] hover:bg-destructive/10"
             >
               <LogOut className="size-4" />
               <span className="text-xs">Sign Out</span>

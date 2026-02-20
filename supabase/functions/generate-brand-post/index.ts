@@ -70,9 +70,9 @@ serve(async (req) => {
       fontsCount: brandFonts.length
     });
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    if (!OPENAI_API_KEY) {
+      throw new Error("OPENAI_API_KEY is not configured");
     }
 
     let finalHeadline = headline;
@@ -100,14 +100,14 @@ Generate:
 - Body: Compelling description (2-3 sentences, max 30 words)
 - CTA: Action-oriented button text (2-4 words)`;
 
-      const textResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const textResponse = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
+          model: "gpt-4o-mini",
           messages: [{ role: "user", content: textPrompt }],
           tools: [{
             type: "function",
@@ -156,14 +156,14 @@ Create an image that matches this brand's identity and the requested content.`;
 
       console.log('Generating hero image...');
 
-      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image-preview",
+          model: "gpt-4o-mini",
           messages: [{ role: "user", content: imagePrompt }],
           modalities: ["image", "text"]
         }),
@@ -228,14 +228,14 @@ ${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
 - Professional typography with proper spacing
 - Modern, clean design that matches brand identity`;
 
-    const finalImageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const finalImageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${OPENAI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-2.5-flash-image-preview",
+        model: "gpt-4o-mini",
         messages: [{ role: "user", content: brandedImagePrompt }],
         modalities: ["image", "text"]
       }),

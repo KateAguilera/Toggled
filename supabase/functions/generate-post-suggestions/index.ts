@@ -56,9 +56,9 @@ Deno.serve(async (req) => {
       .order('created_at', { ascending: false })
       .limit(5);
 
-    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
-    if (!lovableApiKey) {
-      throw new Error('LOVABLE_API_KEY is not configured');
+    const openaiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiKey) {
+      throw new Error('OPENAI_API_KEY is not configured');
     }
 
     // Build prompt based on brand DNA
@@ -97,14 +97,14 @@ Return ONLY valid JSON in this exact format:
 
     console.log('Calling Lovable AI for suggestions...');
 
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${lovableApiKey}`,
+        'Authorization': `Bearer ${openaiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
+        model: 'gpt-4o-mini',
         messages: [
           { role: 'system', content: 'You are a LinkedIn content strategist who generates engaging post ideas based on brand voice.' },
           { role: 'user', content: prompt }

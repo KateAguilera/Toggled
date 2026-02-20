@@ -61,9 +61,9 @@ serve(async (req) => {
       ...(brand?.colours ? [brand.colours] : [])
     ].filter(Boolean);
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) {
-      throw new Error("LOVABLE_API_KEY is not configured");
+    const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    if (!OPENAI_API_KEY) {
+      throw new Error("OPENAI_API_KEY is not configured");
     }
 
     // === AI MODE: Generate everything automatically ===
@@ -90,14 +90,14 @@ Generate content that matches the brand voice and achieves the content goal.`;
 
       console.log("Generating text content with AI...");
 
-      const textResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const textResponse = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash",
+          model: "gpt-4o-mini",
           messages: [
             { role: "user", content: textPrompt }
           ],
@@ -198,14 +198,14 @@ Content: ${headline || body || 'Feature the brand in an appealing way'}`;
 
       console.log("Generating main image with prompt:", mainImagePrompt);
 
-      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image-preview",
+          model: "gpt-4o-mini",
           messages: [
             {
               role: "user",
@@ -244,14 +244,14 @@ Colors: ${brandColors.join(', ') || 'brand colors'}
 Mood: ${brandVoice?.tone || 'professional'}
 Purpose: Supporting visual element`;
 
-      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image-preview",
+          model: "gpt-4o-mini",
           messages: [{ role: "user", content: secondaryPrompt }],
           modalities: ["image", "text"]
         }),
@@ -279,14 +279,14 @@ Style: Abstract pattern, texture, or simple graphic
 Colors: ${brandColors.join(', ') || 'brand colors'}
 Purpose: Background accent or decorative element`;
 
-      const imageResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      const imageResponse = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          Authorization: `Bearer ${OPENAI_API_KEY}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-2.5-flash-image-preview",
+          model: "gpt-4o-mini",
           messages: [{ role: "user", content: tertiaryPrompt }],
           modalities: ["image", "text"]
         }),

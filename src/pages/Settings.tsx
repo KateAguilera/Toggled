@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,6 @@ import {
   Monitor,
   Settings as SettingsIcon,
   Link as LinkIcon,
-  LogOut,
 } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import {
@@ -45,14 +44,12 @@ interface Integration {
 
 export default function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const { theme, setTheme } = useTheme();
   const [linkedinIntegration, setLinkedinIntegration] = useState<Integration | null>(null);
   const [loading, setLoading] = useState(true);
   const [disconnecting, setDisconnecting] = useState(false);
   const [showDisconnectDialog, setShowDisconnectDialog] = useState(false);
-  const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -155,15 +152,6 @@ export default function Settings() {
     }
   };
 
-  const handleSignOut = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      toast({ title: "Error", description: "Error signing out", variant: "destructive" });
-    } else {
-      navigate("/auth");
-    }
-  };
-
   if (loading) {
     return (
       <AppLayout>
@@ -178,7 +166,7 @@ export default function Settings() {
     <AppLayout>
       <div className="flex h-full">
         {/* Settings Sidebar */}
-        <aside className="w-64 border-r bg-card/50 p-6 space-y-6 hidden md:block">
+        <aside className="w-64 border-r bg-card/50 p-6 space-y-6">
           <div className="flex items-center gap-2 mb-6">
             <SettingsIcon className="h-5 w-5" />
             <h2 className="text-lg font-semibold">Settings</h2>
@@ -207,12 +195,6 @@ export default function Settings() {
               <div className="flex items-center gap-2">
                 <Monitor className="h-4 w-4" />
                 <span className="text-sm font-medium">Appearance</span>
-              </div>
-            </a>
-            <a href="#sign-out" className="block px-3 py-2 rounded-lg hover:bg-muted transition-colors">
-              <div className="flex items-center gap-2">
-                <LogOut className="h-4 w-4" />
-                <span className="text-sm font-medium">Sign Out</span>
               </div>
             </a>
           </nav>
@@ -406,43 +388,10 @@ export default function Settings() {
                 </CardContent>
               </Card>
             </section>
-
-            <Separator />
-
-            {/* Sign Out Section */}
-            <section id="sign-out" className="scroll-mt-8">
-              <div className="mb-6">
-                <h2 className="text-2xl font-semibold mb-2">Sign Out</h2>
-                <p className="text-muted-foreground">Sign out of your account</p>
-              </div>
-
-              <Card className="border-destructive/20">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <LogOut className="h-5 w-5" />
-                    Sign Out
-                  </CardTitle>
-                  <CardDescription>
-                    You will be redirected to the login page after signing out.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button
-                    variant="destructive"
-                    onClick={() => setShowSignOutDialog(true)}
-                    className="gap-2"
-                  >
-                    <LogOut className="h-4 w-4" />
-                    Sign Out
-                  </Button>
-                </CardContent>
-              </Card>
-            </section>
           </div>
         </main>
       </div>
 
-      {/* Disconnect LinkedIn Dialog */}
       <AlertDialog open={showDisconnectDialog} onOpenChange={setShowDisconnectDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -455,24 +404,6 @@ export default function Settings() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleDisconnect} disabled={disconnecting}>
               {disconnecting ? 'Disconnecting...' : 'Disconnect'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Sign Out Confirmation Dialog */}
-      <AlertDialog open={showSignOutDialog} onOpenChange={setShowSignOutDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Sign out?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to sign out of your account?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleSignOut}>
-              Sign Out
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

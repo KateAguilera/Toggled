@@ -27,9 +27,6 @@ import {
   Moon,
   Sun,
   Trash2,
-  Calendar,
-  Sparkles,
-  LogOut,
 } from "lucide-react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useTheme } from "next-themes";
@@ -42,7 +39,7 @@ interface WorkspaceSidebarProps {
   collapsible?: "none" | "offcanvas" | "icon";
 }
 
-export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: WorkspaceSidebarProps) {
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
@@ -63,7 +60,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
   };
 
   const handleDeleteWorkspace = async (workspaceId: string, workspaceName: string, event: React.MouseEvent) => {
-    event.stopPropagation();
+    event.stopPropagation(); // Prevent workspace selection
     
     if (!confirm(`Are you sure you want to delete "${workspaceName}"? This action cannot be undone.`)) {
       return;
@@ -79,6 +76,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
 
       toast({ title: "Success", description: `"${workspaceName}" deleted successfully` });
       
+      // If deleted workspace was active, switch to another one
       if (currentWorkspace?.id === workspaceId && workspaces.length > 1) {
         const nextWorkspace = workspaces.find(w => w.id !== workspaceId);
         if (nextWorkspace) {
@@ -101,27 +99,23 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
       icon: LayoutDashboard,
     },
     {
+      title: "Campaigns",
+      path: workspaceBasePath ? `${workspaceBasePath}/home` : null,
+      matchPath: "/home",
+      icon: LayoutDashboard,
+      requiresWorkspace: true,
+    },
+    {
       title: "Brand DNA",
-      path: workspaceBasePath ? `${workspaceBasePath}/brand-dna` : "/brand-dna",
+      path: workspaceBasePath ? `${workspaceBasePath}/brand-dna` : null,
       matchPath: "/brand-dna",
       icon: Dna,
-    },
-    {
-      title: "Create",
-      path: "/create",
-      matchPath: "/create",
-      icon: Sparkles,
-    },
-    {
-      title: "Calendar",
-      path: "/calendar",
-      matchPath: "/calendar",
-      icon: Calendar,
+      requiresWorkspace: true,
     },
     {
       title: "Settings",
-      path: "/settings",
-      matchPath: "/settings",
+      path: "/workspace-settings",
+      matchPath: "/workspace-settings",
       icon: Settings,
     },
   ];
@@ -129,36 +123,47 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
   return (
     <Sidebar
       collapsible={collapsible}
-      style={{ "--sidebar-width": "180px" } as React.CSSProperties}
-      className="w-[180px] rounded-xl border border-border/60 bg-background py-5 px-2 shadow-[var(--shadow-lg)] overflow-auto
+      style={{ "--sidebar-width": "140px" } as React.CSSProperties}
+      className="w-[140px] rounded-[20px] border border-border/60 bg-white py-5 px-[5px] shadow-[var(--shadow-lg)] overflow-auto
         group-data-[collapsible=offcanvas]:w-0
         group-data-[collapsible=offcanvas]:px-0
         group-data-[collapsible=offcanvas]:py-0
         group-data-[collapsible=offcanvas]:border-0
         group-data-[collapsible=offcanvas]:shadow-none
         group-data-[collapsible=offcanvas]:bg-transparent
-        [&_[data-sidebar=sidebar]]:rounded-xl
-        [&_[data-sidebar=sidebar]]:bg-background
+        [&_[data-sidebar=sidebar]]:rounded-[20px]
+        [&_[data-sidebar=sidebar]]:bg-white
         [&_[data-sidebar=sidebar]]:border
         [&_[data-sidebar=sidebar]]:border-border/60
         [&_[data-sidebar=sidebar]]:shadow-[var(--shadow-lg)]
         [&_[data-sidebar=sidebar]]:py-5
-        [&_[data-sidebar=sidebar]]:px-2
+        [&_[data-sidebar=sidebar]]:px-[5px]
       "
       variant="floating"
     >
       <SidebarHeader>
-        <SidebarMenu className="gap-0.5 items-center">
+        <SidebarMenu className="gap-6 items-center">
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
-                  className="w-full h-9 justify-between gap-2 px-2.5 text-sm font-medium"
+                  size="lg"
+                  className="w-[104px] h-[80px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[state=open]:bg-primary data-[state=open]:text-primary-foreground flex-col items-center justify-center gap-2 text-center mx-auto"
                 >
-                  <span className="truncate font-medium">
-                    {currentWorkspace?.name || "Select Workspace"}
-                  </span>
-                  <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+                  <div className="flex aspect-square size-[30px] items-center justify-center rounded-[8px] bg-primary text-primary-foreground">
+                    <Briefcase className="size-4" />
+                  </div>
+                  <div className="grid text-center text-sm leading-tight">
+                    <span className="truncate font-semibold max-w-[84px] mx-auto">
+                      {currentWorkspace?.name || "Select Workspace"}
+                    </span>
+                    <span className="truncate text-xs max-w-[84px] mx-auto">
+                      {workspaces.length > 1
+                        ? `${workspaces.length} workspaces`
+                        : "Free Plan"}
+                    </span>
+                  </div>
+                  <ChevronsUpDown className="size-4" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -207,13 +212,12 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
             </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="mt-2 border-b border-border/40" />
       </SidebarHeader>
-
       <SidebarContent>
-        <SidebarMenu className="gap-0.5 items-center">
+        <SidebarMenu className="gap-6 items-center">
           {menuItems.map((item) => {
-            const resolvedPath = item.path;
+            const disabled = item.requiresWorkspace && !workspaceBasePath;
+            const resolvedPath = disabled ? location.pathname : (item.path ?? location.pathname);
             const isActive = item.matchPath
               ? location.pathname.includes(item.matchPath)
               : location.pathname === resolvedPath;
@@ -224,10 +228,21 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
                   asChild
                   isActive={isActive}
                   tooltip={item.title}
-                  className="w-full h-9 px-2.5 text-sm text-foreground hover:bg-muted data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-medium"
+                  size="lg"
+                  className="w-[104px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                 >
-                  <Link to={resolvedPath}>
-                    <item.icon className="size-4" />
+                  <Link
+                    to={resolvedPath}
+                    onClick={(event) => {
+                      if (disabled) {
+                        event.preventDefault();
+                        toast({ title: "Error", description: "Create or select a workspace first", variant: "destructive" });
+                      }
+                    }}
+                    className={disabled ? "opacity-60 cursor-not-allowed" : undefined}
+                    aria-disabled={disabled}
+                  >
+                    <item.icon />
                     <span>{item.title}</span>
                   </Link>
                 </SidebarMenuButton>
@@ -235,37 +250,22 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
             );
           })}
         </SidebarMenu>
-      </SidebarContent>
-
-      <SidebarFooter>
-        <SidebarMenu className="gap-0.5 items-center">
-          {/* Dark mode toggle */}
+        <SidebarMenu className="gap-6 items-center">
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={toggleTheme}
-              tooltip={theme === "dark" ? "Light Mode" : "Dark Mode"}
-              className="w-full h-9 px-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+              size="lg"
+              className="w-[104px] h-[80px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-2 text-center mx-auto"
             >
-              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              <span>{theme === "dark" ? "Light" : "Dark"}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-
-          {/* Logout button */}
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              onClick={handleSignOut}
-              tooltip="Sign Out"
-              className="w-full h-9 px-2.5 text-sm text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            >
-              <LogOut className="size-4" />
-              <span>Sign Out</span>
+              {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
+              <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-      </SidebarFooter>
-
+      </SidebarContent>
+      <SidebarFooter />
       <SidebarRail />
     </Sidebar>
   );
 }
+

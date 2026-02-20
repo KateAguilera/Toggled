@@ -113,17 +113,37 @@ export default function Dashboard() {
     }
   };
 
-  const fetchPostSuggestions = async () => {
+  const fetchPostSuggestions = async (forceRefresh?: boolean) => {
     if (!currentWorkspace) return;
-    
+
+    const CACHE_KEY = `suggestions_${currentWorkspace.id}`;
+    const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+    if (!forceRefresh) {
+      const cached = localStorage.getItem(CACHE_KEY);
+      if (cached) {
+        try {
+          const { suggestions: cachedSuggestions, timestamp } = JSON.parse(cached);
+          if (Date.now() - timestamp < CACHE_TTL && cachedSuggestions?.length > 0) {
+            setSuggestions(cachedSuggestions);
+            return; // Use cache, skip API call
+          }
+        } catch {}
+      }
+    }
+
     setLoadingSuggestions(true);
     try {
       const { data, error } = await supabase.functions.invoke('generate-post-suggestions', {
         body: { workspace_id: currentWorkspace.id }
       });
-      
+
       if (error) throw error;
       setSuggestions(data?.suggestions || []);
+      localStorage.setItem(CACHE_KEY, JSON.stringify({
+        suggestions: data?.suggestions || [],
+        timestamp: Date.now()
+      }));
     } catch (error: any) {
       console.error("Suggestions error:", error);
       setSuggestions([]);
@@ -347,7 +367,7 @@ export default function Dashboard() {
               <h2 className="text-xl font-semibold">AI Post Suggestions</h2>
             </div>
             <Button 
-              onClick={fetchPostSuggestions} 
+              onClick={() => fetchPostSuggestions(true)} 
               variant="outline" 
               size="sm"
               disabled={loadingSuggestions}

@@ -27,6 +27,9 @@ import {
   Moon,
   Sun,
   Trash2,
+  Calendar,
+  Sparkles,
+  LogOut,
 } from "lucide-react";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useTheme } from "next-themes";
@@ -39,7 +42,7 @@ interface WorkspaceSidebarProps {
   collapsible?: "none" | "offcanvas" | "icon";
 }
 
-export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" }: WorkspaceSidebarProps) {
   const { workspaces, currentWorkspace, selectWorkspace } = useWorkspace();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
@@ -60,7 +63,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: Wo
   };
 
   const handleDeleteWorkspace = async (workspaceId: string, workspaceName: string, event: React.MouseEvent) => {
-    event.stopPropagation(); // Prevent workspace selection
+    event.stopPropagation();
     
     if (!confirm(`Are you sure you want to delete "${workspaceName}"? This action cannot be undone.`)) {
       return;
@@ -76,7 +79,6 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: Wo
 
       toast({ title: "Success", description: `"${workspaceName}" deleted successfully` });
       
-      // If deleted workspace was active, switch to another one
       if (currentWorkspace?.id === workspaceId && workspaces.length > 1) {
         const nextWorkspace = workspaces.find(w => w.id !== workspaceId);
         if (nextWorkspace) {
@@ -99,23 +101,28 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: Wo
       icon: LayoutDashboard,
     },
     {
-      title: "Campaigns",
-      path: workspaceBasePath ? `${workspaceBasePath}/home` : null,
-      matchPath: "/home",
-      icon: LayoutDashboard,
-      requiresWorkspace: true,
-    },
-    {
       title: "Brand DNA",
-      path: workspaceBasePath ? `${workspaceBasePath}/brand-dna` : null,
+      // Use workspace-scoped path when available, fall back to global route
+      path: workspaceBasePath ? `${workspaceBasePath}/brand-dna` : "/brand-dna",
       matchPath: "/brand-dna",
       icon: Dna,
-      requiresWorkspace: true,
+    },
+    {
+      title: "Create",
+      path: "/create",
+      matchPath: "/create",
+      icon: Sparkles,
+    },
+    {
+      title: "Calendar",
+      path: "/calendar",
+      matchPath: "/calendar",
+      icon: Calendar,
     },
     {
       title: "Settings",
-      path: "/workspace-settings",
-      matchPath: "/workspace-settings",
+      path: "/settings",
+      matchPath: "/settings",
       icon: Settings,
     },
   ];
@@ -213,11 +220,11 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: Wo
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
+
       <SidebarContent>
-        <SidebarMenu className="gap-6 items-center">
+        <SidebarMenu className="gap-4 items-center">
           {menuItems.map((item) => {
-            const disabled = item.requiresWorkspace && !workspaceBasePath;
-            const resolvedPath = disabled ? location.pathname : (item.path ?? location.pathname);
+            const resolvedPath = item.path;
             const isActive = item.matchPath
               ? location.pathname.includes(item.matchPath)
               : location.pathname === resolvedPath;
@@ -231,17 +238,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: Wo
                   size="lg"
                   className="w-[104px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                 >
-                  <Link
-                    to={resolvedPath}
-                    onClick={(event) => {
-                      if (disabled) {
-                        event.preventDefault();
-                        toast({ title: "Error", description: "Create or select a workspace first", variant: "destructive" });
-                      }
-                    }}
-                    className={disabled ? "opacity-60 cursor-not-allowed" : undefined}
-                    aria-disabled={disabled}
-                  >
+                  <Link to={resolvedPath}>
                     <item.icon />
                     <span>{item.title}</span>
                   </Link>
@@ -250,22 +247,39 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "none" }: Wo
             );
           })}
         </SidebarMenu>
-        <SidebarMenu className="gap-6 items-center">
+      </SidebarContent>
+
+      <SidebarFooter>
+        <SidebarMenu className="gap-3 items-center">
+          {/* Dark mode toggle */}
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={toggleTheme}
-              size="lg"
-              className="w-[104px] h-[80px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-2 text-center mx-auto"
+              size="sm"
+              tooltip={theme === "dark" ? "Light Mode" : "Dark Mode"}
+              className="w-[104px] bg-[rgba(230,238,255,0.46)] text-[#101214] border border-sidebar-border/40 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-1 text-center mx-auto"
             >
-              {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
-              <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
+              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+              <span className="text-xs">{theme === "dark" ? "Light" : "Dark"}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+
+          {/* Logout button */}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={handleSignOut}
+              size="sm"
+              tooltip="Sign Out"
+              className="w-[104px] bg-[rgba(255,230,230,0.46)] text-destructive border border-destructive/20 shadow-[var(--shadow-sm)] flex-col items-center justify-center gap-1 text-center mx-auto hover:bg-destructive/10"
+            >
+              <LogOut className="size-4" />
+              <span className="text-xs">Sign Out</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
-      </SidebarContent>
-      <SidebarFooter />
+      </SidebarFooter>
+
       <SidebarRail />
     </Sidebar>
   );
 }
-

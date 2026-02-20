@@ -12,7 +12,7 @@ interface AppLayoutProps {
   sidebarUseCookie?: boolean;
 }
 
-export function AppLayout({ children, header, sidebarCollapsible = "none", sidebarDefaultOpen = true, sidebarUseCookie = true }: AppLayoutProps) {
+export function AppLayout({ children, header, sidebarCollapsible = "offcanvas", sidebarDefaultOpen = true, sidebarUseCookie = true }: AppLayoutProps) {
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   return (

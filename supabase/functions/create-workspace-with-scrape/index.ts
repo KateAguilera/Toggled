@@ -639,14 +639,51 @@ Deno.serve(async (req) => {
       warnings.push(`Workspace created but brand settings failed to save: ${brandError.message}`);
     }
 
+    // Include scraped images in response
+    const scrapedImages = scraped?.images || [];
+    const scrapedLogos = scraped?.potentialLogos || [];
+
+    // Insert brand_assets row
+    try {
+      const { error: assetsError } = await supabase
+        .from('brand_assets')
+        .insert({
+          workspace_id: workspace.id,
+          logo_url: brandPayload.logo_url,
+          images: scrapedImages.map(img => img.src).slice(0, 10),
+          fonts: [],
+          colours: colours,
+        });
+      if (assetsError) {
+        warnings.push(`Brand assets failed to save: ${assetsError.message}`);
+      }
+    } catch (assetsErr) {
+      warnings.push(`Brand assets insert error: ${assetsErr instanceof Error ? assetsErr.message : String(assetsErr)}`);
+    }
+
+    // Insert brand_voice row
+    try {
+      const { error: voiceError } = await supabase
+        .from('brand_voice')
+        .insert({
+          workspace_id: workspace.id,
+          tone: brandPayload.tone_of_voice,
+          bio: brandPayload.summary,
+          keywords: brandPayload.values || [],
+          audience: brandPayload.audience,
+          competitors: [],
+        });
+      if (voiceError) {
+        warnings.push(`Brand voice failed to save: ${voiceError.message}`);
+      }
+    } catch (voiceErr) {
+      warnings.push(`Brand voice insert error: ${voiceErr instanceof Error ? voiceErr.message : String(voiceErr)}`);
+    }
+
     const success = !brandError && warnings.length === 0;
     const message = success
       ? 'Workspace created and brand details captured.'
       : 'Workspace created. Please complete Brand DNA manually.';
-
-    // Include scraped images in response
-    const scrapedImages = scraped?.images || [];
-    const scrapedLogos = scraped?.potentialLogos || [];
     
     console.log(`[create-workspace-with-scrape] Returning ${scrapedImages.length} images, ${scrapedLogos.length} logos`);
 

@@ -224,11 +224,10 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
                   asChild
                   isActive={isActive}
                   tooltip={item.title}
-                  size="default"
-                  className="w-full text-foreground hover:bg-accent data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
+                  className="w-full h-9 px-2.5 text-sm text-foreground hover:bg-muted data-[active=true]:bg-primary/10 data-[active=true]:text-primary data-[active=true]:font-medium"
                 >
                   <Link to={resolvedPath}>
-                    <item.icon />
+                    <item.icon className="size-4" />
                     <span>{item.title}</span>
                   </Link>
                 </SidebarMenuButton>

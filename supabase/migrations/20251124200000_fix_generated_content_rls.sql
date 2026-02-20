@@ -5,6 +5,7 @@
 DROP POLICY IF EXISTS "Users can view their own generated content" ON public.generated_content;
 DROP POLICY IF EXISTS "Users can insert their own generated content" ON public.generated_content;
 DROP POLICY IF EXISTS "Admins can view all generated content" ON public.generated_content;
+
 -- Create new policies based on workspace ownership
 CREATE POLICY "Users can view content from their workspaces"
   ON public.generated_content FOR SELECT
@@ -15,6 +16,7 @@ CREATE POLICY "Users can view content from their workspaces"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Users can insert content to their workspaces"
   ON public.generated_content FOR INSERT
   WITH CHECK (
@@ -24,6 +26,7 @@ CREATE POLICY "Users can insert content to their workspaces"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Users can update content in their workspaces"
   ON public.generated_content FOR UPDATE
   USING (
@@ -33,6 +36,7 @@ CREATE POLICY "Users can update content in their workspaces"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Users can delete content from their workspaces"
   ON public.generated_content FOR DELETE
   USING (
@@ -42,3 +46,4 @@ CREATE POLICY "Users can delete content from their workspaces"
       AND workspaces.owner_id = auth.uid()
     )
   );
+

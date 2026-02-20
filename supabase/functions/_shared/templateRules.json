@@ -1,0 +1,15 @@
+{
+  "airdrop_notification": {
+    "copyRules": {
+      "header_text": { "exactWords": 3 },
+      "description_text": { "maxChars": 60 },
+      "cta_text": { "maxWords": 2 }
+    },
+    "imageRules": {
+      "style": "AirDrop-style reveal, clean, modern, premium",
+      "subject": "beauty result relevant to the industry",
+      "avoid": ["text", "logos", "watermarks"]
+    }
+  }
+}
+

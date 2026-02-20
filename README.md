@@ -60,6 +60,26 @@ This project is built with:
 - shadcn-ui
 - Tailwind CSS
 
+## Supabase setup
+
+This app calls Supabase Edge Functions (for example, `create-workspace-with-scrape`) during workspace creation. Configure Supabase before running locally:
+
+1. Copy `env.example` to a local `.env` (or `.env.local`) in the project root.
+2. Set:
+   - `VITE_SUPABASE_URL=https://<your-project-id>.supabase.co`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY=<your-supabase-publishable/anon key>`
+3. Restart the dev server after changing these values so Vite picks them up.
+
+Troubleshooting connectivity:
+- From the browser dev console you can run a quick check:
+  ```
+  import { testEdgeFunctionConnection } from "@/actions/edgeFunctions";
+  testEdgeFunctionConnection("create-workspace-with-scrape")
+    .then(console.log)
+    .catch(console.error);
+  ```
+- A successful OPTIONS call should return status 200. If it fails, recheck `VITE_SUPABASE_URL`, your network access to Supabase, and that the edge functions are deployed.
+
 ## How can I deploy this project?
 
 Simply open [Lovable](https://lovable.dev/projects/dfbe1f6a-b8b9-4ff2-819f-aec017af9823) and click on Share -> Publish.

@@ -24,10 +24,13 @@ CREATE TABLE IF NOT EXISTS public.segmented_creatives (
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
+
 CREATE INDEX idx_segmented_creatives_workspace ON public.segmented_creatives(workspace_id);
 CREATE INDEX idx_segmented_creatives_status ON public.segmented_creatives(segmentation_status);
+
 -- Enable RLS
 ALTER TABLE public.segmented_creatives ENABLE ROW LEVEL SECURITY;
+
 -- RLS policies
 CREATE POLICY "Users can view their workspace creatives"
   ON public.segmented_creatives FOR SELECT
@@ -38,6 +41,7 @@ CREATE POLICY "Users can view their workspace creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Users can insert to their workspaces"
   ON public.segmented_creatives FOR INSERT
   WITH CHECK (
@@ -47,6 +51,7 @@ CREATE POLICY "Users can insert to their workspaces"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Users can update their workspace creatives"
   ON public.segmented_creatives FOR UPDATE
   USING (
@@ -56,6 +61,7 @@ CREATE POLICY "Users can update their workspace creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Users can delete their workspace creatives"
   ON public.segmented_creatives FOR DELETE
   USING (
@@ -65,3 +71,7 @@ CREATE POLICY "Users can delete their workspace creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
+
+
+

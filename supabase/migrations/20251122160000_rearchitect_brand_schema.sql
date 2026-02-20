@@ -15,8 +15,10 @@ CREATE TABLE IF NOT EXISTS public.brand_settings (
     updated_at TIMESTAMPTZ DEFAULT now(),
     CONSTRAINT brand_settings_workspace_id_key UNIQUE (workspace_id)
 );
+
 -- Add RLS policies for brand_settings
 ALTER TABLE public.brand_settings ENABLE ROW LEVEL SECURITY;
+
 CREATE POLICY "Users can view brand settings for their workspaces"
     ON public.brand_settings FOR SELECT
     USING (
@@ -26,6 +28,7 @@ CREATE POLICY "Users can view brand settings for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
+
 CREATE POLICY "Users can insert brand settings for their workspaces"
     ON public.brand_settings FOR INSERT
     WITH CHECK (
@@ -35,6 +38,7 @@ CREATE POLICY "Users can insert brand settings for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
+
 CREATE POLICY "Users can update brand settings for their workspaces"
     ON public.brand_settings FOR UPDATE
     USING (
@@ -44,6 +48,7 @@ CREATE POLICY "Users can update brand settings for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
+
 CREATE POLICY "Users can delete brand settings for their workspaces"
     ON public.brand_settings FOR DELETE
     USING (
@@ -53,14 +58,15 @@ CREATE POLICY "Users can delete brand settings for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
+
 -- Update generated_content table
 ALTER TABLE public.generated_content 
 ADD COLUMN IF NOT EXISTS content_type TEXT DEFAULT 'social_post',
 ADD COLUMN IF NOT EXISTS content_text TEXT, -- Generic text field for non-social content
-ADD COLUMN IF NOT EXISTS meta_data JSONB DEFAULT '{}'::jsonb;
--- For any extra data
+ADD COLUMN IF NOT EXISTS meta_data JSONB DEFAULT '{}'::jsonb; -- For any extra data
 
 -- Make brand_id nullable since we are moving to workspace-based brand settings
 ALTER TABLE public.generated_content ALTER COLUMN brand_id DROP NOT NULL;
+
 -- Ensure workspace_id is indexed for performance
 CREATE INDEX IF NOT EXISTS idx_generated_content_workspace_id ON public.generated_content(workspace_id);

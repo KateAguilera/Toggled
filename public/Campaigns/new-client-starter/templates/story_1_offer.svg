@@ -1,0 +1,29 @@
+<svg width="1080" height="1920" viewBox="0 0 1080 1920" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1920" fill="#F5F5F5"/>
+<g id="story_1_offer" clip-path="url(#clip0_0_1)">
+<path id="Image" d="M1080 0H0V1920H1080V0Z" fill="#1C1C1C"/>
+<path id="Vector" d="M1080 0H0V1920H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<text id="Text 1" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="18" letter-spacing="0em"><tspan x="496.406" y="249.545">EST. 2025 </tspan></text>
+<text id="new vibes" fill="#F0F0F0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="220" font-style="italic" letter-spacing="0em"><tspan x="322.541" y="522.5">new&#10;</tspan><tspan x="263.137" y="747.5">vibes </tspan></text>
+<g id="Group">
+<path id="Vector_2" d="M700 860H380C357.909 860 340 877.909 340 900C340 922.091 357.909 940 380 940H700C722.091 940 740 922.091 740 900C740 877.909 722.091 860 700 860Z" fill="white" fill-opacity="0.1" stroke="white"/>
+<text id="Subheading" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="471.844" y="914.136">20% OFF </tspan></text>
+</g>
+<g id="Group_2">
+<path id="Vector_3" d="M540 1550V1590M540 1590L525 1575M540 1590L555 1575" stroke="white" stroke-width="2"/>
+<text id="CTA" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="40" font-style="italic" letter-spacing="0em"><tspan x="431.758" y="1518.55">tap to book </tspan></text>
+<path id="Vector_4" opacity="0.5" d="M680 1570H400C394.477 1570 390 1574.48 390 1580V1640C390 1645.52 394.477 1650 400 1650H680C685.523 1650 690 1645.52 690 1640V1580C690 1574.48 685.523 1570 680 1570Z" stroke="#666666" stroke-width="2" stroke-dasharray="10 10"/>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="0" x2="540" y2="1920" gradientUnits="userSpaceOnUse">
+<stop stop-color="#111111" stop-opacity="0.6"/>
+<stop offset="0.4" stop-color="#111111" stop-opacity="0"/>
+<stop offset="0.6" stop-color="#111111" stop-opacity="0"/>
+<stop offset="1" stop-opacity="0.95"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1920" fill="white"/>
+</clipPath>
+</defs>
+</svg>

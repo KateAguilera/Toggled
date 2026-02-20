@@ -10,6 +10,7 @@ ADD COLUMN IF NOT EXISTS strip_5 TEXT,
 ADD COLUMN IF NOT EXISTS strip_6 TEXT,
 ADD COLUMN IF NOT EXISTS strip_7 TEXT,
 ADD COLUMN IF NOT EXISTS strip_8 TEXT;
+
 -- Add comment explaining the columns
 COMMENT ON COLUMN public.creatives.strip_1 IS 'Customizable text for tear-off strip 1';
 COMMENT ON COLUMN public.creatives.strip_2 IS 'Customizable text for tear-off strip 2';
@@ -19,3 +20,6 @@ COMMENT ON COLUMN public.creatives.strip_5 IS 'Customizable text for tear-off st
 COMMENT ON COLUMN public.creatives.strip_6 IS 'Customizable text for tear-off strip 6';
 COMMENT ON COLUMN public.creatives.strip_7 IS 'Customizable text for tear-off strip 7';
 COMMENT ON COLUMN public.creatives.strip_8 IS 'Customizable text for tear-off strip 8';
+
+
+

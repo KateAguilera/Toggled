@@ -1,0 +1,28 @@
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="post_2_includes" clip-path="url(#clip0_0_1)">
+<path id="Primary" d="M1080 0H0V1350H1080V0Z" fill="#1C1C1C"/>
+<text id="Heading" fill="#F0F0F0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="180" font-style="italic" letter-spacing="0em"><tspan x="212.695" y="244.455">the edit </tspan></text>
+<text id="Subheading" fill="#999999" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="20" letter-spacing="0em"><tspan x="442.305" y="319.273">Full Service Package </tspan></text>
+<g id="Group">
+<text id="text 1" fill="#E0E0E0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="499.136">CONSULTATION </tspan></text>
+<path id="Vector" d="M140 520H940" stroke="#333333"/>
+<text id="incl." fill="#999999" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" font-style="italic" letter-spacing="0em"><tspan x="879.406" y="499.136">incl.</tspan></text>
+<text id="Text 2" fill="#E0E0E0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="619.136">PRECISION CUT </tspan></text>
+<path id="Vector_2" d="M140 640H940" stroke="#333333"/>
+<text id="incl._2" fill="#999999" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" font-style="italic" letter-spacing="0em"><tspan x="879.406" y="619.136">incl.</tspan></text>
+<text id="Text 3" fill="#E0E0E0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="739.136">GLOSS TREATMENT </tspan></text>
+<path id="Vector_3" d="M140 760H940" stroke="#333333"/>
+<text id="incl._3" fill="#999999" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" font-style="italic" letter-spacing="0em"><tspan x="879.406" y="739.136">incl.</tspan></text>
+<text id="Text 4" fill="#E0E0E0" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" letter-spacing="0em"><tspan x="140" y="859.136">STYLE &#38; FINISH </tspan></text>
+<path id="Vector_4" d="M140 880H940" stroke="#333333"/>
+<text id="incl._4" fill="#999999" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" font-style="italic" letter-spacing="0em"><tspan x="879.406" y="859.136">incl.</tspan></text>
+</g>
+<path id="Image" d="M690 950H390V1250H690V950Z" fill="#333333"/>
+</g>
+<defs>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>

@@ -8,10 +8,13 @@ CREATE TABLE IF NOT EXISTS public.campaigns (
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
+
 -- Create index for efficient workspace queries
 CREATE INDEX idx_campaigns_workspace ON public.campaigns(workspace_id, created_at DESC);
+
 -- Enable RLS
 ALTER TABLE public.campaigns ENABLE ROW LEVEL SECURITY;
+
 -- RLS policies: Workspace owners can manage campaigns
 CREATE POLICY "Workspace owners can view campaigns"
   ON public.campaigns FOR SELECT
@@ -22,6 +25,7 @@ CREATE POLICY "Workspace owners can view campaigns"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Workspace owners can insert campaigns"
   ON public.campaigns FOR INSERT
   WITH CHECK (
@@ -31,6 +35,7 @@ CREATE POLICY "Workspace owners can insert campaigns"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Workspace owners can update campaigns"
   ON public.campaigns FOR UPDATE
   USING (
@@ -40,6 +45,7 @@ CREATE POLICY "Workspace owners can update campaigns"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
 CREATE POLICY "Workspace owners can delete campaigns"
   ON public.campaigns FOR DELETE
   USING (
@@ -49,3 +55,7 @@ CREATE POLICY "Workspace owners can delete campaigns"
       AND workspaces.owner_id = auth.uid()
     )
   );
+
+
+
+

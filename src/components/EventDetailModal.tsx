@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+import { useToast } from "@/hooks/use-toast";
 import { Calendar, Clock, Loader2, Trash2, Instagram, Facebook, Linkedin } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ const PLATFORM_ICONS: Record<string, any> = {
 };
 
 export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onStatusChange }: EventDetailModalProps) {
+  const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [editDate, setEditDate] = useState(format(event.start, "yyyy-MM-dd"));
@@ -50,13 +51,13 @@ export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onS
 
       if (error) throw error;
 
-      toast.success("Schedule updated successfully");
+      toast({ title: "Success", description: "Schedule updated successfully" });
       setEditing(false);
       onUpdate();
       onClose();
     } catch (error: any) {
       console.error("Error updating schedule:", error);
-      toast.error("Failed to update schedule");
+      toast({ title: "Error", description: "Failed to update schedule", variant: "destructive" });
     } finally {
       setLoading(false);
     }

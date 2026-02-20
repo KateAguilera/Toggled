@@ -1,0 +1,22 @@
+<svg width="1080" height="1350" viewBox="0 0 1080 1350" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="1080" height="1350" fill="#F5F5F5"/>
+<g id="post_1_offer" clip-path="url(#clip0_0_1)">
+<path id="Image" d="M1080 0H0V1350H1080V0Z" fill="#E5E5E5"/>
+<path id="Primary" d="M1080 0H0V1350H1080V0Z" fill="url(#paint0_linear_0_1)"/>
+<text id="Header" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="110" font-weight="bold" letter-spacing="0em"><tspan x="185.095" y="296.5">NEW CLIENT &#10;</tspan><tspan x="316.525" y="429.5">ENERGY </tspan></text>
+<text id="Subheader" fill="white" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="40" letter-spacing="0em"><tspan x="277.363" y="498.545">20% OFF YOUR FIRST VISIT </tspan></text>
+<g id="cta_button">
+<path id="Vector" d="M665 1150H415C387.386 1150 365 1172.39 365 1200C365 1227.61 387.386 1250 415 1250H665C692.614 1250 715 1227.61 715 1200C715 1172.39 692.614 1150 665 1150Z" fill="white"/>
+<text id="CTA" fill="black" xml:space="preserve" style="white-space: pre" font-family="Inter" font-size="32" font-weight="bold" letter-spacing="0em"><tspan x="449.234" y="1211.14">BOOK NOW </tspan></text>
+</g>
+</g>
+<defs>
+<linearGradient id="paint0_linear_0_1" x1="540" y1="675" x2="540" y2="1350" gradientUnits="userSpaceOnUse">
+<stop stop-opacity="0"/>
+<stop offset="1" stop-opacity="0.8"/>
+</linearGradient>
+<clipPath id="clip0_0_1">
+<rect width="1080" height="1350" fill="white"/>
+</clipPath>
+</defs>
+</svg>

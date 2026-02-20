@@ -1,0 +1,213 @@
+{
+    "id": "new-client-starter",
+    "name": "New Client Starter",
+    "description": "Convert first-time clients into bookings with a simple intro offer and clear CTAs. Perfect for launching new client promotions.",
+    "useCases": ["New client acquisition", "First-time booking offers", "Intro promotions", "Seasonal campaigns"],
+    "bestFor": "Hair & nail salons targeting new clients with limited-time offers",
+    "industries": ["hair", "nails"],
+    "version": 4,
+  
+    "formats": {
+      "post": { "size": "1080x1350" },
+      "story": { "size": "1080x1920" }
+    },
+  
+    "brief": {
+      "campaignType": "New Client Starter",
+      "goal": "Convert new clients into bookings with a simple intro offer and clear CTA.",
+      "audiences": {
+        "hair": "Hair clients booking for a refresh (cut/colour/gloss/shine). Keep it modern and premium.",
+        "nails": "Nail clients booking for a fresh set (BIAB/gel/extensions). Keep it clean, glossy, minimal."
+      },
+      "tone": ["modern", "premium", "short", "confident", "minimal"],
+      "ctaPreference": ["Book now", "Tap to book", "DM START"],
+      "postIntents": {
+        "post_1_offer": "Announce the new client offer. Big punchy headline + simple offer subheading.",
+        "post_2_includes": "Explain what’s included in the starter package (4 lines).",
+        "post_3_proof": "Social proof / results. Before/after vibe and an action CTA.",
+        "post_4_lastcall": "Urgency. Limited slots / offer ending.",
+        "story_1_offer": "Fast offer reminder. Very short subheading."
+      },
+      "copyRules": [
+        "Write for first-time clients (new clients).",
+        "Avoid long sentences. Use short phrases.",
+        "Never exceed template constraints.",
+        "Use \\n for multi-line headline templates and the includes list template."
+      ]
+    },
+  
+    "generationRules": {
+      "default": {
+        "strategy": "generate_within_constraints",
+        "fallbackIfOverLimit": "rewrite_shorter",
+        "newlineToken": "\\n"
+      }
+    },
+  
+    "constraints": {
+      "byTemplate": {
+        "post_1_offer": {
+          "headline": { "maxLines": 2, "maxCharsPerLine": 12, "requiresNewlines": true },
+          "subheading": { "maxLines": 1, "maxChars": 30 },
+          "cta": { "maxLines": 1, "maxChars": 12 }
+        },
+        "post_2_includes": {
+          "headline": { "maxLines": 1, "maxChars": 14 },
+          "subheading": { "maxLines": 1, "maxChars": 26 },
+          "text_1": { "maxLines": 4, "maxCharsPerLine": 16, "requiresNewlines": true }
+        },
+        "post_3_proof": {
+          "headline": { "maxLines": 1, "maxChars": 14 },
+          "subheading": { "maxLines": 1, "maxChars": 28 },
+          "cta": { "maxLines": 1, "maxChars": 12 }
+        },
+        "post_4_lastcall": {
+          "headline": { "maxLines": 2, "maxCharsPerLine": 10, "requiresNewlines": true },
+          "subheading": { "maxLines": 1, "maxChars": 26 },
+          "cta": { "maxLines": 1, "maxChars": 10 }
+        },
+        "story_1_offer": {
+          "headline": { "maxLines": 2, "maxCharsPerLine": 9, "requiresNewlines": true },
+          "subheading": { "maxLines": 1, "maxChars": 12 },
+          "cta": { "maxLines": 1, "maxChars": 12 }
+        }
+      }
+    },
+  
+    "templates": [
+      {
+        "id": "post_1_offer",
+        "format": "post",
+        "size": "1080x1350",
+        "file": "templates/post_1_offer.svg",
+        "fields": ["headline", "subheading", "cta", "image", "primary"]
+      },
+      {
+        "id": "post_2_includes",
+        "format": "post",
+        "size": "1080x1350",
+        "file": "templates/post_2_includes.svg",
+        "fields": ["headline", "subheading", "text_1", "image", "primary"]
+      },
+      {
+        "id": "post_3_proof",
+        "format": "post",
+        "size": "1080x1350",
+        "file": "templates/post_3_proof.svg",
+        "fields": ["headline", "subheading", "cta", "image_1", "image_2", "primary"],
+        "notes": "image_1 = BEFORE (left), image_2 = AFTER (right)"
+      },
+      {
+        "id": "post_4_lastcall",
+        "format": "post",
+        "size": "1080x1350",
+        "file": "templates/post_4_lastcall.svg",
+        "fields": ["headline", "subheading", "cta", "image", "primary"]
+      },
+      {
+        "id": "story_1_offer",
+        "format": "story",
+        "size": "1080x1920",
+        "file": "templates/story_1_offer.svg",
+        "fields": ["headline", "subheading", "cta", "image", "primary"]
+      }
+    ],
+  
+    "assets": {
+      "hair": {
+        "images": [
+          "assets/hair/images/hair_bg_01.jpg",
+          "assets/hair/images/hair_bg_02.jpg",
+          "assets/hair/images/hair_bg_03.jpg"
+        ]
+      },
+      "nails": {
+        "images": [
+          "assets/nails/images/nails_bg_01.jpg",
+          "assets/nails/images/nails_bg_02.jpg",
+          "assets/nails/images/nails_bg_03.jpg"
+        ]
+      }
+    },
+  
+    "uiOptions": {
+      "shared": {
+        "primary": ["#0F0F0F", "#111111", "#1A1A1A"],
+        "cta_caps": ["BOOK NOW", "TAP TO BOOK", "DM START"],
+        "cta_small": ["tap to book", "book now", "dm start"]
+      },
+  
+      "hair": {
+        "headline": {
+          "post_1_offer": ["NEW CLIENT\\nENERGY", "FRESH\\nSTART", "FIRST\\nVISIT", "NEW LOOK\\nLOADING", "GLOSSY\\nSEASON"],
+          "post_2_includes": ["the edit", "the refresh", "the reset", "the glow"],
+          "post_3_proof": ["transformation", "refreshed", "upgrade", "revival", "reset"],
+          "post_4_lastcall": ["final\\ncall", "last\\nchance", "ending\\nsoon", "closing\\ntonight"],
+          "story_1_offer": ["new\\nvibes", "fresh\\nstart", "book\\nnow", "new\\nseason"]
+        },
+        "subheading": {
+          "post_1_offer": ["20% off your first visit", "New clients welcome", "First visit offer"],
+          "post_2_includes": ["Full Service Package", "Everything included"],
+          "post_3_proof": ["Real results / real texture", "Before & after results", "Healthy hair, real shine"],
+          "post_4_lastcall": ["Schedule closes tonight", "Last few slots left", "Offer ends soon"],
+          "story_1_offer": ["20% OFF", "FIRST VISIT", "NEW CLIENT"]
+        },
+        "text_1": {
+          "post_2_includes": [
+            "CONSULTATION\\nPRECISION CUT\\nGLOSS TREATMENT\\nSTYLE & FINISH",
+            "CONSULTATION\\nCUT + SHAPE\\nGLOSS / TONE\\nSTYLE & FINISH"
+          ]
+        },
+        "cta": {
+          "post_1_offer": ["BOOK NOW", "TAP TO BOOK", "DM START"],
+          "post_3_proof": ["TAP TO BOOK", "BOOK NOW", "DM START"],
+          "post_4_lastcall": ["CLAIM SPOT", "BOOK NOW", "LAST CHANCE"],
+          "story_1_offer": ["tap to book", "book now", "dm start"]
+        }
+      },
+  
+      "nails": {
+        "headline": {
+          "post_1_offer": ["NEW CLIENT\\nENERGY", "FRESH\\nSET", "FIRST\\nVISIT", "NEW SET\\nLOADING", "GLOSSY\\nERA"],
+          "post_2_includes": ["the set", "the edit", "the glow", "the refresh"],
+          "post_3_proof": ["transformation", "fresh set", "glossy", "upgrade", "refreshed"],
+          "post_4_lastcall": ["final\\ncall", "last\\nchance", "ending\\nsoon", "closing\\ntonight"],
+          "story_1_offer": ["new\\nvibes", "fresh\\nset", "book\\nnow", "new\\nera"]
+        },
+        "subheading": {
+          "post_1_offer": ["20% off your first visit", "New clients welcome", "First set offer"],
+          "post_2_includes": ["Full Service Package", "Everything included"],
+          "post_3_proof": ["Real results / real finish", "Before & after results", "Clean sets, glossy finish"],
+          "post_4_lastcall": ["Schedule closes tonight", "Last few slots left", "Offer ends soon"],
+          "story_1_offer": ["20% OFF", "FIRST VISIT", "NEW CLIENT"]
+        },
+        "text_1": {
+          "post_2_includes": [
+            "CONSULTATION\\nSHAPE & PREP\\nGEL / BIAB\\nFINISH + CARE",
+            "CONSULTATION\\nNAIL PREP\\nSET + STYLE\\nFINISH + CARE"
+          ]
+        },
+        "cta": {
+          "post_1_offer": ["BOOK NOW", "TAP TO BOOK", "DM START"],
+          "post_3_proof": ["TAP TO BOOK", "BOOK NOW", "DM START"],
+          "post_4_lastcall": ["CLAIM SPOT", "BOOK NOW", "LAST CHANCE"],
+          "story_1_offer": ["tap to book", "book now", "dm start"]
+        }
+      }
+    },
+  
+    "captionExamples": {
+      "hair": {
+        "post_1_offer": ["New here? 20% off your first visit. Tap to book or DM START.", "Fresh start pending. New client offer available — book now."],
+        "post_2_includes": ["Not sure what to book first? Start with the full service package. DM START and I’ll point you to the right option.", "New client package available. Send your goal + inspo and I’ll recommend what to book."],
+        "post_3_proof": ["Before & after results. Want your own transformation? Tap to book.", "Real texture, real results. DM START and I’ll tell you what to book."],
+        "post_4_lastcall": ["Final call — last few slots left. Claim yours now.", "Closing tonight. Book now before it’s gone."]
+      },
+      "nails": {
+        "post_1_offer": ["New client energy. 20% off your first visit. Tap to book or DM START.", "First set pending. Limited new client slots — book now."],
+        "post_2_includes": ["Not sure what to book? Start with the full service package. DM START and I’ll recommend what you need.", "New client package available. Send your inspo and I’ll match you to the right set."],
+        "post_3_proof": ["Before & after results. Want this finish? Tap to book.", "Fresh set energy. DM START + your inspo and I’ll recommend what to book."],
+        "post_4_lastcall": ["Final call — last few slots left. Claim yours now.", "Closing tonight. Book now before it’s gone."]
+      }
+    }
+  }

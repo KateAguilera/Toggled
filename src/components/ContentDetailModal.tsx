@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Copy, Download, Video } from "lucide-react";
-import { toast } from "sonner";
+import { useToast } from "@/hooks/use-toast";
 import { SchedulePostDialog } from "./SchedulePostDialog";
 
 interface ContentDetailModalProps {
@@ -14,11 +14,13 @@ interface ContentDetailModalProps {
 }
 
 export function ContentDetailModal({ open, onClose, content, type }: ContentDetailModalProps) {
+  const { toast } = useToast();
+
   if (!content) return null;
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
-    toast.success(`${label} copied!`);
+    toast({ title: "Copied", description: `${label} copied!` });
   };
 
   const downloadImage = () => {
@@ -30,8 +32,15 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    toast.success("Download started!");
+    toast({ title: "Success", description: "Download started!" });
   };
+
+  // Determine content properties based on type and available fields
+  const headline = content.headline || content.ai_hook;
+  const caption = content.caption || content.ai_caption;
+  const hashtags = content.hashtags || content.ai_hashtags;
+  const fileUrl = content.file_url || content.generated_image_url; // For video
+  const coverUrl = content.cover_image_url || (type === "video" ? content.generated_image_url : null);
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -47,13 +56,13 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
           {/* Visual Preview */}
           {type === "video" ? (
             <div className="space-y-4">
-              <video controls className="w-full rounded-lg border" src={content.file_url}>
+              <video controls className="w-full rounded-lg border" src={fileUrl}>
                 Your browser does not support video.
               </video>
-              {content.cover_image_url && (
+              {coverUrl && (
                 <div>
                   <p className="text-sm font-semibold mb-2">Cover Image</p>
-                  <img src={content.cover_image_url} alt="Cover" className="rounded-lg border w-full" />
+                  <img src={coverUrl} alt="Cover" className="rounded-lg border w-full" />
                 </div>
               )}
             </div>
@@ -76,27 +85,15 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
 
           {/* Content Details */}
           <div className="space-y-4">
-            {type === "static" && content.headline && (
+            {headline && (
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm font-semibold">Headline</p>
-                  <Button size="sm" variant="ghost" onClick={() => copyToClipboard(content.headline, "Headline")}>
+                  <p className="text-sm font-semibold">{type === "video" ? "Hook" : "Headline"}</p>
+                  <Button size="sm" variant="ghost" onClick={() => copyToClipboard(headline, "Headline")}>
                     <Copy className="h-4 w-4" />
                   </Button>
                 </div>
-                <p className="text-lg font-bold">{content.headline}</p>
-              </div>
-            )}
-
-            {type === "video" && content.ai_hook && (
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <p className="text-sm font-semibold">Hook</p>
-                  <Button size="sm" variant="ghost" onClick={() => copyToClipboard(content.ai_hook, "Hook")}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
-                <p>{content.ai_hook}</p>
+                <p className="text-lg font-bold">{headline}</p>
               </div>
             )}
 
@@ -106,13 +103,13 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => copyToClipboard(type === "video" ? content.ai_caption : content.caption, "Caption")}
+                  onClick={() => copyToClipboard(caption, "Caption")}
                 >
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>
               <p className="leading-relaxed whitespace-pre-wrap">
-                {type === "video" ? content.ai_caption : content.caption}
+                {caption}
               </p>
             </div>
 
@@ -122,12 +119,12 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() => copyToClipboard(type === "video" ? content.ai_hashtags : content.hashtags, "Hashtags")}
+                  onClick={() => copyToClipboard(hashtags, "Hashtags")}
                 >
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>
-              <p className="text-primary">{type === "video" ? content.ai_hashtags : content.hashtags}</p>
+              <p className="text-primary">{hashtags}</p>
             </div>
 
             {type === "static" && content.cta && (
@@ -150,7 +147,6 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
             <p className="text-sm font-semibold">Schedule Post</p>
             <SchedulePostDialog
               contentId={content.id}
-              brandId={content.brand_id}
               contentType={type}
               isVideo={type === "video"}
             />

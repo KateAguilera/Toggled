@@ -4,5 +4,9 @@
 
 ALTER TABLE creatives 
 ADD COLUMN IF NOT EXISTS layer_overrides JSONB DEFAULT '{}';
+
 -- Add comment for documentation
 COMMENT ON COLUMN creatives.layer_overrides IS 'JSON object storing position overrides for template layers. Keys are layer IDs, values are {x, y} coordinates.';
+
+
+

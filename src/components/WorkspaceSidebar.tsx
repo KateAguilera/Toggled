@@ -211,7 +211,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
         <div className="mt-2 border-b border-border/40" />
       </SidebarHeader>
 
-      <SidebarContent className="flex-1 min-h-0 overflow-y-auto">
+      <SidebarContent>
         <SidebarMenu className="gap-1 items-center">
           {menuItems.map((item) => {
             const resolvedPath = item.path;

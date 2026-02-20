@@ -1,0 +1,37 @@
+# Toggled - Cursor Rules
+
+## Supabase Migrations
+
+- NEVER use `CREATE POLICY IF NOT EXISTS` — it is not valid PostgreSQL syntax. Use `DROP POLICY IF EXISTS ... ON table; CREATE POLICY ... ON table;` instead.
+- Every migration MUST be self-contained. Do not reference tables or columns created in other pending migrations.
+- Use `IF NOT EXISTS` for CREATE TABLE and CREATE INDEX, but NOT for CREATE POLICY.
+- Use `ADD COLUMN IF NOT EXISTS` for ALTER TABLE column additions.
+- Wrap operations on tables that might not exist in DO $$ blocks with IF EXISTS checks.
+- The `workspace_members` table does NOT exist. Do not reference it. Use the workspace ownership pattern:
+  ```sql
+  EXISTS (SELECT 1 FROM public.workspaces WHERE workspaces.id = <table>.workspace_id AND workspaces.owner_id = auth.uid())
+  ```
+- The workspaces table uses `owner_id` (not `user_id`) to reference the owning user.
+- Always test migrations with `npx supabase db push --dry-run` before committing.
+- One schema change per migration file. Keep them atomic.
+
+## Git Workflow
+
+- Work on the `main` branch for all changes.
+- Do NOT create new branches unless explicitly asked.
+- Commit frequently with descriptive messages.
+- Migrations auto-deploy to Supabase via GitHub Actions when pushed to main.
+
+## Tech Stack
+
+- React + TypeScript + Vite
+- Supabase (Auth, Database, Storage)
+- Tailwind CSS + shadcn/ui
+- The app uses workspace-based multi-tenancy. Every data table has a `workspace_id` FK.
+
+## Code Style
+
+- Use TypeScript strict mode.
+- Prefer named exports.
+- Use async/await over .then() chains.
+- Handle Supabase errors explicitly — always check `error` from queries.

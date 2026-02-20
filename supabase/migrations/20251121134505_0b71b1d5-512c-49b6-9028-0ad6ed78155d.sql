@@ -9,34 +9,28 @@ CREATE TABLE public.templates (
   ai_prompt TEXT NOT NULL,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
-
 -- Enable Row Level Security
 ALTER TABLE public.templates ENABLE ROW LEVEL SECURITY;
-
 -- Create policy to allow everyone to read templates
 CREATE POLICY "Everyone can view templates" 
 ON public.templates 
 FOR SELECT 
 USING (true);
-
 -- Create policy to allow admins to insert templates
 CREATE POLICY "Admins can insert templates" 
 ON public.templates 
 FOR INSERT 
 WITH CHECK (has_role(auth.uid(), 'admin'::app_role));
-
 -- Create policy to allow admins to update templates
 CREATE POLICY "Admins can update templates" 
 ON public.templates 
 FOR UPDATE 
 USING (has_role(auth.uid(), 'admin'::app_role));
-
 -- Create policy to allow admins to delete templates
 CREATE POLICY "Admins can delete templates" 
 ON public.templates 
 FOR DELETE 
 USING (has_role(auth.uid(), 'admin'::app_role));
-
 -- Insert 8 starter templates
 INSERT INTO public.templates (name, description, category, content_type, ai_prompt, preview_image_url) VALUES
 (

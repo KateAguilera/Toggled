@@ -1,9 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
 
@@ -81,7 +80,7 @@ Return valid JSON only as an array of strings:
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -103,11 +102,15 @@ Deno.serve(async (req) => {
     );
 
     const body = await req.json();
-    const { creativeId, count = 3 } = body;
+    const { creativeId } = body;
+    // SECURITY: Clamp count to prevent abuse (expensive AI calls)
+    const count = Math.min(Math.max(Number(body.count) || 3, 1), 10);
 
     if (!creativeId) {
       throw new Error('Missing required field: creativeId');
     }
+
+    validateUUID(creativeId, 'creativeId');
 
     console.log('Generating header alternatives for creative:', creativeId);
 
@@ -119,6 +122,18 @@ Deno.serve(async (req) => {
       .single();
 
     if (creativeError) throw new Error(`Failed to fetch creative: ${creativeError.message}`);
+
+    // Verify user owns the workspace
+    const workspaceId = creative.campaign?.workspace_id;
+    const { data: workspace, error: wsError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsError || !workspace || workspace.owner_id !== user.id) {
+      throw new Error('Access denied: you do not own this workspace');
+    }
 
     // Fetch Brand DNA
     const { data: brandSettings, error: brandError } = await supabase
@@ -145,10 +160,21 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('Error generating header alternatives:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Missing required field: creativeId',
+      'Invalid creativeId format',
+      'Access denied: you do not own this workspace',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
       JSON.stringify({
-        error: error.message,
-        details: error.stack,
+        error: errorMessage,
       }),
       {
         status: 500,

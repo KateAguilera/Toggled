@@ -74,11 +74,6 @@ export default function CampaignDetail() {
         setSelectedCreativeId(creativesData[0].id);
       }
       
-      console.log('%c[CampaignDetail] LOADED ' + (creativesData?.length || 0) + ' CREATIVES FROM DATABASE', 'background: blue; color: white; font-size: 14px;');
-      creativesData?.forEach((c, i) => {
-        console.log(`%c  Creative ${i + 1}: layout_type = "${c.layout_type}"`, 'background: blue; color: white;');
-      });
-
       // Fetch brand settings for logo
       const { data: brandData, error: brandError } = await supabase
         .from('brand_settings')
@@ -87,15 +82,15 @@ export default function CampaignDetail() {
         .maybeSingle();
 
       if (brandError) {
-        console.error('Error loading brand settings:', brandError);
+        // Brand settings load error is non-critical
       }
       setBrandSettings(brandData);
 
-    } catch (error: any) {
-      console.error('Error loading campaign:', error);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to load campaign data";
       toast({
         title: "Error loading campaign",
-        description: error.message || "Failed to load campaign data",
+        description: message,
         variant: "destructive",
       });
     } finally {

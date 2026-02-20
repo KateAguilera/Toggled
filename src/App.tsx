@@ -1,7 +1,28 @@
+/*
+ * URL Structure — UUID vs Slug Assessment
+ * ========================================
+ * Routes like /workspaces/:workspaceId/home use UUID v4 identifiers, e.g.
+ *   /workspaces/f148c0dd-6eea-467e-9e72-d73ac92410f8/home
+ *
+ * Security: NOT an issue. UUID v4 values are 122 bits of randomness — not sequential
+ * and not guessable by enumeration. All workspace routes are additionally protected by
+ * <ProtectedRoute>, so even knowing a UUID grants no access without authentication.
+ *
+ * UX: Minor aesthetic issue only. These are authenticated app routes (not public pages),
+ * so SEO and link-sharing are not concerns. Users rarely see or type these URLs directly.
+ *
+ * Future improvement (not urgent): Human-readable slugs (e.g. /workspaces/acme-inc/home)
+ * would be nicer for bookmarks, support tickets, and debugging. This would require:
+ *   1. A unique 'slug' column on the workspaces table (with DB uniqueness constraint)
+ *   2. A slug-generation strategy on workspace creation (handle collisions)
+ *   3. Lookup-by-slug in WorkspaceContext instead of lookup-by-id
+ *   4. A migration that backfills slugs for existing workspaces
+ * Recommend tackling this as a dedicated feature ticket, not as part of a bug fix.
+ */
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -33,6 +54,12 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
+/** Safe redirect that uses React Router params instead of raw window.location */
+function VideoContentRedirect() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate to={`/video/${id ?? ''}`} replace />;
+}
+
 const App = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
@@ -62,7 +89,7 @@ const App = () => (
               {/* Video */}
               <Route path="/upload-video" element={<ProtectedRoute><UploadVideo /></ProtectedRoute>} />
               <Route path="/video/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
-              <Route path="/video-content/:id" element={<Navigate to={`/video/${window.location.pathname.split('/').pop()}`} replace />} />
+              <Route path="/video-content/:id" element={<VideoContentRedirect />} />
 
               {/* Planning & Settings */}
               <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />

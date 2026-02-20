@@ -58,7 +58,8 @@ export function LeftSidebarPanel({
           primary_colour: primaryColor,
           secondary_colour: secondaryColor,
         })
-        .eq('id', brandSettings.id);
+        .eq('id', brandSettings.id)
+        .eq('workspace_id', (brandSettings as any).workspace_id);
 
       if (error) throw error;
 

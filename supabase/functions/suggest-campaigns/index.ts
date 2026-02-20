@@ -1,10 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { validateUUID } from '../_shared/auth-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+const corsHeaders = getCorsHeaders();
 
 const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
 
@@ -82,7 +80,7 @@ Return valid JSON only:
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -108,6 +106,18 @@ Deno.serve(async (req) => {
 
     if (!workspaceId) {
       throw new Error('Missing required field: workspaceId');
+    }
+    validateUUID(workspaceId, 'workspaceId');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
     }
 
     console.log('Generating campaign suggestions for workspace:', workspaceId);
@@ -137,10 +147,20 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('Error generating campaign suggestions:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Missing required field: workspaceId',
+      'Workspace not found or access denied',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
       JSON.stringify({
-        error: error.message,
-        details: error.stack,
+        error: errorMessage,
       }),
       {
         status: 500,

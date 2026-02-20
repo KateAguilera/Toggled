@@ -80,34 +80,19 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
     setResultMessage(null);
 
     try {
-      console.log("[CreateWorkspaceModal] Submitting workspace creation:", {
-        name: workspaceName.trim(),
-        website_url: websiteUrl.trim(),
-      });
-
       const result = await createWorkspaceWithScrape({
         name: workspaceName.trim(),
         website_url: websiteUrl.trim(),
       });
 
-      console.log("[CreateWorkspaceModal] Received result:", result);
-      console.log("[CreateWorkspaceModal] result.success:", result.success);
-      console.log("[CreateWorkspaceModal] result.workspace:", result.workspace);
-      console.log("[CreateWorkspaceModal] result.message:", result.message);
-      console.log("[CreateWorkspaceModal] result.scraped_images:", result.scraped_images);
-      console.log("[CreateWorkspaceModal] result.scraped_images length:", result.scraped_images?.length);
-
       // Check if the operation succeeded
       if (!result.success || !result.workspace) {
-        console.error("[CreateWorkspaceModal] Creation failed or no workspace returned");
         setResultStatus("error");
         setResultMessage(result.message || "Could not create workspace");
         setWarnings(result.warnings || []);
         toast({ title: "Error", description: result.message || "Could not create workspace", variant: "destructive" });
         return;
       }
-
-      console.log("[CreateWorkspaceModal] Creation successful, processing workspace...");
 
       // Success - workspace created
       await refreshWorkspaces();
@@ -118,14 +103,9 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
       setWarnings(warningList);
       setScrapedBrandSettings(result.brandSettings ?? null);
       
-      // Store scraped images - always try to set them
+      // Store scraped images
       const images = result.scraped_images || [];
-      console.log("[CreateWorkspaceModal] Setting scraped images, count:", images.length);
       setScrapedImages(images);
-      
-      if (images.length === 0) {
-        console.warn("[CreateWorkspaceModal] No images received from scrape!");
-      }
 
       const scrapeIssue = warningList.some((warning) =>
         warning.toLowerCase().includes("scrap"),
@@ -144,12 +124,11 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
         setResultMessage(result.message || warningMessage);
         toast({ title: "Warning", description: warningMessage });
       }
-    } catch (err: any) {
-      // This should only catch unexpected errors (network issues, etc.)
-      console.error("Unexpected error creating workspace:", err);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "An unexpected error occurred";
       setResultStatus("error");
-      setResultMessage(err.message || "An unexpected error occurred");
-      toast({ title: "Error", description: err.message || "An unexpected error occurred", variant: "destructive" });
+      setResultMessage(message);
+      toast({ title: "Error", description: message, variant: "destructive" });
     } finally {
       setLoading(false);
       setStep("result");

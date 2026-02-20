@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
 import { AppLayout } from "@/components/AppLayout";
@@ -73,8 +73,15 @@ export default function ContentLab() {
   const [segmentedCreative, setSegmentedCreative] = useState<any>(null);
   const [showLayeredEditor, setShowLayeredEditor] = useState(false);
 
+  const unmountedRef = useRef(false);
+
   const brandReady = hasBrandEssentials(brandSettings);
   const workspaceBasePath = currentWorkspace ? `/workspaces/${currentWorkspace.id}` : null;
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => { unmountedRef.current = true; };
+  }, []);
 
   useEffect(() => {
     if (!currentWorkspace) return;
@@ -103,9 +110,12 @@ export default function ContentLab() {
   };
 
   const pollForSegmentedCreative = async (imageUrl: string, maxAttempts = 30): Promise<any | null> => {
-    console.log("[ContentLab] Polling for segmented creative...");
-    
+    if (import.meta.env.DEV) {
+      console.log("[ContentLab] Polling for segmented creative...");
+    }
+
     for (let i = 0; i < maxAttempts; i++) {
+      if (unmountedRef.current) return null;
       try {
         const { data, error } = await supabase
           .from('segmented_creatives')
@@ -115,27 +125,31 @@ export default function ContentLab() {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
-        
+
         if (error) {
           console.error("[ContentLab] Error polling for segmented creative:", error);
           return null;
         }
-        
+
         if (data) {
-          console.log(`[ContentLab] Found segmented creative (attempt ${i + 1}):`, data);
+          if (import.meta.env.DEV) {
+            console.log(`[ContentLab] Found segmented creative (attempt ${i + 1}):`, data);
+          }
           if (data.segmentation_status === 'completed' || data.segmentation_status === 'failed') {
             return data;
           }
         }
-        
+
         // Wait 1 second before next poll
         await new Promise(resolve => setTimeout(resolve, 1000));
       } catch (pollError) {
         console.error("[ContentLab] Poll error:", pollError);
       }
     }
-    
-    console.warn("[ContentLab] Polling timeout - segmentation may still be processing");
+
+    if (import.meta.env.DEV) {
+      console.warn("[ContentLab] Polling timeout - segmentation may still be processing");
+    }
     return null;
   };
 
@@ -171,62 +185,52 @@ export default function ContentLab() {
     try {
       setIsGenerating(true);
 
-      console.log("[ContentLab] Starting generation with:", {
-        workspaceId: currentWorkspace.id,
-        workspaceName: currentWorkspace.name,
-        prompt: prompt.trim(),
-        includeImages: includeImages,
-        includeImagesType: typeof includeImages,
-        hasBrandSettings: !!brandSettings,
-      });
+      if (import.meta.env.DEV) {
+        console.log("[ContentLab] Starting generation with:", {
+          workspaceId: currentWorkspace.id,
+          workspaceName: currentWorkspace.name,
+          prompt: prompt.trim(),
+          includeImages: includeImages,
+          includeImagesType: typeof includeImages,
+          hasBrandSettings: !!brandSettings,
+        });
 
-      if (includeImages) {
-        console.log("[ContentLab] ✅ IMAGES ARE ENABLED - Will generate image");
-      } else {
-        console.log("[ContentLab] ❌ IMAGES ARE DISABLED - Text only");
+        if (includeImages) {
+          console.log("[ContentLab] IMAGES ARE ENABLED - Will generate image");
+        } else {
+          console.log("[ContentLab] IMAGES ARE DISABLED - Text only");
+        }
+
+        console.log("[ContentLab] Calling generateContentLab...");
       }
-
       // Always generate text content
-      console.log("[ContentLab] Calling generateContentLab...");
       const textData = await generateContentLab({
         prompt: prompt.trim(),
         workspaceId: currentWorkspace.id
       });
 
-      console.log("[ContentLab] Text generation response:", textData);
-      console.log("[ContentLab] Full textData response:", JSON.stringify(textData, null, 2));
-      console.log("[ContentLab] textData.generated type:", typeof textData?.generated);
-      console.log("[ContentLab] textData.generated isArray:", Array.isArray(textData?.generated));
-      console.log("[ContentLab] Generated array:", textData?.generated);
+      if (import.meta.env.DEV) {
+        console.log("[ContentLab] Text generation response:", textData);
+      }
 
       let generatedContent = textData?.generated || [];
-      
-      console.log("[ContentLab] Generated content:", generatedContent);
-      console.log("[ContentLab] Is array?", Array.isArray(generatedContent));
-      console.log("[ContentLab] Length:", generatedContent?.length);
       
       if (!generatedContent || generatedContent.length === 0) {
         console.error("[ContentLab] No content generated!", textData);
         throw new Error("No content was generated. Please try again.");
       }
       
-      console.log("[ContentLab] Generated content count:", generatedContent.length);
+      if (import.meta.env.DEV) {
+        console.log("[ContentLab] Generated content count:", generatedContent.length);
+      }
 
       // Generate image if toggle is on
-      console.log("[ContentLab] Checking image generation conditions:");
-      console.log("[ContentLab]   - includeImages:", includeImages);
-      console.log("[ContentLab]   - generatedContent is array:", Array.isArray(generatedContent));
-      console.log("[ContentLab]   - generatedContent.length:", generatedContent.length);
-      console.log("[ContentLab]   - All conditions met:", includeImages && Array.isArray(generatedContent) && generatedContent.length > 0);
-      
       if (includeImages && Array.isArray(generatedContent) && generatedContent.length > 0) {
-        console.log("[ContentLab] ✅ Conditions met for image generation");
-        console.log("[ContentLab] - includeImages:", includeImages);
-        console.log("[ContentLab] - generatedContent is array:", Array.isArray(generatedContent));
-        console.log("[ContentLab] - generatedContent.length:", generatedContent.length);
-        console.log("[ContentLab] - selectedReferenceImage:", selectedReferenceImage);
-        console.log("[ContentLab] Generating image for content...");
-        
+        if (import.meta.env.DEV) {
+          console.log("[ContentLab] Conditions met for image generation");
+          console.log("[ContentLab] Generating image for content...");
+        }
+
         try {
           const imageData = await generateImageLab({
             prompt: prompt.trim(),
@@ -234,45 +238,36 @@ export default function ContentLab() {
             referenceImageUrl: selectedReferenceImage || undefined
           });
 
-          console.log("[ContentLab] Image generation result:", imageData);
-          console.log("[ContentLab] Generation mode:", imageData?.generation_mode);
-          console.log("[ContentLab] Variants:", imageData?.variants);
+          if (import.meta.env.DEV) {
+            console.log("[ContentLab] Image generation result:", imageData);
+          }
 
           // Handle NEW clean pipeline response (Phase 2)
           // Use variants array if available (new clean pipeline), otherwise fall back to generated array (legacy)
           const variants = imageData?.variants || [];
           const hasVariants = variants.length > 0;
           
-          console.log("[ContentLab] Has variants:", hasVariants);
-          console.log("[ContentLab] Number of variants:", variants.length);
-          
+          if (import.meta.env.DEV) {
+            console.log("[ContentLab] Has variants:", hasVariants, "Number:", variants.length);
+          }
+
           // Use first variant as default (or fall back to legacy format)
           const structuredData = hasVariants ? variants[0] : imageData?.generated?.[0];
           const imageUrl = structuredData?.background_image_url || structuredData?.image_url;
-          
-          console.log("[ContentLab] Selected variant/image:", structuredData);
-          console.log("[ContentLab] Image URL:", imageUrl);
-          console.log("[ContentLab] Structured copy:", structuredData?.copy);
-          console.log("[ContentLab] Copy headline:", structuredData?.copy?.headline);
-          console.log("[ContentLab] Copy subheadline:", structuredData?.copy?.subheadline);
-          
-          // Store all variants for potential variant selection UI
-          if (hasVariants) {
-            console.log("[ContentLab] ✅ Clean pipeline detected - storing all variants");
-            console.log("[ContentLab] Variant details:", variants.map((v: any, i: number) => ({
-              index: i,
-              url: v.background_image_url,
-              seed: v.seed
-            })));
+
+          if (import.meta.env.DEV) {
+            console.log("[ContentLab] Selected variant/image:", structuredData);
+            console.log("[ContentLab] Image URL:", imageUrl);
           }
 
           // Attach the structured image data to the first text variation
           if (imageUrl) {
-            console.log("[ContentLab] ✅ Found image URL, attaching to content:", imageUrl);
-            
+            if (import.meta.env.DEV) {
+              console.log("[ContentLab] Found image URL, attaching to content:", imageUrl);
+            }
+
             // Update the first content item with the image URL and structured data
             const contentWithImage = [...generatedContent];
-            console.log("[ContentLab] Original content[0].output:", contentWithImage[0].output);
             
             const updatedOutput = {
               ...contentWithImage[0].output,
@@ -297,32 +292,36 @@ export default function ContentLab() {
               output: updatedOutput
             };
             
-            console.log("[ContentLab] Updated content[0].output:", contentWithImage[0].output);
-            if (hasVariants) {
-              console.log("[ContentLab] ✅ Stored", variants.length, "variants in output");
+            if (import.meta.env.DEV) {
+              console.log("[ContentLab] Updated content[0].output:", contentWithImage[0].output);
             }
-            
+
             // Save the image URL to the database so it persists
             const contentId = contentWithImage[0].id;
             if (contentId) {
-              console.log("[ContentLab] Updating database with image URL for record:", contentId);
+              if (import.meta.env.DEV) {
+                console.log("[ContentLab] Updating database with image URL for record:", contentId);
+              }
               const { error: updateError } = await supabase
                 .from('generated_content')
                 .update({ output: updatedOutput })
-                .eq('id', contentId);
-              
+                .eq('id', contentId)
+                .eq('workspace_id', currentWorkspace.id);
+
               if (updateError) {
                 console.error("[ContentLab] Failed to update database with image:", updateError);
-              } else {
-                console.log("[ContentLab] ✅ Image URL saved to database!");
               }
             }
-            
+
             generatedContent = contentWithImage;
-            
-            console.log("[ContentLab] ✅ Image attached successfully!");
+
+            if (import.meta.env.DEV) {
+              console.log("[ContentLab] Image attached successfully!");
+            }
           } else {
-            console.warn("[ContentLab] ⚠️ No image URL in response:", imageData);
+            if (import.meta.env.DEV) {
+              console.warn("[ContentLab] No image URL in response:", imageData);
+            }
           }
         } catch (imageError: any) {
           console.error("[ContentLab] ❌ Image generation failed:", imageError);
@@ -337,24 +336,22 @@ export default function ContentLab() {
           });
         }
       } else {
-        console.log("[ContentLab] ⏭️ Skipping image generation");
-        console.log("[ContentLab] - includeImages:", includeImages);
-        console.log("[ContentLab] - has generatedContent:", !!generatedContent);
+        if (import.meta.env.DEV) {
+          console.log("[ContentLab] Skipping image generation");
+        }
       }
 
-      console.log("[ContentLab] About to update state with:", generatedContent);
-      
       if (Array.isArray(generatedContent) && generatedContent.length > 0) {
-        console.log("[ContentLab] Adding to recent content...");
         setRecentContent((prev) => {
           const newContent = [...generatedContent, ...prev];
-          console.log("[ContentLab] New content state:", newContent);
           return newContent;
         });
-        
+
         // Poll for segmented creative if images are enabled
         if (includeImages && generatedContent[0]?.output?.imageUrl) {
-          console.log("[ContentLab] Polling for segmented creative...");
+          if (import.meta.env.DEV) {
+            console.log("[ContentLab] Polling for segmented creative...");
+          }
           try {
             const imageUrl = generatedContent[0].output.imageUrl;
             
@@ -367,7 +364,9 @@ export default function ContentLab() {
             const segmented = await pollForSegmentedCreative(imageUrl);
             
             if (segmented) {
-              console.log("[ContentLab] ✅ Segmented creative loaded:", segmented);
+              if (import.meta.env.DEV) {
+                console.log("[ContentLab] Segmented creative loaded:", segmented);
+              }
               setSegmentedCreative(segmented);
               setShowLayeredEditor(true);
               
@@ -382,7 +381,9 @@ export default function ContentLab() {
                 editorElement?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }, 100);
             } else {
-              console.warn("[ContentLab] Segmentation not ready yet - showing fallback editor");
+              if (import.meta.env.DEV) {
+                console.warn("[ContentLab] Segmentation not ready yet - showing fallback editor");
+              }
               
               // Create a fallback creative with single layer
               const fallbackCreative = {
@@ -458,11 +459,11 @@ export default function ContentLab() {
           : "Your post is ready below!",
       });
       setPrompt("");
-      console.log("[ContentLab] Generation complete!");
+      if (import.meta.env.DEV) {
+        console.log("[ContentLab] Generation complete!");
+      }
     } catch (err: any) {
       console.error("[ContentLab] Generation failed:", err);
-      console.error("[ContentLab] Error type:", typeof err);
-      console.error("[ContentLab] Error stringified:", JSON.stringify(err, null, 2));
       
       const errorMessage = err?.message 
         || err?.error 
@@ -511,7 +512,9 @@ export default function ContentLab() {
     
     // Handler to switch between variants
     const handleVariantSelect = async (variantIndex: number) => {
-      console.log("[ContentLab] Switching to variant", variantIndex);
+      if (import.meta.env.DEV) {
+        console.log("[ContentLab] Switching to variant", variantIndex);
+      }
       
       const selectedVariant = allVariants[variantIndex];
       const newImageUrl = selectedVariant?.background_image_url;
@@ -529,7 +532,8 @@ export default function ContentLab() {
       const { error: updateError } = await supabase
         .from('generated_content')
         .update({ output: updatedOutput })
-        .eq('id', record.id);
+        .eq('id', record.id)
+        .eq('workspace_id', currentWorkspace?.id);
       
       if (updateError) {
         console.error("[ContentLab] Failed to update variant selection:", updateError);
@@ -539,7 +543,9 @@ export default function ContentLab() {
           variant: "destructive"
         });
       } else {
-        console.log("[ContentLab] ✅ Variant switched successfully");
+        if (import.meta.env.DEV) {
+          console.log("[ContentLab] Variant switched successfully");
+        }
         // Refresh the content to show the new variant
         loadRecentContent();
         toast({
@@ -800,7 +806,8 @@ export default function ContentLab() {
                     const { error } = await (supabase as any)
                       .from('generated_creatives')
                       .update(updates)
-                      .eq('id', currentCreative.id);
+                      .eq('id', currentCreative.id)
+                      .eq('workspace_id', currentWorkspace?.id);
                     
                     if (error) throw error;
                     
@@ -849,7 +856,8 @@ export default function ContentLab() {
                     const { error } = await supabase
                       .from('segmented_creatives')
                       .update(updates)
-                      .eq('id', segmentedCreative.id);
+                      .eq('id', segmentedCreative.id)
+                      .eq('workspace_id', currentWorkspace?.id);
                     
                     if (error) throw error;
                     

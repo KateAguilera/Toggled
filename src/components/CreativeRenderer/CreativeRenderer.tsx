@@ -788,7 +788,9 @@ export function CreativeRenderer({
     }
 
     // Fallback: log unhandled layer types
-    console.warn('[CreativeRenderer] UNHANDLED layer type:', layer.type, 'for layer:', layer.id);
+    if (import.meta.env.DEV) {
+      console.warn('[CreativeRenderer] UNHANDLED layer type:', layer.type, 'for layer:', layer.id);
+    }
     return null;
   };
 

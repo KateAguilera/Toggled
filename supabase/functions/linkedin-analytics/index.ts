@@ -1,14 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
+
+  const corsHeaders = getCorsHeaders();
 
   try {
     const authHeader = req.headers.get('Authorization');
@@ -108,14 +106,24 @@ Deno.serve(async (req) => {
 
   } catch (error) {
     console.error('Error fetching LinkedIn analytics:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Failed to fetch LinkedIn profile',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({ 
-        error: error instanceof Error ? error.message : 'Unknown error',
-        connected: false 
+      JSON.stringify({
+        error: errorMessage,
+        connected: false
       }),
-      { 
+      {
         status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       }
     );
   }

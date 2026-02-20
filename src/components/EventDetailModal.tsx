@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { Calendar, Clock, Loader2, Trash2, Instagram, Facebook, Linkedin } from "lucide-react";
 import { format } from "date-fns";
@@ -28,6 +29,7 @@ const PLATFORM_ICONS: Record<string, any> = {
 
 export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onStatusChange }: EventDetailModalProps) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [editDate, setEditDate] = useState(format(event.start, "yyyy-MM-dd"));
@@ -47,7 +49,8 @@ export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onS
           scheduled_date: editDate,
           scheduled_time: editTime,
         })
-        .eq("id", scheduledPost.id);
+        .eq("id", scheduledPost.id)
+        .eq("user_id", user!.id);
 
       if (error) throw error;
 
@@ -55,8 +58,7 @@ export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onS
       setEditing(false);
       onUpdate();
       onClose();
-    } catch (error: any) {
-      console.error("Error updating schedule:", error);
+    } catch {
       toast({ title: "Error", description: "Failed to update schedule", variant: "destructive" });
     } finally {
       setLoading(false);

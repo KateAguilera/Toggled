@@ -67,26 +67,34 @@ export default function Home() {
 
       if (error) throw error;
 
-      // For each campaign, get the first creative's thumbnail
-      const campaignsWithThumbnails = await Promise.all(
-        (data || []).map(async (campaign) => {
-          const { data: creatives } = await supabase
-            .from('creatives')
-            .select('background_image_url')
-            .eq('campaign_id', campaign.id)
-            .limit(1)
-            .single();
+      const campaignList = data || [];
 
-          return {
-            ...campaign,
-            first_creative_thumbnail: creatives?.background_image_url || null,
-          };
-        })
-      );
+      // Fetch first creative thumbnail for each campaign in a single batched query
+      let thumbnailMap: Record<string, string | null> = {};
+      if (campaignList.length > 0) {
+        const campaignIds = campaignList.map((c) => c.id);
+        const { data: creativesData } = await supabase
+          .from('creatives')
+          .select('campaign_id, background_image_url')
+          .in('campaign_id', campaignIds)
+          .order('created_at', { ascending: true });
+
+        // Keep only the first creative per campaign
+        for (const creative of creativesData || []) {
+          if (!thumbnailMap[creative.campaign_id]) {
+            thumbnailMap[creative.campaign_id] = creative.background_image_url ?? null;
+          }
+        }
+      }
+
+      const campaignsWithThumbnails = campaignList.map((campaign) => ({
+        ...campaign,
+        first_creative_thumbnail: thumbnailMap[campaign.id] ?? null,
+      }));
 
       setCampaigns(campaignsWithThumbnails);
-    } catch (error: any) {
-      console.error('Error loading campaigns:', error);
+    } catch {
+      // Error loading campaigns - silently fail, user sees empty list
     } finally {
       setLoadingCampaigns(false);
     }
@@ -108,8 +116,6 @@ export default function Home() {
         description: `Creating ${preset?.title || 'your campaign'} with 3 creatives...`,
       });
 
-      console.log('[handleGenerate] Calling generate-campaign edge function...');
-      
       let response: Response;
       try {
         response = await fetch(
@@ -130,32 +136,23 @@ export default function Home() {
             }),
           }
         );
-      } catch (fetchError: any) {
-        console.error('[handleGenerate] Fetch failed (network error):', fetchError);
-        throw new Error(`Network error: ${fetchError.message || 'Failed to connect to server'}`);
+      } catch (fetchError: unknown) {
+        const msg = fetchError instanceof Error ? fetchError.message : 'Failed to connect to server';
+        throw new Error(`Network error: ${msg}`);
       }
 
-      console.log('[handleGenerate] Response status:', response.status);
-
       if (!response.ok) {
-        let errorData: any = { error: 'Unknown error' };
+        let errorData: { error?: string; message?: string } = { error: 'Unknown error' };
         try {
           const text = await response.text();
-          console.error('[handleGenerate] Error response body:', text);
           errorData = JSON.parse(text);
-        } catch (parseError) {
-          console.error('[handleGenerate] Could not parse error response');
+        } catch {
+          // Could not parse error response
         }
         throw new Error(errorData.error || errorData.message || `HTTP ${response.status}: ${response.statusText}`);
       }
 
       const result = await response.json();
-      console.log('[handleGenerate] Campaign generation result:', result);
-      console.log('[handleGenerate] Creatives with layout_types:', result.creatives?.map((c: any) => ({
-        id: c.id,
-        layout_type: c.layout_type,
-        header: c.header_text
-      })));
 
       toast({
         title: "Campaign generated!",
@@ -164,18 +161,11 @@ export default function Home() {
 
       // Navigate to campaign detail page
       navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}`);
-    } catch (error: any) {
-      console.error('Error generating campaign:', error);
-      console.error('Error details:', {
-        message: error.message,
-        stack: error.stack,
-        response: error.response,
-        cause: error.cause,
-        fullError: JSON.stringify(error, null, 2)
-      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to generate campaign";
       toast({
         title: "Generation failed",
-        description: error.message || "Failed to generate campaign",
+        description: message,
         variant: "destructive",
       });
     } finally {

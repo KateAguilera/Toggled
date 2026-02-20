@@ -89,17 +89,6 @@ export function UnifiedCreativeRenderer({
   brandSettings,
 }: UnifiedCreativeRendererProps) {
   
-  console.log('[UnifiedCreativeRenderer] Rendering creative:', {
-    layout_type: creative.layout_type,
-    campaign_version: campaign?.templates_version || 'unknown',
-    colors: {
-      header_color: creative.header_color,
-      description_color: creative.description_color,
-      cta_bg_color: creative.cta_bg_color,
-      cta_text_color: creative.cta_text_color,
-    }
-  });
-  
   // Helper to convert database BrandSettings to v2 BrandSettings type
   const getBrandSettingsV2 = (): BrandSettingsV2 | null => {
     if (!brandSettings) return null;
@@ -116,8 +105,8 @@ export function UnifiedCreativeRenderer({
         if (Array.isArray(parsed)) {
           colorsArray = parsed;
         }
-      } catch (e) {
-        console.warn('Failed to parse colours:', e);
+      } catch {
+        // Failed to parse colours, using empty array
       }
     }
     
@@ -143,7 +132,6 @@ export function UnifiedCreativeRenderer({
   const svgTemplate = getSVGTemplate(creative.layout_type);
   
   if (svgTemplate) {
-    console.log('[UnifiedCreativeRenderer] Using SVGTemplateRenderer for:', creative.layout_type);
     return (
       <SVGTemplateRenderer
         template={svgTemplate}
@@ -169,10 +157,7 @@ export function UnifiedCreativeRenderer({
   if (layerTemplate) {
     // Apply branding for v2 templates
     if (isV2Campaign && layerTemplate.templateVersion === 'v2' && brandV2) {
-      console.log('[UnifiedCreativeRenderer] Applying brand colors to v2 template:', creative.layout_type);
       layerTemplate = applyBrandToTemplate(layerTemplate, brandV2);
-    } else {
-      console.log('[UnifiedCreativeRenderer] Using CreativeRenderer (v1 or no branding) for:', creative.layout_type);
     }
     
     return (

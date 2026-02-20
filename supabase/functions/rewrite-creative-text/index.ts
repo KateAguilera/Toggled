@@ -1,10 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { OpenAI } from 'https://deno.land/x/openai@v4.33.0/mod.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const OPENAI_TEXT_MODEL = 'gpt-4o-mini';
 
@@ -25,7 +23,7 @@ function clampHeaderConstraints(currentHeader: string) {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -57,15 +55,36 @@ Deno.serve(async (req) => {
     if (!workspaceId) throw new Error('workspaceId is required');
     if (!creativeId) throw new Error('creativeId is required');
 
-    // Fetch creative
+    // SECURITY: Validate IDs are valid UUIDs to prevent injection
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!UUID_REGEX.test(workspaceId)) throw new Error('Invalid workspaceId format');
+    if (!UUID_REGEX.test(creativeId)) throw new Error('Invalid creativeId format');
+
+    // Verify user owns the workspace
+    const { data: workspace, error: wsError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsError || !workspace || workspace.owner_id !== user.id) {
+      throw new Error('Access denied: you do not own this workspace');
+    }
+
+    // Fetch creative and verify it belongs to a campaign in this workspace
     const { data: creative, error: creativeError } = await supabase
       .from('creatives')
-      .select('*')
+      .select('*, campaign:campaigns(workspace_id)')
       .eq('id', creativeId)
       .single();
 
     if (creativeError || !creative) {
       throw new Error('Creative not found');
+    }
+
+    // SECURITY: Verify the creative belongs to the claimed workspace
+    if (creative.campaign?.workspace_id !== workspaceId) {
+      throw new Error('Creative does not belong to this workspace');
     }
 
     console.log('[rewrite-creative-text] Creative loaded:', creative.layout_type);
@@ -215,7 +234,7 @@ ${headerConstraints.maxChars ? `- MAX ${headerConstraints.maxChars} characters` 
   } catch (error) {
     console.error('[rewrite-creative-text] Error:', error);
     
-    const errorMessage = error instanceof Error ? error.message : 'Unexpected error';
+    const errorMessage = 'An error occurred during text rewriting';
     
     return new Response(
       JSON.stringify({ error: errorMessage }),

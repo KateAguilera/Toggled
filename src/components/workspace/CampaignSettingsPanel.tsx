@@ -84,7 +84,8 @@ export function CampaignSettingsPanel({
           secondary_colour: secondaryColor,
           colors: updatedColors,
         })
-        .eq('id', brandSettings.id);
+        .eq('id', brandSettings.id)
+        .eq('workspace_id', (brandSettings as any).workspace_id);
 
       if (error) throw error;
 
@@ -113,7 +114,8 @@ export function CampaignSettingsPanel({
       const { error } = await supabase
         .from('campaigns')
         .update({ industry })
-        .eq('id', campaign.id);
+        .eq('id', campaign.id)
+        .eq('workspace_id', (campaign as any).workspace_id);
 
       if (error) throw error;
 
@@ -140,7 +142,9 @@ export function CampaignSettingsPanel({
       title: "Coming soon",
       description: "Bulk AI rewrite feature will be available soon",
     });
-    console.log('[AI] Rewrite all creatives with brand voice');
+    if (import.meta.env.DEV) {
+      console.log('[AI] Rewrite all creatives with brand voice');
+    }
   };
 
   const handleRewriteCurrent = () => {
@@ -148,7 +152,9 @@ export function CampaignSettingsPanel({
       title: "Coming soon",
       description: "AI rewrite feature will be available soon",
     });
-    console.log('[AI] Rewrite current creative');
+    if (import.meta.env.DEV) {
+      console.log('[AI] Rewrite current creative');
+    }
   };
 
   return (
@@ -366,6 +372,7 @@ export function CampaignSettingsPanel({
           </DialogHeader>
           <SocialCopyEditor
             campaignId={campaign.id}
+            workspaceId={(campaign as any).workspace_id}
             socialCopy={getSocialCopyFromCampaign(campaign)}
             onUpdate={() => {
               onUpdate();

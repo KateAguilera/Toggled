@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +33,8 @@ interface ScheduledPost {
   scheduled_time: string;
   platform: string;
   content_type: string;
+  generated_content_id: string | null;
+  video_content_id: string | null;
   generated_content?: {
     headline: string;
     caption: string;
@@ -55,7 +57,10 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
   const [linkedInAnalytics, setLinkedInAnalytics] = useState<LinkedInAnalytics | null>(null);
+  const [linkedInUnavailable, setLinkedInUnavailable] = useState(false);
+  const linkedInFetchedRef = useRef(false);
   const [upcomingPosts, setUpcomingPosts] = useState<ScheduledPost[]>([]);
+  const [postsError, setPostsError] = useState(false);
   const [suggestions, setSuggestions] = useState<PostSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
@@ -70,31 +75,76 @@ export default function Dashboard() {
     if (!currentWorkspace) return;
 
     try {
-      // Fetch LinkedIn analytics
+      // Fetch LinkedIn analytics (guarded against repeated calls)
       fetchLinkedInAnalytics();
 
-      // Fetch upcoming scheduled posts
-      const { data: postsData, error: postsError } = await supabase
+      // Fetch upcoming scheduled posts — no join syntax to avoid 400 errors
+      // when FK relationships are not registered in PostgREST
+      const { data: rawPosts, error: rawPostsError } = await supabase
         .from("scheduled_posts")
-        .select(`
-          *,
-          generated_content (headline, caption),
-          video_content (ai_hook, ai_caption)
-        `)
+        .select("id, scheduled_date, scheduled_time, platform, content_type, generated_content_id, video_content_id")
         .eq("workspace_id", currentWorkspace.id)
         .eq("status", "scheduled")
         .order("scheduled_date", { ascending: true })
         .order("scheduled_time", { ascending: true })
         .limit(5);
 
-      if (postsError) throw postsError;
-      setUpcomingPosts(postsData || []);
+      if (rawPostsError) {
+        console.error("Error fetching scheduled posts:", rawPostsError);
+        setPostsError(true);
+        setUpcomingPosts([]);
+      } else {
+        const posts = rawPosts || [];
+
+        // Fetch generated_content and video_content separately to avoid join failures
+        const generatedIds = posts
+          .filter((p) => p.generated_content_id)
+          .map((p) => p.generated_content_id as string);
+        const videoIds = posts
+          .filter((p) => p.video_content_id)
+          .map((p) => p.video_content_id as string);
+
+        const generatedMap: Record<string, { headline: string; caption: string }> = {};
+        const videoMap: Record<string, { ai_hook: string; ai_caption: string }> = {};
+
+        if (generatedIds.length > 0) {
+          const { data: generatedData } = await supabase
+            .from("generated_content")
+            .select("id, headline, caption")
+            .in("id", generatedIds);
+          generatedData?.forEach((item) => {
+            generatedMap[item.id] = { headline: item.headline, caption: item.caption };
+          });
+        }
+
+        if (videoIds.length > 0) {
+          const { data: videoData } = await supabase
+            .from("video_content")
+            .select("id, ai_hook, ai_caption")
+            .in("id", videoIds);
+          videoData?.forEach((item) => {
+            videoMap[item.id] = { ai_hook: item.ai_hook, ai_caption: item.ai_caption };
+          });
+        }
+
+        const enrichedPosts: ScheduledPost[] = posts.map((post) => ({
+          ...post,
+          generated_content: post.generated_content_id
+            ? generatedMap[post.generated_content_id]
+            : undefined,
+          video_content: post.video_content_id
+            ? videoMap[post.video_content_id]
+            : undefined,
+        }));
+
+        setPostsError(false);
+        setUpcomingPosts(enrichedPosts);
+      }
 
       // Fetch AI suggestions
       fetchPostSuggestions();
 
-    } catch (error: any) {
-      console.error("Dashboard error:", error);
+    } catch {
       toast.error("Error loading dashboard data");
     } finally {
       setLoading(false);
@@ -102,35 +152,44 @@ export default function Dashboard() {
   };
 
   const fetchLinkedInAnalytics = async () => {
+    // Only attempt once per session — prevents console spam when the
+    // edge function is not deployed (CORS 404) and the parent effect
+    // re-fires due to workspace context updates.
+    if (linkedInFetchedRef.current) return;
+    linkedInFetchedRef.current = true;
+
     try {
       const { data, error } = await supabase.functions.invoke('linkedin-analytics');
-      
-      if (error) throw error;
+
+      if (error) {
+        // Detect 404 / function-not-deployed errors. Supabase wraps these
+        // as FunctionsHttpError (status on context) or FunctionsFetchError
+        // (CORS / network failure when function doesn't exist at all).
+        const status =
+          (error as any)?.context?.status ??
+          (error as any)?.status ??
+          0;
+        const is404 = status === 404 || (error.message ?? "").includes("404");
+
+        if (is404) {
+          // Function not deployed — degrade gracefully, do not retry.
+          setLinkedInUnavailable(true);
+        } else {
+          // Other error (transient network, auth, etc.) — show disconnected.
+          setLinkedInAnalytics({ connected: false });
+        }
+        return;
+      }
+
       setLinkedInAnalytics(data);
-    } catch (error: any) {
-      console.error("LinkedIn analytics error:", error);
-      setLinkedInAnalytics({ connected: false });
+    } catch {
+      // Unexpected exception (e.g. CORS blocked entirely).
+      setLinkedInUnavailable(true);
     }
   };
 
-  const fetchPostSuggestions = async (forceRefresh?: boolean) => {
+  const fetchPostSuggestions = async () => {
     if (!currentWorkspace) return;
-
-    const CACHE_KEY = `suggestions_${currentWorkspace.id}`;
-    const CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
-
-    if (!forceRefresh) {
-      const cached = localStorage.getItem(CACHE_KEY);
-      if (cached) {
-        try {
-          const { suggestions: cachedSuggestions, timestamp } = JSON.parse(cached);
-          if (Date.now() - timestamp < CACHE_TTL && cachedSuggestions?.length > 0) {
-            setSuggestions(cachedSuggestions);
-            return; // Use cache, skip API call
-          }
-        } catch {}
-      }
-    }
 
     setLoadingSuggestions(true);
     try {
@@ -140,12 +199,7 @@ export default function Dashboard() {
 
       if (error) throw error;
       setSuggestions(data?.suggestions || []);
-      localStorage.setItem(CACHE_KEY, JSON.stringify({
-        suggestions: data?.suggestions || [],
-        timestamp: Date.now()
-      }));
-    } catch (error: any) {
-      console.error("Suggestions error:", error);
+    } catch {
       setSuggestions([]);
     } finally {
       setLoadingSuggestions(false);
@@ -204,7 +258,19 @@ export default function Dashboard() {
             <h2 className="text-2xl font-heading font-bold">LinkedIn Analytics</h2>
           </div>
 
-          {!linkedInAnalytics?.connected ? (
+          {linkedInUnavailable ? (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-12">
+                <div className="p-3 bg-muted rounded-full mb-4">
+                  <Linkedin className="h-8 w-8 text-muted-foreground" />
+                </div>
+                <p className="text-muted-foreground font-medium mb-1">LinkedIn Analytics unavailable</p>
+                <p className="text-sm text-muted-foreground text-center max-w-sm">
+                  The analytics service is currently unavailable. Data will appear here once it is online.
+                </p>
+              </CardContent>
+            </Card>
+          ) : !linkedInAnalytics?.connected ? (
             <Card className="hover:shadow-lg hover:border-primary/30 transition-all duration-300">
               <CardContent className="flex flex-col items-center justify-center py-16">
                 <div className="p-4 bg-primary/10 rounded-full mb-6">
@@ -301,7 +367,17 @@ export default function Dashboard() {
             </Button>
           </div>
 
-          {upcomingPosts.length === 0 ? (
+          {postsError ? (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-12">
+                <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-1">Could not load scheduled posts</p>
+                <p className="text-sm text-muted-foreground text-center max-w-sm mb-4">
+                  There was a problem fetching your upcoming posts. Try refreshing the page.
+                </p>
+              </CardContent>
+            </Card>
+          ) : upcomingPosts.length === 0 ? (
             <Card>
               <CardContent className="flex flex-col items-center justify-center py-12">
                 <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
@@ -367,7 +443,7 @@ export default function Dashboard() {
               <h2 className="text-xl font-semibold">AI Post Suggestions</h2>
             </div>
             <Button 
-              onClick={() => fetchPostSuggestions(true)} 
+              onClick={fetchPostSuggestions} 
               variant="outline" 
               size="sm"
               disabled={loadingSuggestions}

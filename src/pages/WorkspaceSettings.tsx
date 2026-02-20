@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import {
 
 export default function WorkspaceSettings() {
   const { currentWorkspace, refreshWorkspaces } = useWorkspace();
+  const { user } = useAuth();
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -41,10 +43,13 @@ export default function WorkspaceSettings() {
     try {
       setLoading(true);
 
+      if (!user) throw new Error('Not authenticated');
+
       const { error } = await supabase
         .from('workspaces')
         .update({ name: name.trim() })
-        .eq('id', currentWorkspace.id);
+        .eq('id', currentWorkspace.id)
+        .eq('owner_id', user.id);
 
       if (error) throw error;
 
@@ -72,10 +77,13 @@ export default function WorkspaceSettings() {
     try {
       setDeleting(true);
 
+      if (!user) throw new Error('Not authenticated');
+
       const { error } = await supabase
         .from('workspaces')
         .delete()
-        .eq('id', currentWorkspace.id);
+        .eq('id', currentWorkspace.id)
+        .eq('owner_id', user.id);
 
       if (error) throw error;
 

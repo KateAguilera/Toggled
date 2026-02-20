@@ -11,11 +11,10 @@ import {
   uploadVariantsToStorage,
   type VariantResult
 } from '../_shared/flux-image-utils.ts';
+import { validateExternalUrl, validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const OPENAI_TEXT_MODEL = 'gpt-4o-mini';
 
@@ -73,7 +72,7 @@ function normalizeBrandDNA(brandSettings: any): NormalizedBrandDNA {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -98,11 +97,32 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const workspaceId = body?.workspaceId ?? body?.workspace_id;
-    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
+    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 2000) : '';
     const userReferenceImage = body?.referenceImageUrl || null; // Optional user-selected reference
 
+    // Validate user-provided reference image URL to prevent SSRF
+    if (userReferenceImage) {
+      try {
+        validateExternalUrl(userReferenceImage);
+      } catch (e) {
+        throw new Error('Invalid reference image URL');
+      }
+    }
+
     if (!workspaceId) throw new Error('workspaceId is required');
+    validateUUID(workspaceId, 'workspaceId');
     if (!prompt) throw new Error('prompt is required');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
+    }
 
     console.log(`[generate-image-lab] 🚀 Starting CLEAN PIPELINE generation for workspace: ${workspaceId}`);
     console.log(`[generate-image-lab] User prompt: "${prompt}"`);
@@ -224,7 +244,8 @@ Return this EXACT JSON structure:
 
     if (!textModelResponse.ok) {
       const errText = await textModelResponse.text();
-      throw new Error(`OpenAI text model error: ${errText}`);
+      console.error('OpenAI text model error:', errText);
+      throw new Error('AI generation failed. Please try again.');
     }
 
     const completion = await textModelResponse.json();
@@ -378,18 +399,25 @@ Return this EXACT JSON structure:
   } catch (error) {
     console.error('[generate-image-lab] Error:', error);
     
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
-    console.error('[generate-image-lab] Error message:', errorMessage);
-    
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'workspaceId is required',
+      'Invalid workspaceId format',
+      'prompt is required',
+      'Workspace not found or access denied',
+      'Brand settings not found for workspace',
+      'OPENAI_API_KEY is not configured',
+      'REPLICATE_API_TOKEN is not configured',
+      'AI generation failed. Please try again.',
+      'Invalid reference image URL',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
+    console.error('[generate-image-lab] Error message:', rawMessage);
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

@@ -28,7 +28,9 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
 
   const accessToken = await getAccessToken();
 
-  console.log(`[callEdgeFunction] Calling ${functionName} with body:`, body);
+  if (import.meta.env.DEV) {
+    console.log(`[callEdgeFunction] Calling ${functionName}`);
+  }
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
@@ -41,8 +43,9 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
     headers.apikey = SUPABASE_ANON_KEY;
   }
 
-  console.log('[callEdgeFunction] Request URL:', `${EDGE_FUNCTION_BASE}/${functionName}`);
-  console.log('[callEdgeFunction] Request headers:', { ...headers, Authorization: 'Bearer ***' });
+  if (import.meta.env.DEV) {
+    console.log('[callEdgeFunction] Request URL:', `${EDGE_FUNCTION_BASE}/${functionName}`);
+  }
 
   let response;
   try {
@@ -68,21 +71,18 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
     throw new Error([baseMessage, ...hints].join('\n'));
   }
 
-  console.log(`[callEdgeFunction] ${functionName} response status:`, response.status, response.statusText);
-
   const rawText = await response.text();
-  console.log(`[callEdgeFunction] ${functionName} raw response:`, rawText.substring(0, 500));
 
   let parsed: TResponse & { error?: string } | null = null;
 
   if (rawText) {
     try {
       parsed = JSON.parse(rawText);
-      console.log(`[callEdgeFunction] ${functionName} parsed response:`, parsed);
     } catch (parseError) {
-      console.error(`[callEdgeFunction] Failed to parse response from ${functionName}:`, parseError);
-      console.error(`[callEdgeFunction] Raw text was:`, rawText);
-      throw new Error(`Failed to parse response from ${functionName}: ${rawText.substring(0, 100)}`);
+      if (import.meta.env.DEV) {
+        console.error(`[callEdgeFunction] Failed to parse response from ${functionName}`);
+      }
+      throw new Error(`Failed to parse response from ${functionName}`);
     }
   }
 
@@ -91,12 +91,10 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
     if (IS_DEV && EDGE_FUNCTION_BASE) {
       message += ` [URL: ${EDGE_FUNCTION_BASE}/${functionName}]`;
     }
-    console.error(`[callEdgeFunction] ${functionName} returned error:`, message);
     throw new Error(message);
   }
 
   if (parsed?.error) {
-    console.error(`[callEdgeFunction] ${functionName} has error in response:`, parsed.error);
     throw new Error(parsed.error);
   }
 
@@ -117,8 +115,8 @@ export async function testEdgeFunctionConnection(functionName: string) {
       statusText: response.statusText,
       url,
     };
-  } catch (error: any) {
-    const detail = error?.message ? ` ${error.message}` : '';
+  } catch (error: unknown) {
+    const detail = error instanceof Error ? ` ${error.message}` : '';
     throw new Error(`Failed to reach Supabase edge function OPTIONS endpoint.${detail} URL: ${url}`);
   }
 }

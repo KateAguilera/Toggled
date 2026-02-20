@@ -53,7 +53,10 @@ export default function BrandDetail() {
     if (!confirm("Are you sure you want to delete this brand?")) return;
 
     try {
-      const { error } = await supabase.from("brands").delete().eq("id", id);
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) throw new Error('Not authenticated');
+
+      const { error } = await supabase.from("brands").delete().eq("id", id).eq("user_id", authUser.id);
       if (error) throw error;
       
       toast.success("Brand deleted successfully");

@@ -1,10 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.84.0';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
 interface ScheduledPost {
   id: string;
   user_id: string;
@@ -29,8 +24,36 @@ interface Integration {
 const PLATFORM_ORDER = ['Instagram', 'Facebook', 'LinkedIn'];
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+  // Verify this is called by an authorized source (cron job)
+  const authHeader = req.headers.get('Authorization');
+  const cronSecret = Deno.env.get('CRON_SECRET');
+  if (!cronSecret || !authHeader) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  // Constant-time comparison to prevent timing attacks on the cron secret
+  const expected = `Bearer ${cronSecret}`;
+  const encoder = new TextEncoder();
+  const a = encoder.encode(authHeader);
+  const b = encoder.encode(expected);
+  if (a.byteLength !== b.byteLength) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+  let mismatch = 0;
+  for (let i = 0; i < a.byteLength; i++) {
+    mismatch |= a[i] ^ b[i];
+  }
+  if (mismatch !== 0) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
   }
 
   try {
@@ -70,7 +93,7 @@ Deno.serve(async (req) => {
     if (dueScheduledPosts.length === 0) {
       return new Response(
         JSON.stringify({ message: 'No posts to process', processed: 0 }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        { headers: { 'Content-Type': 'application/json' }, status: 200 }
       );
     }
 
@@ -128,13 +151,13 @@ Deno.serve(async (req) => {
         failed,
         results,
       }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      { headers: { 'Content-Type': 'application/json' }, status: 200 }
     );
   } catch (error: any) {
     console.error('❌ Error in process-scheduled-posts:', error);
     return new Response(
-      JSON.stringify({ error: error.message }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      JSON.stringify({ error: 'Internal processing error' }),
+      { headers: { 'Content-Type': 'application/json' }, status: 500 }
     );
   }
 });
@@ -389,11 +412,10 @@ async function publishToInstagram(accessToken: string, content: any, brand: any)
   // For now, return success for demo purposes
   // In production, this would use Instagram Graph API
   
-  console.log('⚠️ Instagram publishing not yet implemented (placeholder)');
-  return { 
-    success: true,
-    // success: false, 
-    // error: 'Instagram API integration pending'
+  console.log('⚠️ Instagram publishing not yet implemented');
+  return {
+    success: false,
+    error: 'Instagram API integration not yet implemented'
   };
 }
 
@@ -404,11 +426,10 @@ async function publishToFacebook(accessToken: string, content: any, brand: any) 
   // For now, return success for demo purposes
   // In production, this would use Facebook Graph API
   
-  console.log('⚠️ Facebook publishing not yet implemented (placeholder)');
-  return { 
-    success: true,
-    // success: false, 
-    // error: 'Facebook API integration pending'
+  console.log('⚠️ Facebook publishing not yet implemented');
+  return {
+    success: false,
+    error: 'Facebook API integration not yet implemented'
   };
 }
 

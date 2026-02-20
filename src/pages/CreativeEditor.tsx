@@ -518,14 +518,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const uniqueBrandColors = Array.from(new Set(allBrandColors));
   
   // Debug: log brand colors
-  console.log('[CreativeEditor] Brand Colors:', {
-    primary: brandSettings?.primary_colour,
-    secondary: brandSettings?.secondary_colour,
-    colors: brandSettings?.colors,
-    colours: brandSettings?.colours,
-    coloursArray,
-    allBrandColors: uniqueBrandColors
-  });
+  if (import.meta.env.DEV) {
+    console.log('[CreativeEditor] Brand Colors:', {
+      primary: brandSettings?.primary_colour,
+      secondary: brandSettings?.secondary_colour,
+      colors: brandSettings?.colors,
+      colours: brandSettings?.colours,
+      coloursArray,
+      allBrandColors: uniqueBrandColors
+    });
+  }
 
   const uploadsPathPrefix = useMemo(() => {
     if (!user?.id) return null;
@@ -696,7 +698,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           setContentText(payload.fields.text_1 || '');
           updateDraft(draft.id, { fields: payload.fields, prefillWithAI: false });
         } catch (e) {
-          console.warn('[CreativeEditor] Draft AI prefill failed, using presets.', e);
+          if (import.meta.env.DEV) {
+            console.warn('[CreativeEditor] Draft AI prefill failed, using presets.', e);
+          }
           updateDraft(draft.id, { prefillWithAI: false });
         }
       }
@@ -790,7 +794,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             const def = await loadPublicCampaignDefinition(cid);
             if (!cancelled) newDefs[cid] = def;
           } catch (e) {
-            console.warn(`[CreativeEditor] Could not load public campaign def for thumbnails: ${cid}`, e);
+            if (import.meta.env.DEV) {
+              console.warn(`[CreativeEditor] Could not load public campaign def for thumbnails: ${cid}`, e);
+            }
           }
         })
       );
@@ -856,7 +862,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   // Simple function to add current state to history
   const addToHistory = () => {
     if (skipSnapshotRef.current) {
-      console.log('[CreativeEditor] addToHistory skipped - skipSnapshotRef is true');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] addToHistory skipped - skipSnapshotRef is true');
+      }
       return;
     }
     
@@ -864,11 +872,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const history = historyRef.current;
     const idx = historyIndexRef.current;
     
-    console.log('[CreativeEditor] addToHistory called', { 
-      currentIdx: idx, 
-      historyLength: history.length,
-      snapshotImage: snapshot.publicImage || snapshot.publicImage1 || snapshot.backgroundImageUrl,
-    });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] addToHistory called', {
+        currentIdx: idx,
+        historyLength: history.length,
+        snapshotImage: snapshot.publicImage || snapshot.publicImage1 || snapshot.backgroundImageUrl,
+      });
+    }
     
     // Check if actually changed from last snapshot
     if (idx >= 0 && idx < history.length) {
@@ -878,17 +888,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       const lastStr = JSON.stringify(restLast);
       const newStr = JSON.stringify(restNew);
       if (lastStr === newStr) {
-        console.log('[CreativeEditor] addToHistory skipped - no change detected');
+        if (import.meta.env.DEV) {
+          console.log('[CreativeEditor] addToHistory skipped - no change detected');
+        }
         return;
       }
-      console.log('[CreativeEditor] Change detected, adding snapshot');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Change detected, adding snapshot');
+      }
     }
     
     // Trim any redo history and add new snapshot
     historyRef.current = [...history.slice(0, idx + 1), snapshot];
     historyIndexRef.current = historyRef.current.length - 1;
     setHistoryVersion(v => v + 1);
-    console.log('[CreativeEditor] ✅ Added to history', { newIndex: historyIndexRef.current, totalSnapshots: historyRef.current.length });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Added to history', { newIndex: historyIndexRef.current, totalSnapshots: historyRef.current.length });
+    }
   };
 
   const imageCropOffsetsStr = useMemo(() => JSON.stringify(imageCropOffsets), [imageCropOffsets]);
@@ -919,7 +935,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       }
     }
 
-    console.log('[CreativeEditor] Loaded creative', data.id, 'layout_type:', data.layout_type);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Loaded creative', data.id, 'layout_type:', data.layout_type);
+    }
     const templateForLoaded = getTemplateById(data.layout_type);
     const svgTemplate = getSVGTemplate(data.layout_type);
     const detectedLogoLayerId = getLogoLayerId(templateForLoaded);
@@ -995,18 +1013,20 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       strip_8: (data as any).strip_8 || getStripDefault('t1-strip-8'),
     };
 
-    console.log('[CreativeEditor] Captured initial values for reset:', {
-      headerText: initialValuesRef.current.headerText,
-      descriptionText: initialValuesRef.current.descriptionText,
-      strip_1: initialValuesRef.current.strip_1,
-      strip_2: initialValuesRef.current.strip_2,
-      strip_3: initialValuesRef.current.strip_3,
-      strip_4: initialValuesRef.current.strip_4,
-      strip_5: initialValuesRef.current.strip_5,
-      strip_6: initialValuesRef.current.strip_6,
-      strip_7: initialValuesRef.current.strip_7,
-      strip_8: initialValuesRef.current.strip_8,
-    });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Captured initial values for reset:', {
+        headerText: initialValuesRef.current.headerText,
+        descriptionText: initialValuesRef.current.descriptionText,
+        strip_1: initialValuesRef.current.strip_1,
+        strip_2: initialValuesRef.current.strip_2,
+        strip_3: initialValuesRef.current.strip_3,
+        strip_4: initialValuesRef.current.strip_4,
+        strip_5: initialValuesRef.current.strip_5,
+        strip_6: initialValuesRef.current.strip_6,
+        strip_7: initialValuesRef.current.strip_7,
+        strip_8: initialValuesRef.current.strip_8,
+      });
+    }
 
     setBrandSettings(brandData);
   };
@@ -1090,7 +1110,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
       if (error && typeof error.message === 'string' &&
         (error.message.includes('airdrop_ignore_color') || error.message.includes('airdrop_accept_color'))) {
-        console.warn('[CreativeEditor] Missing airdrop color columns, retrying legacy select:', error.message);
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Missing airdrop color columns, retrying legacy select:', error.message);
+        }
         ({ data, error } = await supabase
           .from('creatives')
           .select(baseSelect)
@@ -1298,7 +1320,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           cta_text_color: ctaTextColor,
           updated_at: new Date().toISOString(),
         } as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (creativeError) throw creativeError;
 
@@ -1312,7 +1335,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         const { error: socialCopyError } = await supabase
           .from('campaigns')
           .update({ social_copy: updatedSocialCopy })
-          .eq('id', campaign.id);
+          .eq('id', campaign.id)
+          .eq('workspace_id', workspaceId);
 
         if (socialCopyError) {
           console.error('Error saving social copy:', socialCopyError);
@@ -1349,7 +1373,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   };
 
   const handleBackgroundImageSelect = (url: string, slot?: 'main' | 'before' | 'after') => {
-    console.log('[CreativeEditor] handleBackgroundImageSelect called', { url, slot, activeImageSlot, usePublicRenderer, needsBeforeAfter });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleBackgroundImageSelect called', { url, slot, activeImageSlot, usePublicRenderer, needsBeforeAfter });
+    }
     if (isDraft) void ensureDraftCreated();
     
     // Use activeImageSlot if set, otherwise fall back to slot parameter
@@ -1361,7 +1387,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       targetSlot = slot === 'after' ? 'image_2' : 'image_1';
     }
     
-    console.log('[CreativeEditor] Setting positioningSlot to:', targetSlot);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Setting positioningSlot to:', targetSlot);
+    }
 
     // Apply image immediately (useEffect will capture snapshot automatically)
     if (usePublicRenderer && needsBeforeAfter) {
@@ -1387,7 +1415,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Handle position change from dragging on canvas
   const handleImagePositionChange = (slot: 'image' | 'image_1' | 'image_2', offset: CropOffset) => {
-    console.log('[CreativeEditor] handleImagePositionChange called', { slot, offset });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleImagePositionChange called', { slot, offset });
+    }
     setImageCropOffsets(prev => ({
       ...prev,
       [slot]: offset,
@@ -1680,42 +1710,48 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       let { error } = await supabase
         .from('creatives')
         .update(resetPayload as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (error && typeof error.message === 'string' &&
         (error.message.includes('airdrop_ignore_color') || error.message.includes('airdrop_accept_color'))) {
-        console.warn('[CreativeEditor] Missing airdrop color columns during reset, retrying without them:', error.message);
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Missing airdrop color columns during reset, retrying without them:', error.message);
+        }
         delete resetPayload.airdrop_ignore_color;
         delete resetPayload.airdrop_accept_color;
         ({ error } = await supabase
           .from('creatives')
           .update(resetPayload as any)
-          .eq('id', creativeId));
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id));
       }
 
       if (error) throw error;
 
-      console.log('[CreativeEditor] Reset: Database updated successfully');
-      console.log('[CreativeEditor] Reset: Current creative before update:', {
-        strip_1: (creative as any)?.strip_1,
-        strip_2: (creative as any)?.strip_2,
-        strip_3: (creative as any)?.strip_3,
-        strip_4: (creative as any)?.strip_4,
-        strip_5: (creative as any)?.strip_5,
-        strip_6: (creative as any)?.strip_6,
-        strip_7: (creative as any)?.strip_7,
-        strip_8: (creative as any)?.strip_8,
-      });
-      console.log('[CreativeEditor] Reset: Setting to initial values:', {
-        strip_1: initial.strip_1,
-        strip_2: initial.strip_2,
-        strip_3: initial.strip_3,
-        strip_4: initial.strip_4,
-        strip_5: initial.strip_5,
-        strip_6: initial.strip_6,
-        strip_7: initial.strip_7,
-        strip_8: initial.strip_8,
-      });
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Reset: Database updated successfully');
+        console.log('[CreativeEditor] Reset: Current creative before update:', {
+          strip_1: (creative as any)?.strip_1,
+          strip_2: (creative as any)?.strip_2,
+          strip_3: (creative as any)?.strip_3,
+          strip_4: (creative as any)?.strip_4,
+          strip_5: (creative as any)?.strip_5,
+          strip_6: (creative as any)?.strip_6,
+          strip_7: (creative as any)?.strip_7,
+          strip_8: (creative as any)?.strip_8,
+        });
+        console.log('[CreativeEditor] Reset: Setting to initial values:', {
+          strip_1: initial.strip_1,
+          strip_2: initial.strip_2,
+          strip_3: initial.strip_3,
+          strip_4: initial.strip_4,
+          strip_5: initial.strip_5,
+          strip_6: initial.strip_6,
+          strip_7: initial.strip_7,
+          strip_8: initial.strip_8,
+        });
+      }
 
       // Immediately update creative state with reset values
       // This ensures the preview re-renders immediately with correct strip values
@@ -1748,16 +1784,18 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         } as Creative;
         
         setCreative(updatedCreative);
-        console.log('[CreativeEditor] Reset: Creative state updated. New values:', {
-          strip_1: (updatedCreative as any).strip_1,
-          strip_2: (updatedCreative as any).strip_2,
-          strip_3: (updatedCreative as any).strip_3,
-          strip_4: (updatedCreative as any).strip_4,
-          strip_5: (updatedCreative as any).strip_5,
-          strip_6: (updatedCreative as any).strip_6,
-          strip_7: (updatedCreative as any).strip_7,
-          strip_8: (updatedCreative as any).strip_8,
-        });
+        if (import.meta.env.DEV) {
+          console.log('[CreativeEditor] Reset: Creative state updated. New values:', {
+            strip_1: (updatedCreative as any).strip_1,
+            strip_2: (updatedCreative as any).strip_2,
+            strip_3: (updatedCreative as any).strip_3,
+            strip_4: (updatedCreative as any).strip_4,
+            strip_5: (updatedCreative as any).strip_5,
+            strip_6: (updatedCreative as any).strip_6,
+            strip_7: (updatedCreative as any).strip_7,
+            strip_8: (updatedCreative as any).strip_8,
+          });
+        }
       }
 
       // Reset local state
@@ -1801,7 +1839,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHistoryVersion(v => v + 1);
       
       // Reload from database to ensure sync
-      console.log('[CreativeEditor] Reset: Reloading creative from database...');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Reset: Reloading creative from database...');
+      }
       await loadCreative();
       
       toast({
@@ -1899,7 +1939,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           [fieldName]: newValue,
           updated_at: new Date().toISOString(),
         } as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (error) throw error;
 
@@ -1909,7 +1950,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         [fieldName]: newValue,
       } as Creative);
       
-      console.log(`[CreativeEditor] Updated ${fieldName} (${textId}) to:`, newValue);
+      if (import.meta.env.DEV) {
+        console.log(`[CreativeEditor] Updated ${fieldName} (${textId}) to:`, newValue);
+      }
       
       // Note: Snapshot will be captured automatically by the useEffect
     } catch (error: any) {
@@ -1962,7 +2005,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           [dbField]: color,
           updated_at: new Date().toISOString(),
         } as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (error) throw error;
 
@@ -1971,7 +2015,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         [dbField]: color,
       } as Creative);
 
-      console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, color);
+      if (import.meta.env.DEV) {
+        console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, color);
+      }
     } catch (error: any) {
       console.error('Error saving text color:', error);
       toast({
@@ -2029,14 +2075,18 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const idx = historyIndexRef.current;
     const history = historyRef.current;
     
-    console.log('[CreativeEditor] 🔄 handleUndo called', { 
-      currentIndex: idx, 
-      historyLength: history.length,
-      canUndo: idx > 0,
-    });
-    
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleUndo called', {
+        currentIndex: idx,
+        historyLength: history.length,
+        canUndo: idx > 0,
+      });
+    }
+
     if (idx <= 0) {
-      console.log('[CreativeEditor] ❌ Cannot undo - at beginning of history');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Cannot undo - at beginning of history');
+      }
       toast({
         title: "Nothing to undo",
         description: "No recent changes to undo",
@@ -2045,18 +2095,22 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
     
     const previousSnapshot = history[idx - 1];
-    console.log('[CreativeEditor] Restoring to snapshot', {
-      targetIndex: idx - 1,
-      image: previousSnapshot.publicImage || previousSnapshot.publicImage1 || previousSnapshot.backgroundImageUrl,
-      headerText: previousSnapshot.headerText?.substring(0, 20),
-    });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Restoring to snapshot', {
+        targetIndex: idx - 1,
+        image: previousSnapshot.publicImage || previousSnapshot.publicImage1 || previousSnapshot.backgroundImageUrl,
+        headerText: previousSnapshot.headerText?.substring(0, 20),
+      });
+    }
     
     skipSnapshotRef.current = true;
     historyIndexRef.current = idx - 1;
     restoreSnapshot(previousSnapshot);
     setHistoryVersion(v => v + 1);
     
-    console.log('[CreativeEditor] ✅ Undone to index:', idx - 1);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Undone to index:', idx - 1);
+    }
     
     toast({
       title: "Undone",
@@ -2074,7 +2128,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const idx = historyIndexRef.current;
     const history = historyRef.current;
     
-    console.log('[CreativeEditor] handleRedo called', { idx, historyLength: history.length });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleRedo called', { idx, historyLength: history.length });
+    }
     
     if (idx >= history.length - 1) {
       toast({
@@ -2089,7 +2145,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     restoreSnapshot(history[idx + 1]);
     setHistoryVersion(v => v + 1);
     
-    console.log('[CreativeEditor] Redone to index:', idx + 1);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Redone to index:', idx + 1);
+    }
     
     toast({
       title: "Redone",
@@ -2124,16 +2182,20 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Capture initial snapshot when creative first loads
   useEffect(() => {
-    console.log('[CreativeEditor] Initial snapshot effect check', { loading, hasCreative: !!creative, creativeId, historyLength: historyRef.current.length });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Initial snapshot effect check', { loading, hasCreative: !!creative, creativeId, historyLength: historyRef.current.length });
+    }
     if (!loading && creative && creativeId && historyRef.current.length === 0) {
       const initialSnapshot = createSnapshot();
       historyRef.current = [initialSnapshot];
       historyIndexRef.current = 0;
       setHistoryVersion(v => v + 1);
-      console.log('[CreativeEditor] ✅ Captured INITIAL snapshot', {
-        image: initialSnapshot.publicImage || initialSnapshot.publicImage1 || initialSnapshot.backgroundImageUrl,
-        headerText: initialSnapshot.headerText?.substring(0, 20),
-      });
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Captured INITIAL snapshot', {
+          image: initialSnapshot.publicImage || initialSnapshot.publicImage1 || initialSnapshot.backgroundImageUrl,
+          headerText: initialSnapshot.headerText?.substring(0, 20),
+        });
+      }
     }
   }, [loading, creative, creativeId]);
 
@@ -2154,9 +2216,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     
     const newAutoSaveTimer = setTimeout(() => {
       if (!skipSnapshotRef.current) {
-        console.log('[CreativeEditor] Auto-saving...');
+        if (import.meta.env.DEV) {
+          console.log('[CreativeEditor] Auto-saving...');
+        }
         handleSave().then(() => {
-          console.log('[CreativeEditor] Auto-save complete');
+          if (import.meta.env.DEV) {
+            console.log('[CreativeEditor] Auto-save complete');
+          }
         }).catch((err) => {
           console.error('[CreativeEditor] Auto-save failed:', err);
         });

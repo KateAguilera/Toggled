@@ -1,15 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import { createCanvas, loadImage } from "https://deno.land/x/canvas@v1.4.1/mod.ts";
+import { validateExternalUrl, validateUUID } from "../_shared/auth-utils.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+
+const corsHeaders = getCorsHeaders();
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -23,7 +23,27 @@ serve(async (req) => {
       }
     );
 
-    let { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, userId, brandId, workspaceId, useAI, contentPrompt } = await req.json();
+    // Extract authenticated user
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    let { layout, logoUrl, mainImageUrl, secondaryImageUrl, tertiaryImageUrl, headline, body, ctaText, brandId, workspaceId, useAI, contentPrompt } = await req.json();
+
+    if (!workspaceId) {
+      throw new Error('workspaceId is required');
+    }
+    validateUUID(workspaceId, 'workspaceId');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabaseClient
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
+    }
 
     console.log("Rendering template for brand:", brandId);
 
@@ -124,8 +144,8 @@ Generate content that matches the brand voice and achieves the content goal.`;
 
       if (!textResponse.ok) {
         const errorText = await textResponse.text();
-        console.error("Text generation failed:", textResponse.status, errorText);
-        throw new Error(`Text generation failed: ${errorText}`);
+        console.error('Text generation error:', textResponse.status, errorText);
+        throw new Error('Text generation failed. Please try again.');
       }
 
       const textData = await textResponse.json();
@@ -161,7 +181,7 @@ Generate content that matches the brand voice and achieves the content goal.`;
         const base64String = base64Data.replace(/^data:image\/\w+;base64,/, '');
         const buffer = Uint8Array.from(atob(base64String), c => c.charCodeAt(0));
         
-        const filePath = `${userId}/${Date.now()}-${fileName}.png`;
+        const filePath = `${user.id}/${Date.now()}-${fileName}.png`;
         
         const { error: uploadError } = await supabaseClient.storage
           .from('brand-assets')
@@ -218,8 +238,8 @@ Content: ${headline || body || 'Feature the brand in an appealing way'}`;
 
       if (!imageResponse.ok) {
         const errorText = await imageResponse.text();
-        console.error("Image generation failed:", imageResponse.status, errorText);
-        throw new Error(`Image generation failed: ${errorText}`);
+        console.error('Image generation error:', imageResponse.status, errorText);
+        throw new Error('Image generation failed. Please try again.');
       }
 
       const imageData = await imageResponse.json();
@@ -333,7 +353,11 @@ Purpose: Background accent or decorative element`;
     let finalRenderedImageUrl = null;
 
     try {
-      const canvas = createCanvas(layout.canvasWidth, layout.canvasHeight);
+      // Validate canvas dimensions to prevent memory exhaustion DoS
+      const MAX_DIMENSION = 4096;
+      const canvasWidth = Math.min(Math.max(1, Number(layout.canvasWidth) || 1080), MAX_DIMENSION);
+      const canvasHeight = Math.min(Math.max(1, Number(layout.canvasHeight) || 1080), MAX_DIMENSION);
+      const canvas = createCanvas(canvasWidth, canvasHeight);
       const ctx = canvas.getContext("2d");
 
       // Draw background
@@ -368,9 +392,15 @@ Purpose: Background accent or decorative element`;
         return lines;
       };
 
+      // Helper to validate URL before loading image (SSRF prevention)
+      const safeLoadImage = async (url: string) => {
+        validateExternalUrl(url);
+        return await loadImage(url);
+      };
+
       // Draw main image
       if (renderData.assets.mainImageUrl && layout.mainImage) {
-        const img = await loadImage(renderData.assets.mainImageUrl);
+        const img = await safeLoadImage(renderData.assets.mainImageUrl);
         ctx.drawImage(
           img,
           layout.mainImage.x,
@@ -382,7 +412,7 @@ Purpose: Background accent or decorative element`;
 
       // Draw secondary image
       if (renderData.assets.secondaryImageUrl && layout.secondaryImage) {
-        const img = await loadImage(renderData.assets.secondaryImageUrl);
+        const img = await safeLoadImage(renderData.assets.secondaryImageUrl);
         ctx.drawImage(
           img,
           layout.secondaryImage.x,
@@ -394,7 +424,7 @@ Purpose: Background accent or decorative element`;
 
       // Draw tertiary image
       if (renderData.assets.tertiaryImageUrl && layout.tertiaryImage) {
-        const img = await loadImage(renderData.assets.tertiaryImageUrl);
+        const img = await safeLoadImage(renderData.assets.tertiaryImageUrl);
         ctx.drawImage(
           img,
           layout.tertiaryImage.x,
@@ -406,7 +436,7 @@ Purpose: Background accent or decorative element`;
 
       // Draw logo
       if (renderData.assets.logoUrl && layout.logo) {
-        const img = await loadImage(renderData.assets.logoUrl);
+        const img = await safeLoadImage(renderData.assets.logoUrl);
         ctx.drawImage(
           img,
           layout.logo.x,
@@ -475,7 +505,7 @@ Purpose: Background accent or decorative element`;
       const buffer = canvas.toBuffer("image/png");
       
       // Upload final composited image
-      const finalImagePath = `${userId}/${Date.now()}-final-rendered.png`;
+      const finalImagePath = `${user.id}/${Date.now()}-final-rendered.png`;
       
       const { error: uploadError } = await supabaseClient.storage
         .from('brand-assets')
@@ -502,9 +532,9 @@ Purpose: Background accent or decorative element`;
     const { data: contentRecord, error: insertError } = await supabaseClient
       .from("generated_content")
       .insert({
-        user_id: userId,
+        user_id: user.id,
         brand_id: brandId,
-        workspace_id: workspaceId || null,
+        workspace_id: workspaceId,
         headline: headline || null,
         subheadline: body || null,
         caption: `${headline}\n\n${body}`,
@@ -541,11 +571,24 @@ Purpose: Background accent or decorative element`;
 
   } catch (error) {
     console.error("Error rendering template:", error);
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Not authenticated',
+      'workspaceId is required',
+      'Invalid workspaceId format',
+      'Workspace not found or access denied',
+      'Failed to fetch brand data',
+      'OPENAI_API_KEY is not configured',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
-      { 
+      JSON.stringify({ error: errorMessage }),
+      {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500 
+        status: 500
       }
     );
   }

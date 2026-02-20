@@ -3,6 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      Content Security Policy notes:
+      - img-src uses 'https:' (any HTTPS source) rather than an enumerable domain list because the app
+        scrapes brand websites and displays images directly from their original URLs — these can come from
+        any CDN or hosting provider and cannot be predicted at build time.
+        Known external image sources include:
+          • https://*.supabase.co / https://*.supabase.in  (Supabase storage — uploads, AI-generated backgrounds)
+          • https://media.istockphoto.com                  (hardcoded placeholder in svgTemplates.ts)
+          • Any domain from scraped brand websites          (CreateWorkspaceModal, BrandDNA page)
+        Using 'https:' still blocks HTTP (mixed content), javascript:, and data: sources on remote URLs.
+      - script-src 'self' is intentionally strict; Vite bundles everything into self-hosted chunks.
+      - connect-src covers Supabase REST/Realtime and the Supabase Edge Function hosts.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co https://*.supabase.in wss://*.supabase.co; frame-src 'none'; object-src 'none'; base-uri 'self';" />
     <title>Toggled - AI-Powered Content Creation for Small Businesses</title>
     <meta name="description" content="Create tailored brand content with Toggled.">
     <meta name="author" content="Toggled" />
@@ -15,11 +29,11 @@
     
     
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta property="og:image" content="/favicon.ico" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@Toggled" />
-    <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta name="twitter:image" content="/favicon.ico" />
     <meta property="og:title" content="Toggled - AI-Powered Content Creation for Small Businesses">
   <meta name="twitter:title" content="Toggled - AI-Powered Content Creation for Small Businesses">
   <meta property="og:description" content="Create tailored brand content with Toggled.">

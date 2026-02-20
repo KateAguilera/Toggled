@@ -1,9 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -23,7 +21,7 @@ const normalizeStringArray = (value: unknown): string[] => {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -52,13 +50,24 @@ Deno.serve(async (req) => {
 
     const body = await req.json();
     const workspaceId = body?.workspaceId ?? body?.workspace_id;
-    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
+    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 2000) : '';
 
     if (!workspaceId) {
       throw new Error('workspaceId is required');
     }
     if (!prompt) {
       throw new Error('prompt is required');
+    }
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
     }
 
     const { data: brandSettings, error: brandError } = await supabase
@@ -145,7 +154,8 @@ Create the best possible post that captures the brand's voice and meets the crea
 
     if (!aiResponse.ok) {
       const errorText = await aiResponse.text();
-      throw new Error(`OpenAI error: ${errorText}`);
+      console.error('OpenAI API error:', errorText);
+      throw new Error('Content generation failed. Please try again.');
     }
 
     const completion = await aiResponse.json();
@@ -184,6 +194,7 @@ Create the best possible post that captures the brand's voice and meets the crea
     const rows = variations.map((variation: Record<string, any>) => {
       return {
         workspace_id: workspaceId,
+        user_id: user.id,
         type: 'text',
         input: {
           prompt,
@@ -208,20 +219,25 @@ Create the best possible post that captures the brand's voice and meets the crea
     );
   } catch (error) {
     console.error('generate-content-lab error:', error);
-    
-    // Better error message extraction
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
-    console.error('generate-content-lab error message:', errorMessage);
-    
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'workspaceId is required',
+      'prompt is required',
+      'Workspace not found or access denied',
+      'Brand settings not found for workspace',
+      'OPENAI_API_KEY is not configured',
+      'Content generation failed. Please try again.',
+      'AI response was not valid JSON',
+      'No variations generated',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
+    console.error('generate-content-lab error message:', rawMessage);
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },

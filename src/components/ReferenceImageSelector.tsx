@@ -60,11 +60,11 @@ export function ReferenceImageSelector({
         title: "Reference image uploaded",
         description: "Image uploaded successfully and selected for generation.",
       });
-    } catch (error: any) {
-      console.error("Error uploading reference image:", error);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to upload image";
       toast({
         title: "Upload failed",
-        description: error.message || "Failed to upload image",
+        description: message,
         variant: "destructive",
       });
     } finally {

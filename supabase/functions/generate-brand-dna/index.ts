@@ -1,10 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { validateUUID, AuthError } from '../_shared/auth-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 interface ScrapedData {
   title: string;
@@ -64,6 +63,27 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
   // Ensure URL has protocol
   if (!url.startsWith('http://') && !url.startsWith('https://')) {
     url = 'https://' + url;
+  }
+
+  // SSRF protection - block internal networks
+  try {
+    const parsedUrl = new URL(url);
+
+    // Only allow http/https protocols
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      throw new Error('URLs pointing to internal networks are not allowed');
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const blocked = /^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|metadata\.google)/i;
+    // Also block IPv6 private/loopback addresses
+    const blockedIPv6 = /^(::1|fc|fd|fe80)/i;
+    if (blocked.test(hostname) || blockedIPv6.test(hostname) || hostname === '[::1]') {
+      throw new Error('URLs pointing to internal networks are not allowed');
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('internal networks')) throw e;
+    throw new Error('Invalid URL');
   }
 
   const response = await fetch(url, {
@@ -414,8 +434,11 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
   };
 }
 
-async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_id: string, filename: string): Promise<string | null> {
+async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_id: string, user_id: string, filename: string): Promise<string | null> {
   try {
+    // SECURITY: Validate image URL to prevent SSRF via attacker-controlled scraped HTML
+    const { validateExternalUrl } = await import('../_shared/auth-utils.ts');
+    validateExternalUrl(imageUrl);
     console.log('Downloading image:', imageUrl);
     const imageResponse = await fetch(imageUrl);
     if (!imageResponse.ok) return null;
@@ -424,7 +447,11 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
     const arrayBuffer = await blob.arrayBuffer();
     const uint8Array = new Uint8Array(arrayBuffer);
 
-    const path = `${workspace_id}/${filename}`;
+    // SECURITY: Use user_id as the top-level folder to match storage RLS policies
+    // Storage policies check auth.uid()::text = (storage.foldername(name))[1]
+    // Since we use the service role here (bypasses RLS), we still align the path
+    // with the policy so that the user can later access these files via the client.
+    const path = `${user_id}/${workspace_id}/${filename}`;
     
     console.log('Uploading to storage:', path);
     const { data, error } = await supabase.storage
@@ -455,12 +482,35 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
     const { workspace_id, website_url, brand_description } = await req.json();
-    
+
+    // Verify auth
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: 'Missing authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabaseAuth = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser();
+    if (userError || !user) {
+      return new Response(
+        JSON.stringify({ error: 'Not authenticated' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     console.log('=== Brand DNA Generation Started ===');
     console.log('Workspace ID:', workspace_id);
     console.log('Website URL:', website_url);
@@ -470,11 +520,30 @@ Deno.serve(async (req) => {
       console.error('Missing workspace_id');
       throw new Error('workspace_id is required');
     }
+    validateUUID(workspace_id, 'workspace_id');
 
-    const openaiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openaiKey) {
+    // Verify user owns this workspace
+    const { data: workspace, error: wsError } = await supabaseAuth
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspace_id)
+      .eq('owner_id', user.id)
+      .single();
+
+    if (wsError || !workspace) {
+      return new Response(
+        JSON.stringify({ error: 'Workspace not found or access denied' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiApiKey) {
       console.error('OPENAI_API_KEY not configured');
-      throw new Error('OPENAI_API_KEY is not configured');
+      return new Response(
+        JSON.stringify({ error: 'AI generation service is not configured. Set the OPENAI_API_KEY secret on your Supabase project.' }),
+        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
     }
 
     const supabase = createClient(
@@ -525,7 +594,7 @@ Deno.serve(async (req) => {
     
     if (insertAssetsError) {
       console.error('Error creating blank brand_assets:', insertAssetsError);
-      throw new Error(`Failed to create blank brand_assets: ${insertAssetsError.message}`);
+      throw new Error('Failed to initialize brand assets');
     } else {
       console.log('✓ Created blank brand_assets row');
     }
@@ -544,7 +613,7 @@ Deno.serve(async (req) => {
     
     if (insertVoiceError) {
       console.error('Error creating blank brand_voice:', insertVoiceError);
-      throw new Error(`Failed to create blank brand_voice: ${insertVoiceError.message}`);
+      throw new Error('Failed to initialize brand voice');
     } else {
       console.log('✓ Created blank brand_voice row');
     }
@@ -582,6 +651,7 @@ Deno.serve(async (req) => {
             supabase,
             scrapedData.logoUrls[i],
             workspace_id,
+            user.id,
             `logo-${i + 1}.png`
           );
           if (uploadedUrl) uploadedLogoUrls.push(uploadedUrl);
@@ -593,6 +663,7 @@ Deno.serve(async (req) => {
             supabase,
             scrapedData.images[i],
             workspace_id,
+            user.id,
             `image-${i + 1}.png`
           );
           if (uploadedUrl) uploadedImageUrls.push(uploadedUrl);
@@ -705,12 +776,12 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
       throw new Error('Either website_url or brand_description is required');
     }
 
-    console.log('Calling Lovable AI API...');
+    console.log('Calling OpenAI API...');
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${openaiKey}`,
+        'Authorization': `Bearer ${openaiApiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -729,8 +800,8 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error('Lovable AI API error:', response.status, errorText);
-      throw new Error(`AI API error: ${response.status} - ${errorText}`);
+      console.error('AI API error:', response.status, errorText);
+      throw new Error('AI generation failed. Please try again.');
     }
 
     const data = await response.json();
@@ -779,8 +850,7 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
     } catch (parseError) {
       console.error('Failed to parse AI response:', parseError);
       console.error('Original AI response:', aiResponse);
-      const errorMsg = parseError instanceof Error ? parseError.message : String(parseError);
-      throw new Error(`Failed to parse AI response as JSON: ${errorMsg}`);
+      throw new Error('Failed to parse AI response');
     }
 
     // === STEP 4: UPDATE BLANK ROWS WITH FRESH DATA ===
@@ -800,7 +870,7 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
 
     if (assetsError) {
       console.error('Error updating brand_assets:', assetsError);
-      throw new Error(`Database error (brand_assets): ${assetsError.message}`);
+      throw new Error('Database error updating brand assets');
     }
     console.log('✓ Updated brand_assets with fresh data');
 
@@ -819,7 +889,7 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
 
     if (voiceError) {
       console.error('Error updating brand_voice:', voiceError);
-      throw new Error(`Database error (brand_voice): ${voiceError.message}`);
+      throw new Error('Database error updating brand voice');
     }
     console.log('✓ Updated brand_voice with fresh data');
 
@@ -843,20 +913,32 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
     );
   } catch (error) {
     console.error('=== Error in generate-brand-dna ===');
-    if (error instanceof Error) {
-      console.error('Error name:', error.name);
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
-    } else {
-      console.error('Unknown error type:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Error:', message);
+
+    // AuthError carries a safe user-facing message and explicit HTTP status (e.g. 400 for bad UUID)
+    if (error instanceof AuthError) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: error.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
     }
-    
+
+    // Known messages that are safe to surface to the client
+    const safeMessages = new Set([
+      'workspace_id is required',
+      'Either website_url or brand_description is required',
+      'AI generation failed. Please try again.',
+      'AI did not return a valid response. Please try again.',
+      'Failed to parse AI response',
+    ]);
+
+    const clientMessage = safeMessages.has(message) ? message : 'An error occurred. Please try again.';
+    const status = (message === 'workspace_id is required' || message === 'Either website_url or brand_description is required') ? 400 : 500;
+
     return new Response(
-      JSON.stringify({ 
-        error: error instanceof Error ? error.message : 'Unknown error',
-        details: error instanceof Error ? error.stack : undefined
-      }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      JSON.stringify({ error: clientMessage }),
+      { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   }
 });

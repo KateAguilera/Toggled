@@ -53,6 +53,7 @@ export default function PublishingLogs() {
           created_at,
           brands (brand_name)
         `)
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: false })
         .limit(20);
 
@@ -71,7 +72,8 @@ export default function PublishingLogs() {
       const { error } = await supabase
         .from("scheduled_posts")
         .update({ status: "scheduled" })
-        .eq("id", postId);
+        .eq("id", postId)
+        .eq("user_id", user!.id);
 
       if (error) throw error;
       toast.success("Post queued for retry");

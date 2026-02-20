@@ -1,9 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 type IndustryKey = 'hair_salon' | 'nail_tech' | 'spa' | 'general';
 
@@ -71,7 +70,7 @@ function normalizeIndustry(value: unknown): IndustryKey {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -105,6 +104,7 @@ Deno.serve(async (req) => {
     if (!creativeId) {
       throw new Error('creativeId is required');
     }
+    validateUUID(creativeId, 'creativeId');
 
     // Fetch creative
     const { data: creative, error: creativeError } = await supabase
@@ -126,6 +126,17 @@ Deno.serve(async (req) => {
 
     if (campaignError || !campaign) {
       throw new Error('Campaign not found');
+    }
+
+    // Verify user owns the workspace
+    const { data: workspace, error: wsError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', campaign.workspace_id)
+      .single();
+
+    if (wsError || !workspace || workspace.owner_id !== user.id) {
+      throw new Error('Access denied: you do not own this workspace');
     }
 
     // Note: keeping brand settings fetch out for now; this function uses strict template prompts.
@@ -191,7 +202,8 @@ Deno.serve(async (req) => {
           const fallbackUrl = await tryGenerate(recipe.fallbackPrompt);
           if (fallbackUrl) generatedUrls.push(fallbackUrl);
         } else {
-          throw new Error(`OpenAI API error: ${raw}`);
+          console.error('OpenAI API error:', raw);
+          throw new Error('Image generation failed. Please try again.');
         }
       }
     }
@@ -211,7 +223,7 @@ Deno.serve(async (req) => {
     const imageBuffer = await imageBlob.arrayBuffer();
 
     // Upload to Supabase storage
-    const fileName = `creative-${creativeId}-${Date.now()}.jpg`;
+    const fileName = `${user.id}/creative-${creativeId}-${Date.now()}.jpg`;
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from('creative-assets')
       .upload(fileName, imageBuffer, {
@@ -220,7 +232,8 @@ Deno.serve(async (req) => {
       });
 
     if (uploadError) {
-      throw new Error(`Failed to upload image: ${uploadError.message}`);
+      console.error('Upload error:', uploadError);
+      throw new Error('Failed to upload generated image');
     }
 
     // Get public URL
@@ -239,7 +252,8 @@ Deno.serve(async (req) => {
       .single();
 
     if (updateError) {
-      throw new Error(`Failed to update creative: ${updateError.message}`);
+      console.error('Update error:', updateError);
+      throw new Error('Failed to update creative');
     }
 
     return new Response(
@@ -248,17 +262,25 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('[regenerate-creative-background] error:', error);
-    
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'creativeId is required',
+      'Invalid creativeId format',
+      'Creative not found',
+      'Campaign not found',
+      'Access denied: you do not own this workspace',
+      'OPENAI_API_KEY is not configured',
+      'Image generation failed. Please try again.',
+      'Failed to download generated image',
+      'Failed to upload generated image',
+      'Failed to update creative',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },

@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getTemplateRules, supportsCopyGeneration } from '../_shared/template-rules-loader.ts';
 import { enforceRules, type GeneratedCopy, type CopyRules } from '../_shared/copy-validation-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
 // Hardcoded industry configs (TODO: Move to shared module)
 const industryConfigsData = {
@@ -50,10 +51,7 @@ const industryConfigsData = {
   }
 };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const OPENAI_MODEL = 'gpt-4o-mini';
 
@@ -82,7 +80,7 @@ function meetsConstraints(text: string, constraints?: { exactWords?: number; max
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -110,14 +108,20 @@ Deno.serve(async (req) => {
     );
 
     const body = await req.json();
-    
+
     // Support both legacy and new modes
     const creativeId = body?.creativeId;
     const workspaceId = body?.workspaceId ?? body?.workspace_id;
-    const currentText = typeof body?.currentText === 'string' ? body.currentText.trim() : '';
+    const currentText = typeof body?.currentText === 'string' ? body.currentText.trim().slice(0, 2000) : '';
     const fieldType = body?.fieldType || 'text'; // 'header' or 'social_copy'
-    const customPrompt = typeof body?.customPrompt === 'string' ? body.customPrompt.trim() : '';
-    const templateContext = typeof body?.templateContext === 'string' ? body.templateContext.trim() : '';
+    const customPrompt = typeof body?.customPrompt === 'string' ? body.customPrompt.trim().slice(0, 1000) : '';
+    const templateContext = typeof body?.templateContext === 'string' ? body.templateContext.trim().slice(0, 500) : '';
+
+    // SECURITY: Validate fieldType to prevent prompt injection via unexpected values
+    const ALLOWED_FIELD_TYPES = ['header', 'social_copy', 'text'];
+    if (!ALLOWED_FIELD_TYPES.includes(fieldType)) {
+      throw new Error('Invalid fieldType');
+    }
     const constraints = body?.constraints && typeof body.constraints === 'object'
       ? {
           exactWords: typeof body.constraints.exactWords === 'number' ? body.constraints.exactWords : undefined,
@@ -127,13 +131,35 @@ Deno.serve(async (req) => {
     
     // NEW MODE: Template-aware generation for creatives
     if (creativeId) {
-      return await handleTemplateAwareGeneration(supabase, creativeId, body.industry);
+      // SECURITY: Validate creativeId is a valid UUID to prevent injection
+      const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (typeof creativeId !== 'string' || !UUID_REGEX.test(creativeId)) {
+        throw new Error('Invalid creativeId format');
+      }
+      return await handleTemplateAwareGeneration(supabase, creativeId, user.id, body.industry);
     }
     
     // LEGACY MODE: Simple text enhancement (existing behavior)
 
     if (!workspaceId) {
       throw new Error('workspaceId is required');
+    }
+
+    // SECURITY: Validate workspaceId is a valid UUID to prevent injection
+    const WS_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (typeof workspaceId !== 'string' || !WS_UUID_REGEX.test(workspaceId)) {
+      throw new Error('Invalid workspaceId format');
+    }
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
     }
 
     // Fetch brand settings
@@ -245,7 +271,8 @@ Respond with ONLY the text, no explanations or quotes.`.trim();
 
       if (!aiResponse.ok) {
         const errorText = await aiResponse.text();
-        throw new Error(`OpenAI error: ${errorText}`);
+        console.error('OpenAI API error:', errorText);
+        throw new Error('AI text enhancement failed. Please try again.');
       }
 
       const completion = await aiResponse.json();
@@ -284,19 +311,9 @@ Return ONLY the rewritten header text.`;
     );
   } catch (error) {
     console.error('enhance-text error:', error);
-    
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
-    console.error('enhance-text error message:', errorMessage);
-    
+
+    const errorMessage = 'An error occurred during text enhancement';
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -308,7 +325,7 @@ Return ONLY the rewritten header text.`;
  * NEW: Template-aware AI text generation
  * Generates text for all fields based on template rules
  */
-async function handleTemplateAwareGeneration(supabase: any, creativeId: string, industry?: string) {
+async function handleTemplateAwareGeneration(supabase: any, creativeId: string, userId: string, industry?: string) {
   // Fetch creative
   const { data: creative, error: creativeError } = await supabase
     .from('creatives')
@@ -329,6 +346,17 @@ async function handleTemplateAwareGeneration(supabase: any, creativeId: string, 
 
   if (campaignError || !campaign) {
     throw new Error('Campaign not found');
+  }
+
+  // Verify user owns this workspace
+  const { data: wsCheck, error: wsCheckError } = await supabase
+    .from('workspaces')
+    .select('id, owner_id')
+    .eq('id', campaign.workspace_id)
+    .single();
+
+  if (wsCheckError || !wsCheck || wsCheck.owner_id !== userId) {
+    throw new Error('Workspace not found or access denied');
   }
 
   const industryToUse = industry || campaign.industry || 'general';
@@ -441,7 +469,8 @@ Return ONLY a JSON object with the corrected field.
     .single();
 
   if (updateError) {
-    throw new Error(`Failed to update creative: ${updateError.message}`);
+    console.error('Update error:', updateError);
+    throw new Error('Failed to update creative');
   }
 
   return new Response(
@@ -478,7 +507,8 @@ async function callOpenAI(apiKey: string, prompt: string): Promise<GeneratedCopy
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`OpenAI error: ${errorText}`);
+    console.error('OpenAI API error:', errorText);
+    throw new Error('AI text enhancement failed. Please try again.');
   }
 
   const completion = await response.json();

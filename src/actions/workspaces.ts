@@ -28,17 +28,12 @@ export async function createWorkspaceWithScrape(
   payload: CreateWorkspacePayload
 ): Promise<CreateWorkspaceResponse> {
   try {
-    console.log("[createWorkspaceWithScrape] Calling edge function with:", payload);
-    
     const result = await callEdgeFunction<CreateWorkspaceResponse>(
       "create-workspace-with-scrape",
       payload
     );
 
-    console.log("[createWorkspaceWithScrape] Received result:", result);
-
-    // Ensure we always return the expected structure
-    const response = {
+    return {
       success: result?.success ?? false,
       message: result?.message ?? "Unknown response from server",
       workspace: result?.workspace ?? null,
@@ -47,22 +42,14 @@ export async function createWorkspaceWithScrape(
       scraped_images: result?.scraped_images ?? [],
       potential_logos: result?.potential_logos ?? [],
     };
-
-    console.log("[createWorkspaceWithScrape] Returning normalized response:", response);
-    console.log("[createWorkspaceWithScrape] Images count:", response.scraped_images?.length);
-    return response;
-  } catch (error: any) {
-    // If the edge function throws or returns an error, wrap it in the expected structure
-    console.error("[createWorkspaceWithScrape] Caught error:", error);
-    const errorResponse = {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to create workspace";
+    return {
       success: false,
-      message: error.message || "Failed to create workspace",
+      message,
       workspace: null,
       brandSettings: null,
       warnings: [],
     };
-    console.log("[createWorkspaceWithScrape] Returning error response:", errorResponse);
-    return errorResponse;
   }
 }
-

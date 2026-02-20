@@ -109,7 +109,9 @@ export default function Create() {
 
       setBrandVoice(voiceData);
       
-      console.log('Brand data loaded:', { hasAssets: !!assetsData, hasVoice: !!voiceData });
+      if (import.meta.env.DEV) {
+        console.log('Brand data loaded:', { hasAssets: !!assetsData, hasVoice: !!voiceData });
+      }
     } catch (error) {
       console.error('Error loading brand data:', error);
     }

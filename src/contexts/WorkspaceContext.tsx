@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { BrandSettings } from "@/types/brandDNA";
 
@@ -74,11 +75,13 @@ interface WorkspaceContextType {
 const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefined);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [currentWorkspace, setCurrentWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const fetchingWorkspacesRef = useRef(false);
 
   const createDefaultWorkspace = async (userId: string) => {
     try {
@@ -143,9 +146,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchWorkspaces = async () => {
+    if (fetchingWorkspacesRef.current) return;
+    fetchingWorkspacesRef.current = true;
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
+        setCurrentWorkspace(null);
+        setWorkspaces([]);
+        setBrandSettings(null);
         setLoading(false);
         return;
       }
@@ -190,6 +197,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       });
     } finally {
       setLoading(false);
+      fetchingWorkspacesRef.current = false;
     }
   };
 
@@ -222,7 +230,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchWorkspaces();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     fetchBrandSettings();
@@ -234,6 +242,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
 
   const refreshWorkspaces = async () => {
+    fetchingWorkspacesRef.current = false;
     await fetchWorkspaces();
   };
 

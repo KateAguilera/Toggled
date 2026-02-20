@@ -30,11 +30,8 @@ export async function updateBrandSettings(
     });
 
     return response?.brandSettings ?? null;
-  } catch (error: any) {
-    console.error("updateBrandSettings error:", error);
-    // Re-throw so the UI can handle it with toast
-    throw new Error(error.message || "Failed to update brand settings");
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update brand settings";
+    throw new Error(message);
   }
 }
-
-

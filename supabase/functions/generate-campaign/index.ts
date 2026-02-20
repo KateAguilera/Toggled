@@ -1,9 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 // Industry-specific defaults for v2 campaigns
 // Matches src/config/industryConfigs.ts
@@ -208,7 +207,7 @@ const CAMPAIGN_PRESETS: Record<string, any> = {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -234,15 +233,27 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const workspaceId = body?.workspaceId;
     const type = body?.type || 'preset';
-    const presetId = body?.presetId;
-    const offerDetails = body?.offerDetails;
-    const industry = body?.industry || 'general';
-    const templatesVersion = body?.templatesVersion || 'v1';
+    const presetId = typeof body?.presetId === 'string' ? body.presetId.trim().slice(0, 100) : undefined;
+    const offerDetails = typeof body?.offerDetails === 'string' ? body.offerDetails.trim().slice(0, 500) : '';
+    const industry = typeof body?.industry === 'string' ? body.industry.trim().slice(0, 50) : 'general';
+    const templatesVersion = body?.templatesVersion === 'v2' ? 'v2' : 'v1';
 
     console.log('[generate-campaign] Request:', { workspaceId, type, presetId, offerDetails, industry, templatesVersion });
 
     if (!workspaceId) throw new Error('workspaceId is required');
-    
+    validateUUID(workspaceId, 'workspaceId');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
+    }
+
     // MVP: Only support preset mode
     if (type !== 'preset') {
       throw new Error('Only preset campaigns are supported in this version');
@@ -265,7 +276,7 @@ Deno.serve(async (req) => {
 
     // Get preset definition
     const preset = CAMPAIGN_PRESETS[presetId];
-    if (!preset) throw new Error(`Preset not found: ${presetId}`);
+    if (!preset) throw new Error('Preset not found');
 
     console.log('[generate-campaign] Using preset:', preset.title);
 
@@ -441,9 +452,23 @@ Deno.serve(async (req) => {
 
   } catch (error) {
     console.error('[generate-campaign] Error:', error);
-    
-    const errorMessage = error instanceof Error ? error.message : 'Unexpected error';
-    
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'workspaceId is required',
+      'Invalid workspaceId format',
+      'Workspace not found or access denied',
+      'Only preset campaigns are supported in this version',
+      'presetId is required for preset campaigns',
+      'Brand settings not found for workspace',
+      'Preset not found',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const isSafe = safeMessages.includes(rawMessage);
+    const errorMessage = isSafe ? rawMessage : 'An error occurred generating the campaign. Please try again.';
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

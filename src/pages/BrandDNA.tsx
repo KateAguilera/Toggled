@@ -40,8 +40,9 @@ export default function BrandDNA() {
     }
   }, [currentWorkspace]);
 
-  // Load fonts dynamically
+  // Load fonts dynamically, cleaning up on unmount
   useEffect(() => {
+    const addedLinks: HTMLLinkElement[] = [];
     if (fonts && fonts.length > 0) {
       fonts.forEach((font) => {
         if (font && !font.includes('system') && !document.querySelector(`link[href*="${encodeURIComponent(font)}"]`)) {
@@ -49,41 +50,35 @@ export default function BrandDNA() {
           link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;700&display=swap`;
           link.rel = 'stylesheet';
           document.head.appendChild(link);
+          addedLinks.push(link);
         }
       });
     }
+    return () => {
+      addedLinks.forEach((link) => link.remove());
+    };
   }, [fonts]);
 
   const loadExistingData = async () => {
     if (!currentWorkspace) return;
 
     try {
-      console.log('Loading existing Brand DNA data for workspace:', currentWorkspace.id);
-      
       // Load brand assets
       const { data: assetsData, error: assetsError } = await supabase
         .from('brand_assets')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
-        .single();
+        .maybeSingle();
 
       if (assetsError) {
-        console.log('No existing brand assets found or error:', assetsError);
+        // No existing brand assets found, will use defaults
       }
 
       if (assetsData) {
-        console.log('Loaded brand assets:', {
-          colorsCount: assetsData.colours?.length || 0,
-          fontsCount: assetsData.fonts?.length || 0,
-          hasLogo: !!assetsData.logo_url,
-          imagesCount: assetsData.images?.length || 0
-        });
         setColours(assetsData.colours || ['']);
         setFonts(assetsData.fonts || ['']);
         setLogoUrl(assetsData.logo_url);
         setExistingImages(assetsData.images || []);
-      } else {
-        console.log('No brand assets data returned');
       }
 
       // Load brand voice
@@ -91,29 +86,17 @@ export default function BrandDNA() {
         .from('brand_voice')
         .select('*')
         .eq('workspace_id', currentWorkspace.id)
-        .single();
+        .maybeSingle();
 
-      if (voiceError) {
-        console.log('No existing brand voice found or error:', voiceError);
-      }
-
-      if (voiceData) {
-        console.log('Loaded brand voice:', {
-          hasTone: !!voiceData.tone,
-          hasBio: !!voiceData.bio,
-          keywordsCount: voiceData.keywords?.length || 0,
-          hasAudience: !!voiceData.audience
-        });
+      if (!voiceError && voiceData) {
         setTone(voiceData.tone || '');
         setBio(voiceData.bio || '');
         setKeywords(voiceData.keywords || ['']);
         setAudience(voiceData.audience || '');
         setCompetitors(voiceData.competitors || ['']);
-      } else {
-        console.log('No brand voice data returned');
       }
-    } catch (error) {
-      console.error('Error loading data:', error);
+    } catch {
+      // Error loading data - defaults will be used
     }
   };
 
@@ -164,12 +147,14 @@ export default function BrandDNA() {
         }
       }
 
-      console.log('Saving brand assets:', {
-        logo_url: finalLogoUrl,
-        images_count: finalImageUrls.length,
-        colours_count: colours.filter(c => c.trim()).length,
-        fonts_count: fonts.filter(f => f.trim()).length
-      });
+      if (import.meta.env.DEV) {
+        console.log('Saving brand assets:', {
+          logo_url: finalLogoUrl,
+          images_count: finalImageUrls.length,
+          colours_count: colours.filter(c => c.trim()).length,
+          fonts_count: fonts.filter(f => f.trim()).length
+        });
+      }
 
       // Upsert brand assets
       const { error: assetsError } = await supabase
@@ -237,9 +222,11 @@ export default function BrandDNA() {
       setAiLoading(true);
 
       // Clear all existing state before generating new data
-      console.log('=== Starting fresh Brand DNA generation ===');
-      console.log('Website URL:', websiteUrl);
-      console.log('Clearing existing UI state...');
+      if (import.meta.env.DEV) {
+        console.log('=== Starting fresh Brand DNA generation ===');
+        console.log('Website URL:', websiteUrl);
+        console.log('Clearing existing UI state...');
+      }
       
       setLogoUrl(null);
       setExistingImages([]);
@@ -251,7 +238,9 @@ export default function BrandDNA() {
       setAudience('');
       setCompetitors(['']);
 
-      console.log('Calling generate-brand-dna edge function...');
+      if (import.meta.env.DEV) {
+        console.log('Calling generate-brand-dna edge function...');
+      }
       
       // Call edge function - it will handle database reset and fresh generation
       const { data, error } = await supabase.functions.invoke('generate-brand-dna', {
@@ -267,24 +256,30 @@ export default function BrandDNA() {
         throw error;
       }
 
-      console.log('Edge function completed successfully');
-      console.log('Generated data preview:', {
-        colorsCount: data?.colours?.length || 0,
-        fontsCount: data?.fonts?.length || 0,
-        hasLogoUrl: !!data?.logo_url,
-        imagesCount: data?.images?.length || 0
-      });
+      if (import.meta.env.DEV) {
+        console.log('Edge function completed successfully');
+        console.log('Generated data preview:', {
+          colorsCount: data?.colours?.length || 0,
+          fontsCount: data?.fonts?.length || 0,
+          hasLogoUrl: !!data?.logo_url,
+          imagesCount: data?.images?.length || 0
+        });
+      }
 
       // Wait a moment for database to fully update
       await new Promise(resolve => setTimeout(resolve, 500));
       
-      console.log('Reloading fresh data from database...');
+      if (import.meta.env.DEV) {
+        console.log('Reloading fresh data from database...');
+      }
 
       // Reload FRESH data from database (after backend has reset and populated it)
       await loadExistingData();
       await refreshWorkspaces();
 
-      console.log('=== Brand DNA generation complete ===');
+      if (import.meta.env.DEV) {
+        console.log('=== Brand DNA generation complete ===');
+      }
 
       toast({
         title: "Success",

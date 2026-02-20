@@ -81,6 +81,7 @@ export default function Calendar() {
       const { data: brandsData, error: brandsError } = await supabase
         .from("brands")
         .select("id, brand_name, colours")
+        .eq("user_id", user!.id)
         .order("brand_name");
 
       if (brandsError) throw brandsError;
@@ -88,7 +89,8 @@ export default function Calendar() {
 
       const { data: postsData, error: postsError } = await supabase
         .from("scheduled_posts")
-        .select("*")
+        .select("id, platform, scheduled_date, scheduled_time, status, error_message, content_type, brand_id, generated_content_id, video_content_id")
+        .eq("user_id", user!.id)
         .order("scheduled_date", { ascending: true });
 
       if (postsError) throw postsError;
@@ -188,7 +190,8 @@ export default function Calendar() {
           scheduled_date: newDate,
           scheduled_time: newTime,
         })
-        .eq("id", event.id);
+        .eq("id", event.id)
+        .eq("user_id", user!.id);
 
       if (error) throw error;
 
@@ -198,7 +201,7 @@ export default function Calendar() {
       console.error("Error rescheduling:", error);
       toast.error("Failed to reschedule post");
     }
-  }, []);
+  }, [user]);
 
   const handleEventResize = useCallback(async ({ event, start, end }: any) => {
     handleEventDrop({ event, start, end });
@@ -212,10 +215,13 @@ export default function Calendar() {
     if (!selectedEvent) return;
 
     try {
+      if (!user?.id) throw new Error('Not authenticated');
+
       const { error } = await supabase
         .from("scheduled_posts")
         .delete()
-        .eq("id", selectedEvent.id);
+        .eq("id", selectedEvent.id)
+        .eq("user_id", user.id);
 
       if (error) throw error;
 
@@ -230,10 +236,13 @@ export default function Calendar() {
 
   const handleStatusChange = async (postId: string, newStatus: string) => {
     try {
+      if (!user?.id) throw new Error('Not authenticated');
+
       const { error } = await supabase
         .from("scheduled_posts")
         .update({ status: newStatus })
-        .eq("id", postId);
+        .eq("id", postId)
+        .eq("user_id", user.id);
 
       if (error) throw error;
 

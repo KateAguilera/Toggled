@@ -1,6 +1,7 @@
 /// <reference path="../global.d.ts" />
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { load } from 'npm:cheerio@1.0.0-rc.12';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
 declare const Deno: {
   env: {
@@ -12,10 +13,7 @@ declare const Deno: {
   ) => void;
 };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
@@ -52,8 +50,24 @@ function normalizeUrl(url: string) {
   let normalized = url.trim();
   if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`;
   try {
-    return new URL(normalized).href;
-  } catch {
+    const parsedUrl = new URL(normalized);
+
+    // SSRF protection: Only allow http/https protocols
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      throw new Error('URLs pointing to internal networks are not allowed');
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const blocked = /^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|metadata\.google)/i;
+    // Also block IPv6 private/loopback addresses (hostname is without brackets after URL parsing)
+    const blockedIPv6 = /^(::1|fc|fd|fe80)/i;
+    if (blocked.test(hostname) || blockedIPv6.test(hostname) || hostname === '[::1]') {
+      throw new Error('URLs pointing to internal networks are not allowed');
+    }
+
+    return parsedUrl.href;
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('internal networks')) throw e;
     throw new Error('Invalid website URL');
   }
 }
@@ -93,11 +107,14 @@ function collectPalette(source: string, target: Set<string>) {
 
 async function fetchStylesheet(href: string) {
   try {
+    // SECURITY: Validate stylesheet URL to prevent SSRF via attacker-controlled HTML
+    const { validateExternalUrl } = await import('../_shared/auth-utils.ts');
+    validateExternalUrl(href);
     const res = await fetch(href, { headers: { 'User-Agent': USER_AGENT, Accept: 'text/css,*/*;q=0.1' } });
     if (!res.ok) return '';
     return await res.text();
   } catch (error) {
-    console.warn('Failed to fetch stylesheet', href, error);
+    console.warn('Failed to fetch stylesheet', href);
     return '';
   }
 }
@@ -534,7 +551,8 @@ Brand name should default to "${fallbackName}" if you cannot infer it.
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`OpenAI error: ${errorText}`);
+    console.error('OpenAI API error:', errorText);
+    throw new Error('AI brand enrichment failed');
   }
 
   const completion = await response.json();
@@ -546,7 +564,7 @@ Brand name should default to "${fallbackName}" if you cannot infer it.
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -577,7 +595,7 @@ Deno.serve(async (req) => {
       .single();
 
     if (workspaceError || !workspace) {
-      throw new Error(`Failed to create workspace: ${workspaceError?.message ?? 'Unknown error'}`);
+      throw new Error('Failed to create workspace');
     }
 
     const warnings: string[] = [];
@@ -701,10 +719,22 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('create-workspace-with-scrape error:', error);
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Workspace name is required',
+      'Website URL is required',
+      'Invalid website URL',
+      'Failed to create workspace',
+      'URLs pointing to internal networks are not allowed',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : 'Unexpected error',
-      }),
+      JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   }

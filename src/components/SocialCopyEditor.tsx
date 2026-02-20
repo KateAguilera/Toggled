@@ -11,6 +11,7 @@ import type { SocialCopy } from "@/types/campaign";
 
 interface SocialCopyEditorProps {
   campaignId: string;
+  workspaceId: string;
   socialCopy: SocialCopy[];
   onUpdate?: () => void;
 }
@@ -33,7 +34,7 @@ const PLATFORM_COLORS = {
   linkedin: "bg-blue-700",
 };
 
-export function SocialCopyEditor({ campaignId, socialCopy, onUpdate }: SocialCopyEditorProps) {
+export function SocialCopyEditor({ campaignId, workspaceId, socialCopy, onUpdate }: SocialCopyEditorProps) {
   const { toast } = useToast();
   const [editedCopy, setEditedCopy] = useState<SocialCopy[]>(socialCopy);
   const [saving, setSaving] = useState(false);
@@ -50,7 +51,8 @@ export function SocialCopyEditor({ campaignId, socialCopy, onUpdate }: SocialCop
       const { error } = await supabase
         .from("campaigns")
         .update({ social_copy: editedCopy })
-        .eq("id", campaignId);
+        .eq("id", campaignId)
+        .eq("workspace_id", workspaceId);
 
       if (error) throw error;
 
@@ -60,11 +62,11 @@ export function SocialCopyEditor({ campaignId, socialCopy, onUpdate }: SocialCop
       });
 
       onUpdate?.();
-    } catch (error: any) {
-      console.error("Error saving social copy:", error);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to save social copy";
       toast({
         title: "Failed to save",
-        description: error.message || "Failed to save social copy",
+        description: message,
         variant: "destructive",
       });
     } finally {

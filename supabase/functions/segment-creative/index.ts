@@ -1,13 +1,21 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { intelligentSegmentation } from '../_shared/segmentation-utils.ts';
+import { validateExternalUrl, validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+
+const corsHeaders = getCorsHeaders();
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return handleCorsPreFlight();
+  }
+
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
       return new Response(
         JSON.stringify({ error: 'Missing authorization header' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -27,18 +35,47 @@ Deno.serve(async (req) => {
     if (authError || !user) {
       return new Response(
         JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
     const { workspaceId, imageUrl, originalPrompt, strategy = 'simple' } = await req.json();
 
+    // Validate imageUrl against SSRF
+    if (imageUrl) {
+      try {
+        validateExternalUrl(imageUrl);
+      } catch (e) {
+        return new Response(
+          JSON.stringify({ error: 'Invalid image URL: URLs pointing to internal networks are not allowed' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
+    // Verify user owns this workspace
+    if (workspaceId) {
+      const { data: wsCheck, error: wsCheckError } = await supabase
+        .from('workspaces')
+        .select('id, owner_id')
+        .eq('id', workspaceId)
+        .single();
+
+      if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+        return new Response(
+          JSON.stringify({ error: 'Workspace not found or access denied' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+    }
+
     if (!workspaceId || !imageUrl) {
       return new Response(
         JSON.stringify({ error: 'Missing required fields: workspaceId, imageUrl' }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } }
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+    validateUUID(workspaceId, 'workspaceId');
 
     console.log('[segment-creative] Starting segmentation...');
     console.log('[segment-creative] Workspace:', workspaceId);
@@ -149,22 +186,34 @@ Deno.serve(async (req) => {
         status: segmentationError ? 'failed' : 'completed',
         error: segmentationError
       }),
-      { 
+      {
         status: 200,
-        headers: { 'Content-Type': 'application/json' } 
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       }
     );
 
   } catch (error) {
     console.error('[segment-creative] Error:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing Supabase environment variables',
+      'REPLICATE_API_TOKEN not set',
+      'Missing required fields: workspaceId, imageUrl',
+      'Invalid workspaceId format',
+      'Workspace not found or access denied',
+      'Invalid image URL: URLs pointing to internal networks are not allowed',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({ 
-        error: error.message || 'Internal server error',
-        details: error.toString()
+      JSON.stringify({
+        error: errorMessage,
       }),
-      { 
-        status: 500, 
-        headers: { 'Content-Type': 'application/json' } 
+      {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       }
     );
   }

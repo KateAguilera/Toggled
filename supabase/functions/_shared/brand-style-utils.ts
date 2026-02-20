@@ -1,10 +1,12 @@
 /**
  * Brand Style Utilities for Image Generation
- * 
+ *
  * These utilities transform brand settings into natural language descriptions
  * for AI image generation, ensuring brand assets are treated as STYLE guidance
  * only, not content to be copied.
  */
+
+import { validateExternalUrl } from './auth-utils.ts';
 
 // Brand settings structure (matching database schema)
 export interface BrandSettings {
@@ -220,9 +222,24 @@ export async function extractDetailedLayout(
     return null;
   }
 
+  // Validate URLs to prevent SSRF
+  const validatedUrls = imageUrls.filter(url => {
+    try {
+      validateExternalUrl(url);
+      return true;
+    } catch {
+      console.warn('Skipping invalid/blocked URL:', url);
+      return false;
+    }
+  });
+
+  if (validatedUrls.length === 0) {
+    return null;
+  }
+
   try {
     // Analyze first reference image for layout (limit to 1 for detailed analysis)
-    const imageToAnalyze = imageUrls[0];
+    const imageToAnalyze = validatedUrls[0];
 
     const imageContent = [{
       type: 'image_url' as const,
@@ -332,9 +349,24 @@ export async function analyzeReferenceImagesForStyle(
     return '';
   }
 
+  // Validate URLs to prevent SSRF
+  const validatedUrls = imageUrls.filter(url => {
+    try {
+      validateExternalUrl(url);
+      return true;
+    } catch {
+      console.warn('Skipping invalid/blocked URL:', url);
+      return false;
+    }
+  });
+
+  if (validatedUrls.length === 0) {
+    return '';
+  }
+
   try {
     // Limit to first 3 images to control costs
-    const imagesToAnalyze = imageUrls.slice(0, 3);
+    const imagesToAnalyze = validatedUrls.slice(0, 3);
 
     // Build vision API request with all images
     const imageContent = imagesToAnalyze.map(url => ({

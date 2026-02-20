@@ -54,33 +54,34 @@ export default function Settings() {
 
   useEffect(() => {
     fetchIntegrations();
-    
+  }, []);
+
+  useEffect(() => {
     const integrationStatus = searchParams.get('integration');
     const platform = searchParams.get('platform');
-    
+
     if (integrationStatus === 'success' && platform === 'linkedin') {
       toast({
         title: "LinkedIn Connected",
         description: "Your LinkedIn account has been successfully connected.",
       });
-      setSearchParams({});
+      setSearchParams({}, { replace: true });
       fetchIntegrations();
     }
-  }, [searchParams]);
+  }, [searchParams.get('integration'), searchParams.get('platform')]);
 
   const fetchIntegrations = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
       const { data, error } = await supabase.rpc('get_user_integrations_safe');
 
       if (error) throw error;
       
-      const linkedinData = data?.find((integration: any) => integration.platform === 'linkedin');
+      const linkedinData = data?.find((integration: Integration) => integration.platform === 'linkedin');
       setLinkedinIntegration(linkedinData || null);
-    } catch (error) {
-      console.error('Error fetching integrations:', error);
+    } catch {
+      // Integration fetch failed silently
     } finally {
       setLoading(false);
     }
@@ -88,7 +89,6 @@ export default function Settings() {
 
   const handleConnectLinkedIn = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         toast({
           title: "Authentication Required",
@@ -98,21 +98,34 @@ export default function Settings() {
         return;
       }
 
-      const clientId = '78fh5zcxm5bwq5';
+      const clientId = import.meta.env.VITE_LINKEDIN_CLIENT_ID;
+      if (!clientId) {
+        toast({
+          title: "Configuration Error",
+          description: "LinkedIn client ID is not configured. Set VITE_LINKEDIN_CLIENT_ID.",
+          variant: "destructive",
+        });
+        return;
+      }
       const redirectUri = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/linkedin-oauth-callback`;
       const scope = 'openid profile email w_member_social';
-      const state = user.id;
+
+      // Generate a cryptographically random CSRF token for the OAuth state parameter.
+      // Include the user ID so the callback can associate the token, but prefix with
+      // a random value so the state is unpredictable.
+      const csrfToken = crypto.randomUUID();
+      const state = `${csrfToken}:${user.id}`;
+      sessionStorage.setItem('linkedin_oauth_state', state);
 
       const authUrl = `https://www.linkedin.com/oauth/v2/authorization?` +
         `response_type=code&` +
-        `client_id=${clientId}&` +
+        `client_id=${encodeURIComponent(clientId)}&` +
         `redirect_uri=${encodeURIComponent(redirectUri)}&` +
         `scope=${encodeURIComponent(scope)}&` +
-        `state=${state}`;
+        `state=${encodeURIComponent(state)}`;
 
       window.location.href = authUrl;
-    } catch (error) {
-      console.error('Error initiating LinkedIn OAuth:', error);
+    } catch {
       toast({
         title: "Connection Failed",
         description: "Failed to connect to LinkedIn. Please try again.",
@@ -126,10 +139,13 @@ export default function Settings() {
     
     setDisconnecting(true);
     try {
+      if (!user) throw new Error('Not authenticated');
+
       const { error } = await supabase
         .from('user_integrations')
         .delete()
-        .eq('id', linkedinIntegration.id);
+        .eq('id', linkedinIntegration.id)
+        .eq('user_id', user.id);
 
       if (error) throw error;
 
@@ -140,8 +156,7 @@ export default function Settings() {
         title: "LinkedIn Disconnected",
         description: "Your LinkedIn account has been disconnected.",
       });
-    } catch (error) {
-      console.error('Error disconnecting:', error);
+    } catch {
       toast({
         title: "Disconnection Failed",
         description: "Failed to disconnect LinkedIn. Please try again.",

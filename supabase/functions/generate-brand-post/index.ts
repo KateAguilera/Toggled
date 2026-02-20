@@ -1,14 +1,13 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { validateUUID } from '../_shared/auth-utils.ts';
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const corsHeaders = getCorsHeaders();
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -22,10 +21,13 @@ serve(async (req) => {
       }
     );
 
-    const { 
-      mode, 
-      brandId, 
-      userId, 
+    // Extract authenticated user
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    if (!user) throw new Error('Not authenticated');
+
+    const {
+      mode,
+      brandId,
       workspaceId,
       // Manual mode params
       mainImageUrl,
@@ -35,6 +37,23 @@ serve(async (req) => {
       // AI mode params
       contentPrompt
     } = await req.json();
+
+    if (!workspaceId) {
+      throw new Error('workspaceId is required');
+    }
+    validateUUID(workspaceId, 'workspaceId');
+    if (brandId) validateUUID(brandId, 'brandId');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabaseClient
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
+    }
 
     console.log(`=== Generate Brand Post (${mode} mode) ===`);
     console.log('Brand ID:', brandId);
@@ -181,7 +200,7 @@ Create an image that matches this brand's identity and the requested content.`;
         const base64String = generatedImageBase64.replace(/^data:image\/\w+;base64,/, '');
         const buffer = Uint8Array.from(atob(base64String), c => c.charCodeAt(0));
         
-        const imagePath = `${userId}/${Date.now()}-ai-hero.png`;
+        const imagePath = `${user.id}/${Date.now()}-ai-hero.png`;
         
         const { error: uploadError } = await supabaseClient.storage
           .from('brand-assets')
@@ -255,7 +274,7 @@ ${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
       const base64String = finalImageBase64.replace(/^data:image\/\w+;base64,/, '');
       const buffer = Uint8Array.from(atob(base64String), c => c.charCodeAt(0));
       
-      const finalImagePath = `${userId}/${Date.now()}-final-post.png`;
+      const finalImagePath = `${user.id}/${Date.now()}-final-post.png`;
       
       const { error: finalUploadError } = await supabaseClient.storage
         .from('brand-assets')
@@ -280,9 +299,9 @@ ${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
     const { data: contentRecord, error: insertError } = await supabaseClient
       .from("generated_content")
       .insert({
-        user_id: userId,
+        user_id: user.id,
         brand_id: brandId,
-        workspace_id: workspaceId || null,
+        workspace_id: workspaceId,
         headline: finalHeadline || null,
         subheadline: finalBody || null,
         caption: `${finalHeadline}\n\n${finalBody}`,
@@ -322,11 +341,22 @@ ${logoUrl ? `- Include the brand logo in the top-left corner` : ''}
 
   } catch (error) {
     console.error("Error generating brand post:", error);
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Not authenticated',
+      'workspaceId is required',
+      'Workspace not found or access denied',
+      'OPENAI_API_KEY is not configured',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
-      { 
+      JSON.stringify({ error: errorMessage }),
+      {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
-        status: 500 
+        status: 500
       }
     );
   }

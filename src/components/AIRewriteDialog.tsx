@@ -76,11 +76,11 @@ export function AIRewriteDialog({
       const result = await response.json();
       setVariations(result.variations || []);
 
-    } catch (error: any) {
-      console.error('Error generating variations:', error);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Please try again";
       toast({
         title: "Error generating variations",
-        description: error.message || "Please try again",
+        description: message,
         variant: "destructive",
       });
     } finally {

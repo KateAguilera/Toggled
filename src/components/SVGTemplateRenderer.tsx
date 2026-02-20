@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { SVGTemplate } from '@/config/svgTemplates';
+import { sanitizeColor } from '@/lib/utils';
 
 interface Creative {
   id: string;
@@ -73,18 +74,13 @@ function injectBrandColors(
     // If bind is 'none', always use fallback (fixed design color)
     if (bind === 'none') {
       colorReplacements[variable] = fallback;
-      console.log(`[SVGTemplateRenderer] ${variable} -> [FIXED] = ${fallback}`);
       return;
     }
-    
-    const creativeValue = (creative as any)[bind];
-    // Use creative value if it exists and is not null/empty, otherwise use fallback
-    const finalColor = (creativeValue && creativeValue.trim() !== '') ? creativeValue : fallback;
-    colorReplacements[variable] = finalColor;
-    console.log(`[SVGTemplateRenderer] ${variable} -> ${bind} = ${creativeValue} -> ${finalColor}`);
-  });
 
-  console.log('[SVGTemplateRenderer] Final color replacements:', colorReplacements);
+    const creativeValue = (creative as Record<string, unknown>)[bind];
+    const colorStr = typeof creativeValue === 'string' ? creativeValue.trim() : '';
+    colorReplacements[variable] = sanitizeColor(colorStr || fallback, fallback);
+  });
 
   // Replace the :root CSS block with brand colors
   const cssVariableBlock = Object.entries(colorReplacements)
@@ -99,16 +95,34 @@ function injectBrandColors(
       `:root {\n${cssVariableBlock}\n      }`
     );
   } else {
-    console.warn('[SVGTemplateRenderer] No :root block found in SVG');
+    if (import.meta.env.DEV) {
+      console.warn('[SVGTemplateRenderer] No :root block found in SVG');
+    }
   }
 
   return result;
 }
 
 /**
+ * Escape text for safe insertion into SVG/XML content.
+ * Prevents XSS by encoding characters that could break out of text nodes.
+ */
+function escapeXmlText(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
  * Replace text content in SVG by element ID
  * Handles both direct text content and <tspan> children (Figma format)
  * Also supports simple placeholder replacement like {{HEADLINE_PLACEHOLDER}}
+ *
+ * All user-supplied values are XML-escaped before injection to prevent XSS
+ * when the resulting SVG is rendered via dangerouslySetInnerHTML.
  */
 function replaceTextContent(
   svgString: string,
@@ -118,17 +132,17 @@ function replaceTextContent(
   let result = svgString;
 
   template.editableText.forEach(({ id, bind, defaultValue }) => {
-    const rawValue = (creative as any)[bind];
-    const value = rawValue === undefined || rawValue === null ? defaultValue : rawValue;
-    console.log(`[SVGTemplateRenderer] Text ${id} -> ${bind} = "${rawValue}" (using: "${value}")`);
+    const rawValue = (creative as Record<string, unknown>)[bind];
+    const value = rawValue === undefined || rawValue === null ? defaultValue : String(rawValue);
     if (value === undefined || value === null) return;
+
+    const safeValue = escapeXmlText(value);
 
     // Method 1: Simple placeholder replacement (e.g., {{HEADLINE_PLACEHOLDER}})
     // This is the easiest approach for custom templates
     const placeholderPattern = `{{${id.toUpperCase().replace(/-/g, '_')}_PLACEHOLDER}}`;
     if (result.includes(placeholderPattern)) {
-      result = result.replace(new RegExp(placeholderPattern, 'g'), value);
-      console.log(`[SVGTemplateRenderer] Replaced placeholder ${placeholderPattern} with "${value}"`);
+      result = result.replace(new RegExp(placeholderPattern, 'g'), safeValue);
       return;
     }
 
@@ -139,10 +153,10 @@ function replaceTextContent(
       `(<text[^>]*id="${id}"[^>]*>\\s*<tspan[^>]*>)([^<]*)(</tspan>\\s*</text>)`,
       'gs'
     );
-    
+
     if (tspanPattern.test(result)) {
       result = result.replace(tspanPattern, (match, opening, oldText, closing) => {
-        return `${opening}${value}${closing}`;
+        return `${opening}${safeValue}${closing}`;
       });
     } else {
       // Pattern 2: Direct text content
@@ -151,9 +165,9 @@ function replaceTextContent(
         `(<text[^>]*id="${id}"[^>]*>)([^<]*)(</text>)`,
         'gs'
       );
-      
+
       result = result.replace(textPattern, (match, opening, oldText, closing) => {
-        return `${opening}${value}${closing}`;
+        return `${opening}${safeValue}${closing}`;
       });
     }
   });
@@ -188,17 +202,18 @@ function applyTextColorOverrides(
           ? creative.airdrop_accept_color || null
           : getColorForBind(bind);
     if (!color || color.trim() === '') return;
+    const safeColor = sanitizeColor(color);
 
     const openTagPattern = new RegExp(`(<text\\b[^>]*\\bid="${id}"[^>]*)(>)`, 'g');
     result = result.replace(openTagPattern, (match, beforeClose, close) => {
       // If there's already a style attribute, append fill; otherwise add style.
       if (/\sstyle="[^"]*"/.test(beforeClose)) {
         return beforeClose.replace(/\sstyle="([^"]*)"/, (_m, styleVal) => {
-          const next = `${styleVal}; fill: ${color};`;
+          const next = `${styleVal}; fill: ${safeColor};`;
           return ` style="${next}"`;
         }) + close;
       }
-      return `${beforeClose} style="fill: ${color};"${close}`;
+      return `${beforeClose} style="fill: ${safeColor};"${close}`;
     });
   });
 
@@ -209,6 +224,32 @@ function applyTextColorOverrides(
  * Replace image hrefs in SVG by element ID or placeholder
  * Uses template-specific default image when creative.background_image_url is empty
  */
+/**
+ * Escape a string for safe use inside an XML/SVG attribute value.
+ * Prevents attribute breakout and injection.
+ */
+function escapeXmlAttr(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * Validate that a URL is safe for use in an SVG image href.
+ * Blocks javascript:, data: (except known image types), and other dangerous protocols.
+ */
+function isSafeImageUrl(url: string): boolean {
+  const trimmed = url.trim().toLowerCase();
+  if (trimmed.startsWith('javascript:')) return false;
+  if (trimmed.startsWith('vbscript:')) return false;
+  // Allow data: only for known image MIME types
+  if (trimmed.startsWith('data:') && !trimmed.startsWith('data:image/')) return false;
+  return true;
+}
+
 function replaceImageHrefs(
   svgString: string,
   template: SVGTemplate,
@@ -217,29 +258,23 @@ function replaceImageHrefs(
   let result = svgString;
 
   template.editableImages.forEach(({ id, bind }) => {
-    const creativeValue = (creative as any)[bind];
+    const creativeValue = (creative as Record<string, unknown>)[bind];
+    const cvStr = typeof creativeValue === 'string' ? creativeValue.trim() : '';
     // Use creative value if provided, otherwise use template-specific default (or empty string)
-    const value = creativeValue && creativeValue.trim() !== '' 
-      ? creativeValue 
-      : template.defaultImageUrl || '';
-    
-    console.log(`[SVGTemplateRenderer] Image ${id} -> ${bind} = "${creativeValue}" (using: "${value ? value.substring(0, 50) + '...' : '(empty)'}")`);
+    const value = cvStr || template.defaultImageUrl || '';
+
+    if (!isSafeImageUrl(value)) return;
+    const safeValue = escapeXmlAttr(value);
 
     // Method 1: Simple placeholder replacement (e.g., {{IMAGE_PLACEHOLDER}})
-    // Only replace if the placeholder exists in the SVG
     const placeholderPattern = '{{IMAGE_PLACEHOLDER}}';
     if (result.includes(placeholderPattern)) {
-      result = result.replace(new RegExp(placeholderPattern, 'g'), value);
-      console.log(`[SVGTemplateRenderer] Replaced ${placeholderPattern} with image URL`);
+      result = result.replace(new RegExp(placeholderPattern, 'g'), safeValue);
       return;
     }
 
     // Method 2: ID-based regex replacement (legacy templates)
-    // Only replace if we have a value to use
-    if (!value) {
-      console.log(`[SVGTemplateRenderer] Skipping image replacement for ${id} - no image URL available`);
-      return;
-    }
+    if (!value) return;
 
     // Find image element with this ID and replace href
     // Pattern: <image id="t3-img-a" ... href="OLD_URL" />
@@ -247,9 +282,9 @@ function replaceImageHrefs(
       `(<image[^>]*id="${id}"[^>]*href=")([^"]*)(")`,
       'g'
     );
-    
+
     result = result.replace(imagePattern, (match, opening, oldUrl, closing) => {
-      return `${opening}${value}${closing}`;
+      return `${opening}${safeValue}${closing}`;
     });
 
     // Also support xlink:href
@@ -257,9 +292,9 @@ function replaceImageHrefs(
       `(<image[^>]*id="${id}"[^>]*xlink:href=")([^"]*)(")`,
       'g'
     );
-    
+
     result = result.replace(xlinkPattern, (match, opening, oldUrl, closing) => {
-      return `${opening}${value}${closing}`;
+      return `${opening}${safeValue}${closing}`;
     });
   });
 
@@ -323,12 +358,14 @@ export function SVGTemplateRenderer({
     setProcessedSVG(svg);
     onRendered?.(svg);
     
-    console.log('[SVGTemplateRenderer] Rendered template:', template.id);
-    console.log('[SVGTemplateRenderer] Creative colors:', {
-      cta_bg_color: creative.cta_bg_color,
-      header_color: creative.header_color,
-      cta_text_color: creative.cta_text_color,
-    });
+    if (import.meta.env.DEV) {
+      console.log('[SVGTemplateRenderer] Rendered template:', template.id);
+      console.log('[SVGTemplateRenderer] Creative colors:', {
+        cta_bg_color: creative.cta_bg_color,
+        header_color: creative.header_color,
+        cta_text_color: creative.cta_text_color,
+      });
+    }
   }, [template, creative, onRendered]);
 
   useEffect(() => {
@@ -934,7 +971,9 @@ export async function downloadSVGAsPNG(
 
       output = ensureRootNamespaces(output, usedXlink);
       if (failedUrls.length > 0) {
-        console.warn('[downloadSVGAsPNG] Failed to inline images:', failedUrls);
+        if (import.meta.env.DEV) {
+          console.warn('[downloadSVGAsPNG] Failed to inline images:', failedUrls);
+        }
       }
       return { svg: output, hadFailures, failedUrls };
     };

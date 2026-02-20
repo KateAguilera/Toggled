@@ -130,25 +130,25 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
     <Sidebar
       collapsible={collapsible}
       style={{ "--sidebar-width": "180px" } as React.CSSProperties}
-      className="w-[180px] rounded-[20px] border border-border/60 bg-background py-5 px-[5px] shadow-[var(--shadow-lg)] overflow-auto
+      className="w-[180px] rounded-xl border border-border/60 bg-background py-5 px-2 shadow-[var(--shadow-lg)] overflow-auto
         group-data-[collapsible=offcanvas]:w-0
         group-data-[collapsible=offcanvas]:px-0
         group-data-[collapsible=offcanvas]:py-0
         group-data-[collapsible=offcanvas]:border-0
         group-data-[collapsible=offcanvas]:shadow-none
         group-data-[collapsible=offcanvas]:bg-transparent
-        [&_[data-sidebar=sidebar]]:rounded-[20px]
+        [&_[data-sidebar=sidebar]]:rounded-xl
         [&_[data-sidebar=sidebar]]:bg-background
         [&_[data-sidebar=sidebar]]:border
         [&_[data-sidebar=sidebar]]:border-border/60
         [&_[data-sidebar=sidebar]]:shadow-[var(--shadow-lg)]
         [&_[data-sidebar=sidebar]]:py-5
-        [&_[data-sidebar=sidebar]]:px-[5px]
+        [&_[data-sidebar=sidebar]]:px-2
       "
       variant="floating"
     >
       <SidebarHeader>
-        <SidebarMenu className="gap-6 items-center">
+        <SidebarMenu className="gap-2 items-center">
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -208,10 +208,11 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
             </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
+        <div className="mt-2 border-b border-border/40" />
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarMenu className="gap-4 items-center">
+        <SidebarMenu className="gap-1 items-center">
           {menuItems.map((item) => {
             const resolvedPath = item.path;
             const isActive = item.matchPath
@@ -224,8 +225,8 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
                   asChild
                   isActive={isActive}
                   tooltip={item.title}
-                  size="lg"
-                  className="w-full bg-muted/50 text-foreground border border-sidebar-border/40 shadow-[var(--shadow-sm)] data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
+                  size="default"
+                  className="w-full text-foreground hover:bg-accent data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                 >
                   <Link to={resolvedPath}>
                     <item.icon />
@@ -239,14 +240,14 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
       </SidebarContent>
 
       <SidebarFooter>
-        <SidebarMenu className="gap-3 items-center">
+        <SidebarMenu className="gap-1 items-center">
           {/* Dark mode toggle */}
           <SidebarMenuItem>
             <SidebarMenuButton
               onClick={toggleTheme}
               size="sm"
               tooltip={theme === "dark" ? "Light Mode" : "Dark Mode"}
-              className="w-full justify-start gap-2 px-2 bg-muted/50 text-foreground border border-sidebar-border/40 shadow-[var(--shadow-sm)]"
+              className="w-full text-muted-foreground hover:text-foreground hover:bg-accent"
             >
               {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
               <span className="text-xs">{theme === "dark" ? "Light" : "Dark"}</span>
@@ -259,7 +260,7 @@ export function WorkspaceSidebar({ onCreateWorkspace, collapsible = "offcanvas" 
               onClick={handleSignOut}
               size="sm"
               tooltip="Sign Out"
-              className="w-full justify-start gap-2 px-2 bg-muted/50 text-destructive border border-destructive/20 shadow-[var(--shadow-sm)] hover:bg-destructive/10"
+              className="w-full text-muted-foreground hover:text-destructive hover:bg-destructive/10"
             >
               <LogOut className="size-4" />
               <span className="text-xs">Sign Out</span>

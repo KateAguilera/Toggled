@@ -1,7 +1,5 @@
 import React from "react";
-import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
-import { Maximize2 } from "lucide-react";
 
 type FooterItem = {
   id: string;
@@ -12,29 +10,15 @@ type FooterItem = {
 };
 
 interface EditorFooterProps {
-  zoom: number;
-  onZoomChange: (value: number) => void;
-  /** The zoom level that fits the canvas to the viewport */
-  fitZoom?: number;
   items: FooterItem[];
   activeIndex: number;
   total: number;
-  minZoom?: number;
-  maxZoom?: number;
 }
 
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, min), max);
-
 export function EditorFooter({
-  zoom,
-  onZoomChange,
-  fitZoom,
   items,
   activeIndex,
   total,
-  minZoom = 0.1,
-  maxZoom = 3,
 }: EditorFooterProps) {
   const { state, isMobile } = useSidebar();
   const sidebarExpanded = !isMobile && state === "expanded";
@@ -42,25 +26,6 @@ export function EditorFooter({
 
   const displayActive =
     total > 0 ? Math.min(Math.max(activeIndex, 0) + 1, total) : 0;
-
-  const handleZoomDelta = (delta: number) => {
-    const next = clamp(
-      Math.round((zoom + delta) * 100) / 100,
-      minZoom,
-      maxZoom
-    );
-    onZoomChange(next);
-  };
-
-  const handleZoomChange = (value: number) => {
-    onZoomChange(clamp(value, minZoom, maxZoom));
-  };
-
-  const handleFitToScreen = () => {
-    if (fitZoom !== undefined) {
-      onZoomChange(fitZoom);
-    }
-  };
 
   const leftInset = sidebarExpanded ? "var(--sidebar-width)" : "0px";
 
@@ -114,49 +79,6 @@ export function EditorFooter({
             <span className="font-semibold">
               {displayActive}/{Math.max(total, 1)}
             </span>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleZoomDelta(-0.05)}
-              aria-label="Zoom out"
-            >
-              −
-            </Button>
-            <input
-              type="range"
-              min={Math.round(minZoom * 100)}
-              max={Math.round(maxZoom * 100)}
-              value={Math.round(zoom * 100)}
-              onChange={(e) => handleZoomChange(Number(e.target.value) / 100)}
-              className="w-40 accent-primary"
-              aria-label="Zoom"
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleZoomDelta(0.05)}
-              aria-label="Zoom in"
-            >
-              +
-            </Button>
-            <span className="w-14 text-right text-sm text-muted-foreground tabular-nums">
-              {Math.round(zoom * 100)}%
-            </span>
-            {fitZoom !== undefined && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleFitToScreen}
-                aria-label="Fit to screen"
-                className="gap-1.5 ml-2"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Fit</span>
-              </Button>
-            )}
           </div>
         </div>
       </div>

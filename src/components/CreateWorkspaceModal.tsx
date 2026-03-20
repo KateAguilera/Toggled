@@ -85,8 +85,8 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
         website_url: websiteUrl.trim(),
       });
 
-      // Check if the operation succeeded
-      if (!result.success || !result.workspace) {
+      // Check if the workspace was actually created
+      if (!result.workspace) {
         setResultStatus("error");
         setResultMessage(result.message || "Could not create workspace");
         setWarnings(result.warnings || []);
@@ -399,7 +399,7 @@ export function CreateWorkspaceModal({ open, onOpenChange }: CreateWorkspaceModa
               <Button variant="outline" onClick={handleCreateAnother}>
                 Create another
               </Button>
-              <Button onClick={handleGoToBrandDNA} disabled={resultStatus !== "success"}>
+              <Button onClick={handleGoToBrandDNA} disabled={resultStatus === "error"}>
                 Go to Brand DNA
               </Button>
             </div>

@@ -1,8 +1,27 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import * as Mustache from 'https://esm.sh/mustache@4.2.0';
 import { validateUUID } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { normalizeColoursArray } from '../_shared/brand-style-utils.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
+
+function renderPromptTemplate(template: string, view: Record<string, unknown>): string {
+  const mustacheAny = Mustache as unknown as {
+    render: (tpl: string, v: Record<string, unknown>) => string;
+    escape?: (value: string) => string;
+  };
+
+  // Prompts are plain text, not HTML. Avoid HTML entity escaping.
+  const previousEscape = mustacheAny.escape;
+  mustacheAny.escape = (value: string) => value;
+  try {
+    return mustacheAny.render(template, view);
+  } finally {
+    mustacheAny.escape = previousEscape;
+  }
+}
 
 // Industry-specific defaults for v2 campaigns
 // Matches src/config/industryConfigs.ts
@@ -202,8 +221,220 @@ const CAMPAIGN_PRESETS: Record<string, any> = {
         defaultContent: "",
       },
     ]
-  }
+  },
+
+  // Themed campaign — uses generic reusable layouts + brand DNA images
+  'business_essentials': {
+    id: 'business_essentials',
+    title: "Business Essentials",
+    description: "A versatile 3-post campaign that showcases your brand using your own website images.",
+    category: "evergreen",
+    themeId: 'business_essentials',
+    creatives: [
+      {
+        layout_type: 'generic_single_image',
+        role: 'teaser',
+        defaultHeader: "Welcome to Our World",
+        defaultDescription: "Discover what makes us different.",
+        defaultCta: "",
+        defaultContent: "",
+      },
+      {
+        layout_type: 'generic_side_by_side',
+        role: 'offer',
+        defaultHeader: "See What We Offer",
+        defaultDescription: "Quality you can trust, every time.",
+        defaultCta: "",
+        defaultContent: "",
+      },
+      {
+        layout_type: 'bold_text_only',
+        role: 'reminder',
+        defaultHeader: "Let's Connect",
+        defaultDescription: "Follow us for more inspiration.",
+        defaultCta: "",
+        defaultContent: "",
+      },
+    ],
+  },
 };
+
+// ---------------------------------------------------------------------------
+// Campaign Theme definitions (mirrors src/config/campaignThemes.ts)
+// ---------------------------------------------------------------------------
+const CAMPAIGN_THEMES: Record<string, any> = {
+  'business_essentials': {
+    id: 'business_essentials',
+    title: 'Business Essentials',
+    aiPrompt: `You are a social-media copywriter for {{brand_name}}.
+Tone of voice: {{tone_of_voice}}.
+Target audience: {{audience}}.
+{{offer_details}}
+
+Write 3 short social media posts for an Instagram campaign.
+For each post return JSON with keys: header (max 8 words, punchy headline), description (max 15 words, supporting line).
+Post 1 role = hero (introduce the brand).
+Post 2 role = offer (highlight a service or product).
+Post 3 role = closer (call to action / engagement).
+
+Return ONLY a JSON array of 3 objects, no markdown fences.`,
+    creatives: [
+      { layoutId: 'generic_single_image', role: 'hero', defaultHeader: 'Welcome to Our World', defaultDescription: 'Discover what makes us different.' },
+      { layoutId: 'generic_side_by_side', role: 'offer', defaultHeader: 'See What We Offer', defaultDescription: 'Quality you can trust, every time.' },
+      { layoutId: 'bold_text_only', role: 'closer', defaultHeader: "Let's Connect", defaultDescription: 'Follow us for more inspiration.' },
+    ],
+  },
+};
+
+/**
+ * Resolve brand images by concatenating ALL available sources.
+ * Photos from website scraping are prioritised first (most likely to be
+ * actual photos rather than logos / icons), then brand_settings images.
+ *
+ * Source order:
+ *   1. brand_assets.images           (text[] — scraped website photos)
+ *   2. brand_dna.brand_images        (text[])
+ *   3. brand_dna.example_images      (text[])
+ *   4. brand_settings.brand_images   (jsonb)
+ *   5. brand_settings.example_images (text[])
+ *
+ * After concatenation:
+ *   - The brand logo URL (brand_settings.logo_url) is removed.
+ *   - URLs that look like logos/icons/favicons are filtered out so they
+ *     don't end up as full-bleed background photos.
+ *
+ * Returns a de-duplicated array of URL strings.
+ */
+function resolveBrandImages(brandSettings: any, brandAssets?: any, brandDna?: any): string[] {
+  const images: string[] = [];
+
+  // 1) brand_assets.images — scraped website photos (highest quality)
+  if (brandAssets?.images && Array.isArray(brandAssets.images)) {
+    images.push(...brandAssets.images
+      .filter((url: string) => typeof url === 'string' && url.length > 0));
+  }
+
+  // 2) brand_dna.brand_images
+  if (brandDna?.brand_images && Array.isArray(brandDna.brand_images)) {
+    images.push(...brandDna.brand_images
+      .filter((url: string) => typeof url === 'string' && url.length > 0));
+  }
+
+  // 3) brand_dna.example_images
+  if (brandDna?.example_images && Array.isArray(brandDna.example_images)) {
+    images.push(...brandDna.example_images
+      .filter((url: string) => typeof url === 'string' && url.length > 0));
+  }
+
+  // 4) brand_settings.brand_images (jsonb)
+  if (Array.isArray(brandSettings.brand_images)) {
+    images.push(...brandSettings.brand_images
+      .map((img: any) => (typeof img === 'string' ? img : img?.url || ''))
+      .filter((url: string) => url.length > 0));
+  }
+
+  // 5) brand_settings.example_images (text[])
+  if (Array.isArray(brandSettings.example_images)) {
+    images.push(...brandSettings.example_images
+      .filter((url: string) => typeof url === 'string' && url.length > 0));
+  }
+
+  // De-duplicate while preserving order
+  let unique = [...new Set(images)];
+
+  // Remove the brand logo URL — it's used separately for the logo overlay
+  const logoUrl = brandSettings.logo_url;
+  if (logoUrl) {
+    unique = unique.filter(url => url !== logoUrl);
+  }
+
+  // Filter out URLs that are clearly logos / icons / favicons / emojis / sprites
+  // Check both the filename AND the full path for these patterns.
+  const nonPhotoPatterns = /logo|favicon|icon|apple-touch|emoji|sprite|badge|avatar/i;
+  // File extensions that are never photos
+  const nonPhotoExtensions = /\.(svg|gif|ico)(\?|$)/i;
+  // Tiny-image markers (retina icon sprites like @2x in non-photo contexts)
+  const tinyImageDomains = /slack-edge\.com|twemoji|cdnjs\.cloudflare\.com\/ajax\/libs/i;
+
+  unique = unique.filter(url => {
+    // Check the full URL path for non-photo patterns
+    if (nonPhotoPatterns.test(url)) return false;
+    // Check for non-photo file extensions
+    if (nonPhotoExtensions.test(url)) return false;
+    // Check for known non-photo CDN domains
+    if (tinyImageDomains.test(url)) return false;
+    return true;
+  });
+
+  // Prefer images that look like actual photos (JPG/JPEG first, then others)
+  const jpgImages = unique.filter(url => /\.(jpe?g)/i.test(url));
+  const otherImages = unique.filter(url => !/\.(jpe?g)/i.test(url));
+  const sorted = [...jpgImages, ...otherImages];
+
+  console.log(`[resolveBrandImages] ${images.length} raw → ${unique.length} after filter → ${sorted.length} sorted (${jpgImages.length} jpg, ${otherImages.length} other)`);
+
+  return sorted;
+}
+
+/**
+ * Determine which image columns to set for a given layout type, picking
+ * images round-robin from the available brand images.
+ */
+function assignImagesToLayout(
+  layoutType: string,
+  brandImages: string[],
+  imageIndex: number,
+): { background_image_url: string | null; image_a_url: string | null; image_b_url: string | null; nextIndex: number } {
+  const pick = (idx: number) => brandImages.length > 0 ? brandImages[idx % brandImages.length] : null;
+
+  // split_colour_panel deprecated; treat as full_bleed_image
+  // promo_card, quote_card: one full-canvas image (background_image_url)
+  if (layoutType === 'generic_single_image' || layoutType === 'editorial_single_image' || layoutType === 'centered_single_image' || layoutType === 'full_bleed_image' || layoutType === 'split_colour_panel' || layoutType === 'promo_card' || layoutType === 'quote_card') {
+    return {
+      background_image_url: pick(imageIndex),
+      image_a_url: null,
+      image_b_url: null,
+      nextIndex: imageIndex + 1,
+    };
+  }
+
+  if (layoutType === 'generic_side_by_side' || layoutType === 'generic_stacked') {
+    return {
+      background_image_url: null,
+      image_a_url: pick(imageIndex),
+      image_b_url: pick(imageIndex + 1),
+      nextIndex: imageIndex + 2,
+    };
+  }
+
+  // Before/After: two slots, do NOT duplicate — if only 1 image, leave second slot empty for placeholder
+  if (layoutType === 'before_after') {
+    const a = pick(imageIndex);
+    const b = brandImages.length >= 2 ? pick(imageIndex + 1) : null;
+    return {
+      background_image_url: null,
+      image_a_url: a,
+      image_b_url: b,
+      nextIndex: imageIndex + (brandImages.length >= 2 ? 2 : 1),
+    };
+  }
+
+  // Three slots: duplicate available images to fill all (1 img → all same, 2 img → a,b,a, 3+ → a,b,c)
+  if (layoutType === 'three_image_grid') {
+    const a = pick(imageIndex);
+    const b = pick(imageIndex + 1);
+    const c = pick(imageIndex + 2);
+    return {
+      background_image_url: c ?? a,
+      image_a_url: a,
+      image_b_url: b ?? a,
+      nextIndex: imageIndex + 3,
+    };
+  }
+
+  // Fallback for non-generic layouts
+  return { background_image_url: null, image_a_url: null, image_b_url: null, nextIndex: imageIndex };
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -274,13 +505,87 @@ Deno.serve(async (req) => {
 
     console.log('[generate-campaign] Brand settings loaded:', brandSettings.brand_name);
 
-    // Get preset definition
-    const preset = CAMPAIGN_PRESETS[presetId];
-    if (!preset) throw new Error('Preset not found');
+    // Fetch brand assets (scraped website images) as an additional image source
+    const { data: brandAssets, error: brandAssetsError } = await supabase
+      .from('brand_assets')
+      .select('images')
+      .eq('workspace_id', workspaceId)
+      .maybeSingle();
 
-    console.log('[generate-campaign] Using preset:', preset.title);
+    if (brandAssetsError) {
+      console.warn('[generate-campaign] brand_assets query failed:', brandAssetsError.message);
+    } else {
+      console.log(`[generate-campaign] brand_assets loaded — images count: ${Array.isArray(brandAssets?.images) ? brandAssets.images.length : 'null/missing'}`);
+    }
 
-    // Build campaign prompt
+    // Fetch brand DNA (scraped website images from brand setup)
+    const { data: brandDna, error: brandDnaError } = await supabase
+      .from('brand_dna')
+      .select('brand_images, example_images')
+      .eq('workspace_id', workspaceId)
+      .maybeSingle();
+
+    if (brandDnaError) {
+      console.warn('[generate-campaign] brand_dna query failed:', brandDnaError.message);
+    } else {
+      console.log(`[generate-campaign] brand_dna loaded — brand_images: ${Array.isArray(brandDna?.brand_images) ? brandDna.brand_images.length : 'null'}, example_images: ${Array.isArray(brandDna?.example_images) ? brandDna.example_images.length : 'null'}`);
+    }
+
+    // -------------------------------------------------------------------
+    // Load campaign definition from Supabase (campaign_definitions) first
+    // -------------------------------------------------------------------
+    let dbDefinition: any | null = null;
+    let dbDefinitionPrompt: string | null = null;
+
+    try {
+      const { data: definition, error: definitionError } = await supabase
+        .from('campaign_definitions')
+        .select('id, title, description, category, creatives, ai_prompt')
+        .eq('id', presetId)
+        .maybeSingle();
+
+      if (definitionError) {
+        console.warn('[generate-campaign] campaign_definitions query failed:', definitionError.message);
+      }
+
+      if (definition) {
+        dbDefinition = definition;
+        dbDefinitionPrompt = typeof definition.ai_prompt === 'string' ? definition.ai_prompt : null;
+        console.log('[generate-campaign] Loaded campaign definition from DB:', definition.id);
+      } else {
+        console.log('[generate-campaign] No campaign_definitions row found for id:', presetId);
+      }
+    } catch (defErr: unknown) {
+      const msg = defErr instanceof Error ? defErr.message : 'Unknown definition error';
+      console.warn('[generate-campaign] Error loading campaign definition, falling back to hardcoded presets:', msg);
+    }
+
+    // -------------------------------------------------------------------
+    // Resolve preset (hardcoded) and merge with DB definition when present
+    // -------------------------------------------------------------------
+    const hardcodedPreset = CAMPAIGN_PRESETS[presetId];
+
+    if (!hardcodedPreset && !dbDefinition) {
+      throw new Error('Preset not found');
+    }
+
+    // Base preset comes from hardcoded config (for now), but DB can override
+    // metadata and creatives.
+    const preset = {
+      id: dbDefinition?.id ?? hardcodedPreset?.id ?? presetId,
+      title: dbDefinition?.title ?? hardcodedPreset?.title ?? 'Campaign',
+      description: dbDefinition?.description ?? hardcodedPreset?.description ?? '',
+      category: dbDefinition?.category ?? hardcodedPreset?.category ?? 'evergreen',
+      creatives: Array.isArray(dbDefinition?.creatives)
+        ? dbDefinition.creatives
+        : (hardcodedPreset?.creatives ?? []),
+      // Preserve existing themeId flag so legacy flow still works when needed
+      themeId: hardcodedPreset?.themeId,
+    };
+
+    console.log('[generate-campaign] Using effective preset:', preset.title);
+
+    // Build campaign prompt for social_copy (separate from AI on-image copy)
     const campaignPrompt = offerDetails 
       ? `preset:${presetId} | offer: ${offerDetails}`
       : `preset:${presetId}`;
@@ -343,8 +648,7 @@ Deno.serve(async (req) => {
 
     // =================================================================
     // COLOR HANDLING
-    // By default, set colors to null so template fallbacks (original design) apply.
-    // Users can override with brand colors via the editor if they choose.
+    // Apply brand colors by default so generated creatives match the workspace brand.
     // =================================================================
 
     // Resolve industry config for v2 campaigns
@@ -356,12 +660,85 @@ Deno.serve(async (req) => {
       console.log(`[generate-campaign] V2 campaign but no industry config found for: ${industry}`);
     }
 
-    // Generate creatives (without images for now - can be added later)
+    // ---------------------------------------------------------------
+    // Themed campaign flow (brand DNA images + optional AI copy)
+    // ---------------------------------------------------------------
+    const legacyTheme = preset.themeId ? CAMPAIGN_THEMES[preset.themeId] : null;
+    const promptTemplate = dbDefinitionPrompt ?? legacyTheme?.aiPrompt ?? null;
+    const isThemedPreset = !!promptTemplate;
+
+    // Resolve brand images for themed campaigns
+    let brandImages: string[] = [];
+    if (isThemedPreset) {
+      brandImages = resolveBrandImages(brandSettings, brandAssets, brandDna);
+      console.log(`[generate-campaign] Themed campaign — ${brandImages.length} brand images available`);
+      console.log('[generate-campaign] brandImages sample:', {
+        count: brandImages.length,
+        first10: brandImages.slice(0, 10),
+      });
+      if (brandImages.length > 0) {
+        console.log(`[generate-campaign] First images: ${brandImages.slice(0, 3).join(' | ')}`);
+      } else {
+        console.warn('[generate-campaign] WARNING: zero brand images found across all sources — creatives will have no images');
+      }
+    }
+
+    // Optionally generate AI copy for themed campaigns (using DB ai_prompt when available)
+    let aiCopyResults: { header: string; description: string }[] | null = null;
+    if (isThemedPreset && promptTemplate) {
+      const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+      if (anthropicKey) {
+        try {
+          const filledPrompt = renderPromptTemplate(promptTemplate, {
+            brand_name: brandSettings.brand_name || 'Brand',
+            tone_of_voice: brandSettings.tone_of_voice || 'professional and friendly',
+            audience: brandSettings.audience || 'general audience',
+            offer_details: offerDetails || '',
+          });
+
+          console.log('[generate-campaign] Calling Anthropic for themed copy...');
+          const rawText = await callAnthropic({
+            userMessage: filledPrompt,
+            temperature: 0.8,
+            maxTokens: 500,
+          });
+
+          if (rawText) {
+            // Strip markdown fences if present
+            const jsonText = rawText.replace(/```json?\s*/g, '').replace(/```/g, '').trim();
+            const parsed = JSON.parse(jsonText);
+            if (Array.isArray(parsed) && parsed.length >= preset.creatives.length) {
+              aiCopyResults = parsed;
+              console.log('[generate-campaign] AI copy generated successfully');
+            }
+          } else {
+            console.warn('[generate-campaign] Anthropic request failed, using defaults');
+          }
+        } catch (aiErr: unknown) {
+          const msg = aiErr instanceof Error ? aiErr.message : 'Unknown AI error';
+          console.warn('[generate-campaign] AI copy generation failed, using defaults:', msg);
+        }
+      }
+    }
+
+    // Generate creatives
     const creatives = [];
-    
+    let imageIndex = 0; // round-robin counter for brand images
+
+    // Build insert payloads first so we can generate per-creative captions in one pass.
+    const creativeDrafts: Array<{
+      role: string;
+      layout_type: string;
+      header_text: string;
+      description_text: string;
+      cta_text: string;
+      content_text: string | null;
+      insertPayload: Record<string, any>;
+    }> = [];
+
     for (let i = 0; i < preset.creatives.length; i++) {
       const template = preset.creatives[i];
-      console.log(`[generate-campaign] Creating creative ${i + 1}/${preset.creatives.length}: ${template.role}`);
+      console.log(`[generate-campaign] Drafting creative ${i + 1}/${preset.creatives.length}: ${template.role}`);
 
       // V2 Templates: monthly_reset_running_on_fumes, last_call_availability_card
       const isV2Template = template.layout_type === 'monthly_reset_running_on_fumes' || 
@@ -372,6 +749,41 @@ Deno.serve(async (req) => {
       let ctaText = template.defaultCta;
       let descriptionText = template.defaultDescription;
       let contentText = template.defaultContent || null;
+
+      // --- Themed overrides ---
+      let backgroundImageUrl: string | null = null;
+      let imageAUrl: string | null = null;
+      let imageBUrl: string | null = null;
+
+      if (isThemedPreset) {
+        // Override text with AI copy if available
+        if (aiCopyResults && aiCopyResults[i]) {
+          headerText = aiCopyResults[i].header || headerText;
+          descriptionText = aiCopyResults[i].description || descriptionText;
+        }
+
+        // Set Instagram handle as @brandname
+        const brandHandle = brandSettings.brand_name
+          ? `@${brandSettings.brand_name.toLowerCase().replace(/\s+/g, '')}`
+          : '';
+        contentText = brandHandle;
+
+        // Assign brand images to the correct columns for this layout
+        const imageIndexBefore = imageIndex;
+        const imageAssignment = assignImagesToLayout(template.layout_type, brandImages, imageIndex);
+        backgroundImageUrl = imageAssignment.background_image_url;
+        imageAUrl = imageAssignment.image_a_url;
+        imageBUrl = imageAssignment.image_b_url;
+        imageIndex = imageAssignment.nextIndex;
+
+        console.log('[generate-campaign] Image assignment', {
+          creativeIndex: i + 1,
+          layout_type: template.layout_type,
+          imageIndexBefore,
+          imageIndexAfter: imageIndex,
+          picked: { backgroundImageUrl, imageAUrl, imageBUrl },
+        });
+      }
       
       // For v2 campaigns with v2 templates, apply industry defaults
       if (templatesVersion === 'v2' && isV2Template && industryConfig) {
@@ -389,43 +801,140 @@ Deno.serve(async (req) => {
         console.log(`[generate-campaign] Industry-applied text - header: "${headerText}", cta: "${ctaText}"`);
       }
 
-      // Default: null = use template's original fallback colors
-      let creativeHeaderColor = null;
-      let creativeCTABgColor = null;
+      // Resolve brand colors: primary_colour/secondary_colour first, fallback to colours array
+      const coloursArray = normalizeColoursArray(brandSettings.colours);
+      const brandPrimary =
+        (typeof brandSettings.primary_colour === 'string' ? brandSettings.primary_colour : null) ||
+        (coloursArray[0] || null);
+      const brandSecondary =
+        (typeof brandSettings.secondary_colour === 'string' ? brandSettings.secondary_colour : null) ||
+        (coloursArray[1] || null);
+
+      // Default: apply workspace brand colors on creation
+      let creativeHeaderColor = brandSecondary;
+      let creativeCTABgColor = brandPrimary;
       let creativeCTATextColor = null;
       let creativeDescriptionColor = null;
 
-      // Special override: lovemode_card needs dark header text (white card background)
-      if (template.layout_type === 'valentines_lovemode_card') {
-        creativeHeaderColor = '#101828'; // Always dark for readability on white
+      const insertPayload: Record<string, any> = {
+        campaign_id: campaign.id,
+        layout_type: template.layout_type,
+        aspect_ratio: '1080x1350',
+        background_image_url: backgroundImageUrl,
+        background_source: isThemedPreset ? 'brand_dna' : 'ai_generated',
+        header_text: headerText,
+        description_text: descriptionText,
+        cta_text: ctaText,
+        content_text: contentText,
+        show_header: true,
+        show_description: descriptionText !== '',
+        show_cta: ctaText !== '',
+        show_logo: true,
+        brand_logo_url: brandSettings.logo_url,
+        font_family: brandSettings.font_family || 'Poppins',
+        header_color: creativeHeaderColor,
+        header_font_size: 48,
+        description_color: creativeDescriptionColor,
+        description_font_size: 24,
+        cta_text_color: creativeCTATextColor,
+        cta_bg_color: creativeCTABgColor,
+        cta_font_size: 18,
+      };
+
+      // Add multi-image columns for side-by-side / stacked layouts
+      if (imageAUrl) insertPayload.image_a_url = imageAUrl;
+      if (imageBUrl) insertPayload.image_b_url = imageBUrl;
+
+      creativeDrafts.push({
+        role: template.role,
+        layout_type: template.layout_type,
+        header_text: headerText,
+        description_text: descriptionText,
+        cta_text: ctaText,
+        content_text: contentText,
+        insertPayload,
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // Per-creative captions (stored on creatives.caption_text)
+    // -----------------------------------------------------------------
+    const anthropicKeyForCaptions = Deno.env.get('ANTHROPIC_API_KEY') || null;
+    let captionResults: string[] | null = null;
+
+    const buildFallbackCaption = (d: (typeof creativeDrafts)[number]) => {
+      const parts = [
+        (d.header_text || '').trim(),
+        (d.description_text || '').trim(),
+      ].filter(Boolean);
+      const base = parts.join('\n\n').trim();
+      if (base) return base;
+      // Final fallback: use campaign description so the field isn't blank.
+      return (preset.description || campaign.description || '').toString().trim();
+    };
+
+    if (anthropicKeyForCaptions) {
+      try {
+        const captionPrompt = `
+You are a social media copywriter for ${brandSettings.brand_name || 'this brand'}.
+Tone of voice: ${brandSettings.tone_of_voice || 'professional and friendly'}.
+Target audience: ${brandSettings.audience || 'general audience'}.
+${offerDetails ? `Offer details: ${offerDetails}.` : ''}
+
+Write ONE Instagram caption per creative.
+- Captions should be relevant to the on-image text and the creative role.
+- 1–3 short paragraphs, friendly and on-brand.
+- Do NOT include markdown fences.
+
+Creatives (in order):
+${creativeDrafts
+  .map((d, idx) => {
+    const h = (d.header_text || '').replace(/\s+/g, ' ').trim();
+    const desc = (d.description_text || '').replace(/\s+/g, ' ').trim();
+    const cta = (d.cta_text || '').replace(/\s+/g, ' ').trim();
+    return `${idx + 1}. role=${d.role}; layout_type=${d.layout_type}; header="${h}"; description="${desc}"; cta="${cta}"`;
+  })
+  .join('\n')}
+
+Return ONLY a JSON array of strings with length ${creativeDrafts.length}.`.trim();
+
+        console.log('[generate-campaign] Calling Anthropic for per-creative captions...');
+        const rawText = await callAnthropic({
+          userMessage: captionPrompt,
+          temperature: 0.8,
+          maxTokens: 700,
+        });
+
+        if (rawText) {
+          const jsonText = rawText.replace(/```json?\s*/g, '').replace(/```/g, '').trim();
+          const parsed = JSON.parse(jsonText);
+          if (Array.isArray(parsed) && parsed.length >= creativeDrafts.length) {
+            captionResults = parsed
+              .slice(0, creativeDrafts.length)
+              .map((v) => (typeof v === 'string' ? v.trim() : ''))
+              .map((v, idx) => (v ? v : buildFallbackCaption(creativeDrafts[idx])));
+            console.log('[generate-campaign] Per-creative captions generated successfully');
+          } else {
+            console.warn('[generate-campaign] Caption response not an array, using fallbacks');
+          }
+        } else {
+          console.warn('[generate-campaign] Anthropic caption request failed, using fallbacks');
+        }
+      } catch (capErr: unknown) {
+        const msg = capErr instanceof Error ? capErr.message : 'Unknown caption AI error';
+        console.warn('[generate-campaign] Caption generation failed, using fallbacks:', msg);
       }
+    }
+
+    // Insert creatives with caption_text populated
+    for (let i = 0; i < creativeDrafts.length; i++) {
+      const draft = creativeDrafts[i];
+      const caption = captionResults ? captionResults[i] : buildFallbackCaption(draft);
+      draft.insertPayload.caption_text = caption;
 
       const { data: creative, error: creativeError } = await supabase
         .from('creatives')
-        .insert({
-          campaign_id: campaign.id,
-          layout_type: template.layout_type,
-          aspect_ratio: '1080x1350',
-          background_image_url: null, // TODO: Generate with Flux later
-          background_source: 'ai_generated',
-          header_text: headerText,
-          description_text: descriptionText,
-          cta_text: ctaText,
-          content_text: contentText,
-          show_header: true,
-          show_description: descriptionText !== '',
-          show_cta: ctaText !== '',
-          show_logo: true,
-          brand_logo_url: brandSettings.logo_url,
-          font_family: brandSettings.font_family || 'Poppins',
-          header_color: creativeHeaderColor,
-          header_font_size: 48,
-          description_color: creativeDescriptionColor,
-          description_font_size: 24,
-          cta_text_color: creativeCTATextColor,
-          cta_bg_color: creativeCTABgColor,
-          cta_font_size: 18,
-        })
+        .insert(draft.insertPayload)
         .select()
         .single();
 

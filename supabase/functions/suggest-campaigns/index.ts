@@ -1,10 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { validateUUID } from '../_shared/auth-utils.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
-
-const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
 
 interface CampaignSuggestion {
   title: string;
@@ -16,22 +15,14 @@ interface CampaignSuggestion {
  * Generate campaign suggestions based on Brand DNA
  */
 async function suggestCampaigns(brandDNA: any): Promise<CampaignSuggestion[]> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-5-mini-2025-08-07',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a marketing strategist who generates creative campaign ideas based on business context.',
-        },
-        {
-          role: 'user',
-          content: `Based on this business, suggest 3-6 marketing campaign ideas:
+  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!anthropicKey) {
+    throw new Error('ANTHROPIC_API_KEY is not configured');
+  }
+
+  const content = await callAnthropic({
+    system: 'You are a marketing strategist who generates creative campaign ideas based on business context.',
+    userMessage: `Based on this business, suggest 3-6 marketing campaign ideas:
 
 Brand: ${brandDNA.brand_name || 'Brand'}
 Domain: ${brandDNA.domain || 'N/A'}
@@ -55,23 +46,12 @@ Return valid JSON only:
     }
   ]
 }`,
-        },
-      ],
-      temperature: 0.9,
-    }),
   });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI API error: ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices[0].message.content;
   
   // Extract JSON from markdown code blocks if present
   const jsonMatch = content.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/) || content.match(/(\{[\s\S]*\})/);
   if (!jsonMatch) {
-    throw new Error('Failed to parse suggestions from OpenAI response');
+    throw new Error('Failed to parse suggestions from AI response');
   }
 
   const parsed = JSON.parse(jsonMatch[1]);

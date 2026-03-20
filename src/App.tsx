@@ -50,6 +50,7 @@ import CampaignDetail from "./pages/CampaignDetail";
 import CreativeEditor from "./pages/CreativeEditor";
 import PublicCampaigns from "./pages/PublicCampaigns";
 import PublicCreativeDraft from "./pages/PublicCreativeDraft";
+import TemplatePreviewPage from "./pages/TemplatePreviewPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -104,6 +105,7 @@ const App = () => (
               <Route path="/workspaces/:workspaceId/campaigns/:campaignId" element={<ProtectedRoute><CampaignDetail /></ProtectedRoute>} />
               <Route path="/workspaces/:workspaceId/campaigns/:campaignId/creatives/:creativeId" element={<ProtectedRoute><CreativeEditor /></ProtectedRoute>} />
               <Route path="/workspace-settings" element={<ProtectedRoute><WorkspaceSettings /></ProtectedRoute>} />
+              <Route path="/template-preview" element={<ProtectedRoute><TemplatePreviewPage /></ProtectedRoute>} />
               
               <Route path="*" element={<NotFound />} />
               </Routes>

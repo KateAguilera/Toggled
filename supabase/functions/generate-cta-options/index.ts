@@ -1,10 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { validateUUID } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
-
-const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
 
 /**
  * Generate CTA button text options
@@ -15,22 +14,9 @@ async function generateCtaOptions(
   brandDNA: any,
   count: number
 ): Promise<string[]> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-5-mini-2025-08-07',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a marketing copywriter specializing in call-to-action buttons. Generate concise, action-oriented CTAs.',
-        },
-        {
-          role: 'user',
-          content: `Generate ${count} CTA options for this creative:
+  const content = await callAnthropic({
+    system: 'You are a marketing copywriter specializing in call-to-action buttons. Generate concise, action-oriented CTAs.',
+    userMessage: `Generate ${count} CTA options for this creative:
 
 Campaign: ${campaign.prompt}
 Header: ${creative.header_text || 'N/A'}
@@ -47,23 +33,12 @@ Examples: Shop Now, Learn More, Get Started, Join Today, Try Free, Book Now, Sig
 
 Return valid JSON only as an array of strings:
 ["CTA 1", "CTA 2", "CTA 3", "CTA 4", "CTA 5"]`,
-        },
-      ],
-      temperature: 0.8,
-    }),
   });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI API error: ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices[0].message.content;
   
   // Extract JSON from markdown code blocks if present
   const jsonMatch = content.match(/```(?:json)?\s*(\[[\s\S]*\])\s*```/) || content.match(/(\[[\s\S]*\])/);
   if (!jsonMatch) {
-    throw new Error('Failed to parse CTA options from OpenAI response');
+    throw new Error('Failed to parse CTA options from AI response');
   }
 
   return JSON.parse(jsonMatch[1]);

@@ -1,9 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
-
-const OPENAI_MODEL = 'gpt-5-mini-2025-08-07';
 
 const normalizeStringArray = (value: unknown): string[] => {
   if (!value) return [];
@@ -80,9 +79,9 @@ Deno.serve(async (req) => {
       throw new Error('Brand settings not found for workspace');
     }
 
-    const openaiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openaiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!anthropicKey) {
+      throw new Error('ANTHROPIC_API_KEY is not configured');
     }
 
     const contentExamples = Array.isArray(brandSettings.content_examples) 
@@ -104,24 +103,10 @@ Palette: ${(brandSettings.colours || []).join(', ') || 'Not provided'}
 Values: ${(brandSettings.values || []).join(', ') || 'Not provided'}${examplesSection}
 `.trim();
 
-    const aiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${openaiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: OPENAI_MODEL,
-        temperature: 0.65,
-        messages: [
-          {
-            role: 'system',
-            content:
-              'You are an elite marketing strategist. Reply ONLY with valid JSON. Never include Markdown fences. Create concise, high-impact marketing copy.',
-          },
-          {
-            role: 'user',
-            content: `
+    const rawContent = await callAnthropic({
+      system:
+        'You are an elite marketing strategist. Reply ONLY with valid JSON. Never include Markdown fences. Create concise, high-impact marketing copy.',
+      userMessage: `
 You are generating ONE compelling marketing post for this brand.
 
 Brand context:
@@ -147,19 +132,7 @@ Respond with JSON using this schema:
 }
 Create the best possible post that captures the brand's voice and meets the creative brief.
 `.trim(),
-          },
-        ],
-      }),
     });
-
-    if (!aiResponse.ok) {
-      const errorText = await aiResponse.text();
-      console.error('OpenAI API error:', errorText);
-      throw new Error('Content generation failed. Please try again.');
-    }
-
-    const completion = await aiResponse.json();
-    const rawContent = completion.choices?.[0]?.message?.content ?? '';
     const cleaned = rawContent.replace(/```json/g, '').replace(/```/g, '').trim();
 
     let parsed;
@@ -228,7 +201,7 @@ Create the best possible post that captures the brand's voice and meets the crea
       'prompt is required',
       'Workspace not found or access denied',
       'Brand settings not found for workspace',
-      'OPENAI_API_KEY is not configured',
+      'ANTHROPIC_API_KEY is not configured',
       'Content generation failed. Please try again.',
       'AI response was not valid JSON',
       'No variations generated',

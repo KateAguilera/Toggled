@@ -17,6 +17,12 @@ export interface BrandSettings {
   // Additional fields (may be stored in DB or computed)
   content_examples?: string[] | null;
   example_images?: string[] | null;
+  font_family?: string | null;
+  brand_vibe?: string | null;
+  industry?: string | null;
+  business_name?: string | null;
+  instagram_handle?: string | null;
+  location?: string | null;
 }
 
 // Legacy type alias for backwards compatibility

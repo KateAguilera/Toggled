@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
@@ -9,11 +9,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Sparkles, Heart } from "lucide-react";
-import { CAMPAIGN_PRESETS, getAllPresets, getPresetById } from "@/config/campaignPresets";
-import { getAllIndustries, getIndustryName } from "@/config/industryConfigs";
+import {
+  fetchCampaignDefinitions,
+  formatActiveWindowLabel,
+  type CampaignDefinition,
+} from "@/config/campaignDefinitions";
 
 interface Campaign {
   id: string;
@@ -22,13 +24,6 @@ interface Campaign {
   prompt: string;
   created_at: string;
   first_creative_thumbnail?: string;
-  templatesVersion?: 'v1' | 'v2'; // Template version flag for this campaign
-}
-
-interface CampaignSuggestion {
-  title: string;
-  description: string;
-  suggestedPrompt: string;
 }
 
 export default function Home() {
@@ -41,16 +36,32 @@ export default function Home() {
   const [generating, setGenerating] = useState(false);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
-  
-  // Preset campaign state
-  const [selectedPreset, setSelectedPreset] = useState<string>('valentines_glow');
+
+  const [campaignDefinitions, setCampaignDefinitions] = useState<CampaignDefinition[]>([]);
+  const [loadingDefinitions, setLoadingDefinitions] = useState(false);
+  const [selectedPreset, setSelectedPreset] = useState<string>("");
   const [offerDetails, setOfferDetails] = useState<string>("");
-  const [selectedIndustry, setSelectedIndustry] = useState<string>('general');
-  const [templatesVersion, setTemplatesVersion] = useState<'v1' | 'v2'>('v1');
 
   useEffect(() => {
     loadCampaigns();
   }, [currentWorkspace?.id, workspaceId]);
+
+  useEffect(() => {
+    loadCampaignDefinitions();
+  }, []);
+
+  useEffect(() => {
+    if (campaignDefinitions.length === 0) return;
+    const hasSelected = campaignDefinitions.some((d) => d.id === selectedPreset);
+    if (!hasSelected) {
+      setSelectedPreset(campaignDefinitions[0].id);
+    }
+  }, [campaignDefinitions, selectedPreset]);
+
+  const selectedDefinition = useMemo(
+    () => campaignDefinitions.find((d) => d.id === selectedPreset) ?? null,
+    [campaignDefinitions, selectedPreset],
+  );
 
   const loadCampaigns = async () => {
     const wsId = currentWorkspace?.id ?? workspaceId;
@@ -100,39 +111,70 @@ export default function Home() {
     }
   };
 
+  const loadCampaignDefinitions = async () => {
+    try {
+      setLoadingDefinitions(true);
+      const definitions = await fetchCampaignDefinitions();
+      setCampaignDefinitions(definitions);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to load campaign presets";
+      toast({
+        title: "Could not load campaign presets",
+        description: message,
+        variant: "destructive",
+      });
+    } finally {
+      setLoadingDefinitions(false);
+    }
+  };
 
   const handleGenerate = async () => {
-    if (!currentWorkspace) return;
+    if (!currentWorkspace || !selectedDefinition) return;
 
     try {
       setGenerating(true);
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Not authenticated');
 
-      const preset = getPresetById(selectedPreset);
-      
       toast({
         title: "Generating campaign",
-        description: `Creating ${preset?.title || 'your campaign'} with 3 creatives...`,
+        description: `Creating ${selectedDefinition.title} with ${selectedDefinition.creatives.length} creatives...`,
       });
+
+      // Fetch brand settings for generate-creative-ai calls
+      const { data: brandSettings, error: brandError } = await supabase
+        .from('brand_settings')
+        .select('*')
+        .eq('workspace_id', currentWorkspace.id)
+        .maybeSingle();
+
+      if (brandError) throw new Error(`Failed to load brand settings: ${brandError.message}`);
+      if (!brandSettings) throw new Error('Brand settings not found for workspace');
+
+      console.log('[handleGenerate] brandSettings:', JSON.stringify(brandSettings, null, 2));
+
+      // In dev mode, use relative URL so Vite proxy handles CORS.
+      // In production, use the full Supabase URL.
+      const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
+      const authHeaders = {
+        Authorization: `Bearer ${session.access_token}`,
+        'Content-Type': 'application/json',
+      };
 
       let response: Response;
       try {
         response = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generate-campaign`,
+          `${baseUrl}/functions/v1/generate-campaign`,
           {
             method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${session.access_token}`,
-              'Content-Type': 'application/json',
-            },
+            headers: authHeaders,
             body: JSON.stringify({
               workspaceId: currentWorkspace.id,
               type: 'preset',
               presetId: selectedPreset,
               offerDetails: offerDetails.trim() || undefined,
-              industry: selectedIndustry,
-              templatesVersion: templatesVersion,
+              industry: 'general',
+              templatesVersion: 'v1',
             }),
           }
         );
@@ -154,9 +196,93 @@ export default function Home() {
 
       const result = await response.json();
 
+      // Call generate-creative-ai for each creative in parallel
+      const creatives = result.creatives ?? [];
+      const creativeHtmlMap: Record<string, string> = {};
+
+      if (creatives.length > 0) {
+        const firstCreative = creatives[0];
+        const firstPayload = {
+          brandProfile: {
+            name: brandSettings.business_name ?? brandSettings.brand_name,
+            primary_color: brandSettings.primary_colour ?? undefined,
+            secondary_color: brandSettings.secondary_colour ?? undefined,
+            font_preference: brandSettings.font_family ?? undefined,
+            brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+            logo_url: brandSettings.logo_url ?? undefined,
+            instagram_handle: brandSettings.instagram_handle ?? undefined,
+            location: brandSettings.location ?? undefined,
+          },
+          campaignData: {
+            campaign_name: result.campaign.title,
+            campaign_type: result.campaign.campaign_type ?? undefined,
+            headline: firstCreative.header_text ?? undefined,
+            subheading: firstCreative.description_text ?? undefined,
+            cta_text: firstCreative.cta_text ?? undefined,
+          },
+          postNumber: 1,
+        };
+        console.log('[handleGenerate] first creative payload:', JSON.stringify(firstPayload, null, 2));
+
+        toast({
+          title: "Generating AI previews",
+          description: `Creating ${creatives.length} creative previews...`,
+        });
+
+        const responses = await Promise.all(
+          creatives.map((creative: { id: string; header_text: string | null; description_text: string | null; cta_text: string | null }, index: number) =>
+            fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
+              method: 'POST',
+              headers: authHeaders,
+              body: JSON.stringify({
+                brandProfile: {
+                  name: brandSettings.business_name ?? brandSettings.brand_name,
+                  primary_color: brandSettings.primary_colour ?? undefined,
+                  secondary_color: brandSettings.secondary_colour ?? undefined,
+                  font_preference: brandSettings.font_family ?? undefined,
+                  brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+                  tone: brandSettings.tone ?? undefined,
+                  logo_url: brandSettings.logo_url ?? undefined,
+                  instagram_handle: brandSettings.instagram_handle ?? undefined,
+                  location: brandSettings.location ?? undefined,
+                },
+                campaignData: {
+                  campaign_name: result.campaign.title,
+                  campaign_type: result.campaign.campaign_type ?? undefined,
+                  headline: creative.header_text ?? undefined,
+                  subheading: creative.description_text ?? undefined,
+                  cta_text: creative.cta_text ?? undefined,
+                },
+                postNumber: index + 1,
+                workspaceId: currentWorkspace.id,
+              }),
+            })
+          )
+        );
+
+        const results = await Promise.all(responses.map((r) => r.json()));
+
+        results.forEach((res, i) => {
+          const creativeId = creatives[i].id;
+          if (res.success && typeof res.html === 'string') {
+            creativeHtmlMap[creativeId] = res.html;
+          }
+        });
+
+        // Persist ai_html to database for each creative
+        await Promise.all(
+          Object.entries(creativeHtmlMap).map(([creativeId, html]) =>
+            supabase
+              .from('creatives')
+              .update({ ai_html: html })
+              .eq('id', creativeId)
+          )
+        );
+      }
+
       toast({
         title: "Campaign generated!",
-        description: `Created ${result.creatives?.length || 0} creatives`,
+        description: `Created ${creatives.length} creatives`,
       });
 
       // Navigate to campaign detail page
@@ -196,110 +322,85 @@ export default function Home() {
         <Card>
           <CardHeader>
             <CardTitle>Create Campaign</CardTitle>
-            <CardDescription>Generate a Valentine's Day campaign with 3 ready-to-use creatives</CardDescription>
+            <CardDescription>Generate a campaign with ready-to-use creatives</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* Preset Selector */}
             <div className="space-y-3">
               <Label>Campaign Preset</Label>
-              <Select value={selectedPreset} onValueChange={setSelectedPreset}>
+              <Select
+                value={selectedPreset}
+                onValueChange={setSelectedPreset}
+                disabled={loadingDefinitions || campaignDefinitions.length === 0}
+              >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Choose a preset campaign" />
+                  <SelectValue
+                    placeholder={loadingDefinitions ? "Loading campaign presets..." : "Choose a preset campaign"}
+                  />
                 </SelectTrigger>
                 <SelectContent>
-                  {getAllPresets().map((preset) => (
-                    <SelectItem key={preset.id} value={preset.id}>
-                      <div className="flex items-center gap-2">
-                        <Heart className="h-4 w-4 text-pink-500" />
-                        <span>{preset.title}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
+                  {campaignDefinitions.map((preset) => {
+                    const windowLabel = formatActiveWindowLabel(preset.active_window);
+                    return (
+                      <SelectItem key={preset.id} value={preset.id}>
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <Heart className="h-4 w-4 text-pink-500 shrink-0" />
+                            <span>{preset.title}</span>
+                          </div>
+                          {windowLabel && (
+                            <span className="text-xs text-muted-foreground pl-6">
+                              {windowLabel}
+                            </span>
+                          )}
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
-            </div>
-
-            {/* Industry Selector */}
-            <div className="space-y-3">
-              <Label>Industry / Business Type</Label>
-              <Select value={selectedIndustry} onValueChange={setSelectedIndustry}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select your industry" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="general">General (No specific defaults)</SelectItem>
-                  {getAllIndustries().map((industry) => (
-                    <SelectItem key={industry.id} value={industry.id}>
-                      {industry.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Industry-specific defaults will be applied to v2 templates
-              </p>
-            </div>
-
-            {/* Templates Version Selector */}
-            <div className="space-y-3">
-              <Label>Template System</Label>
-              <RadioGroup value={templatesVersion} onValueChange={(v) => setTemplatesVersion(v as 'v1' | 'v2')}>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="v1" id="v1" />
-                  <Label htmlFor="v1" className="font-normal cursor-pointer">
-                    V1 Templates (Classic)
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <RadioGroupItem value="v2" id="v2" />
-                  <Label htmlFor="v2" className="font-normal cursor-pointer">
-                    V2 Templates (Industry-aware, Brand colors)
-                  </Label>
-                </div>
-              </RadioGroup>
             </div>
 
             {/* Preset Preview */}
-            {selectedPreset && (() => {
-              const preset = getPresetById(selectedPreset);
-              return preset ? (
-                <Card className="bg-muted/50 border-primary/20">
-                  <CardContent className="pt-6">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Heart className="h-5 w-5 text-pink-500" />
-                        <h3 className="font-semibold">{preset.title}</h3>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        {preset.description}
-                      </p>
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground mt-3">
-                        <span className="font-medium">{preset.creatives.length} creatives</span>
-                        <span>•</span>
-                        <span className="capitalize">{preset.category}</span>
-                      </div>
-                      {templatesVersion === 'v2' && selectedIndustry !== 'general' && (
-                        <div className="pt-2 mt-2 border-t">
-                          <p className="text-xs text-muted-foreground">
-                            <strong>Industry:</strong> {getIndustryName(selectedIndustry)}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            V2 templates will use industry-specific defaults
-                          </p>
-                        </div>
-                      )}
+            {selectedDefinition ? (
+              <Card className="bg-muted/50 border-primary/20">
+                <CardContent className="pt-6">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Heart className="h-5 w-5 text-pink-500" />
+                      <h3 className="font-semibold">{selectedDefinition.title}</h3>
                     </div>
-                  </CardContent>
-                </Card>
-              ) : null;
-            })()}
+                    <p className="text-sm text-muted-foreground">
+                      {selectedDefinition.description}
+                    </p>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-3">
+                      <span className="font-medium">{selectedDefinition.creatives.length} creatives</span>
+                      <span>•</span>
+                      <span className="capitalize">{selectedDefinition.category}</span>
+                    </div>
+                    {formatActiveWindowLabel(selectedDefinition.active_window) && (
+                      <p className="text-xs text-muted-foreground mt-2">
+                        {formatActiveWindowLabel(selectedDefinition.active_window)}
+                      </p>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ) : loadingDefinitions ? (
+              <Card className="bg-muted/50 border-primary/20">
+                <CardContent className="pt-6 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading campaign preset details...
+                </CardContent>
+              </Card>
+            ) : null}
 
             {/* Optional Offer Details */}
             <div className="space-y-3">
               <Label htmlFor="offer-details">Offer Details (Optional)</Label>
               <Textarea
                 id="offer-details"
-                placeholder="E.g., 20% off all Valentine's treatments, buy 2 get 1 free..."
+                placeholder="E.g., 20% off all treatments, buy 2 get 1 free..."
                 value={offerDetails}
                 onChange={(e) => setOfferDetails(e.target.value)}
                 rows={3}
@@ -314,7 +415,7 @@ export default function Home() {
             <div className="flex justify-end pt-4">
               <Button
                 onClick={handleGenerate}
-                disabled={generating}
+                disabled={generating || loadingDefinitions || !selectedDefinition}
                 size="lg"
                 className="gap-2"
               >
@@ -383,4 +484,3 @@ export default function Home() {
     </AppLayout>
   );
 }
-

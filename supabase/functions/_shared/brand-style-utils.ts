@@ -7,6 +7,7 @@
  */
 
 import { validateExternalUrl } from './auth-utils.ts';
+import { callAnthropic, callAnthropicVision } from './anthropic-utils.ts';
 
 // Brand settings structure (matching database schema)
 export interface BrandSettings {
@@ -211,12 +212,12 @@ export interface DetailedLayoutStructure {
  * very specific layout information that can be used to match the composition closely.
  * 
  * @param imageUrls - Array of reference image URLs to analyze
- * @param openaiApiKey - OpenAI API key for vision model
+ * @param anthropicApiKey - Anthropic API key for vision model
  * @returns Detailed layout structure
  */
 export async function extractDetailedLayout(
   imageUrls: string[],
-  openaiApiKey: string
+  anthropicApiKey: string
 ): Promise<DetailedLayoutStructure | null> {
   if (!imageUrls || imageUrls.length === 0) {
     return null;
@@ -241,18 +242,7 @@ export async function extractDetailedLayout(
     // Analyze first reference image for layout (limit to 1 for detailed analysis)
     const imageToAnalyze = validatedUrls[0];
 
-    const imageContent = [{
-      type: 'image_url' as const,
-      image_url: { url: imageToAnalyze }
-    }];
-
-    const messages = [
-      {
-        role: 'user' as const,
-        content: [
-          {
-            type: 'text' as const,
-            text: `You are analyzing a reference image to extract DETAILED LAYOUT STRUCTURE for replication.
+    const textPrompt = `You are analyzing a reference image to extract DETAILED LAYOUT STRUCTURE for replication.
 
 Analyze this image and provide SPECIFIC, ACTIONABLE layout information:
 
@@ -283,40 +273,20 @@ Respond in this EXACT JSON format:
   "compositionGrid": "description of spatial organization",
   "backgroundDescription": "description of background",
   "negativeSpace": "description of empty space usage"
-}`
-          },
-          ...imageContent
-        ]
-      }
-    ];
+}`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openaiApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
-        messages,
-        max_tokens: 800,
-        temperature: 0.3, // Lower temperature for more consistent structure
-        response_format: { type: 'json_object' }
-      })
+    const content = await callAnthropicVision({
+      apiKey: anthropicApiKey,
+      userContent: [
+        { type: 'text', text: textPrompt },
+        { type: 'image', url: imageToAnalyze },
+      ],
+      maxTokens: 800,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[extractDetailedLayout] OpenAI API error:', errorText);
-      return null;
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content?.trim() || '{}';
     
     let layoutData: DetailedLayoutStructure;
     try {
-      layoutData = JSON.parse(content);
+      layoutData = JSON.parse(content?.trim() || '{}');
     } catch (parseError) {
       console.error('[extractDetailedLayout] Failed to parse JSON:', parseError);
       return null;
@@ -338,12 +308,12 @@ Respond in this EXACT JSON format:
  * Explicitly avoids describing logos, text, or specific brand elements.
  * 
  * @param imageUrls - Array of reference image URLs to analyze
- * @param openaiApiKey - OpenAI API key for vision model
+ * @param anthropicApiKey - Anthropic API key for vision model
  * @returns Style description text derived from the images
  */
 export async function analyzeReferenceImagesForStyle(
   imageUrls: string[],
-  openaiApiKey: string
+  anthropicApiKey: string
 ): Promise<string> {
   if (!imageUrls || imageUrls.length === 0) {
     return '';
@@ -368,19 +338,7 @@ export async function analyzeReferenceImagesForStyle(
     // Limit to first 3 images to control costs
     const imagesToAnalyze = validatedUrls.slice(0, 3);
 
-    // Build vision API request with all images
-    const imageContent = imagesToAnalyze.map(url => ({
-      type: 'image_url' as const,
-      image_url: { url }
-    }));
-
-    const messages = [
-      {
-        role: 'user' as const,
-        content: [
-          {
-            type: 'text' as const,
-            text: `You are analyzing brand style reference images. Your task is to extract ONLY high-level visual style characteristics that can guide new image generation.
+    const textPrompt = `You are analyzing brand style reference images. Your task is to extract ONLY high-level visual style characteristics that can guide new image generation.
 
 Analyze the provided reference image(s) and describe:
 1. Composition style (minimal/busy/balanced/dynamic/static)
@@ -396,35 +354,18 @@ CRITICAL RULES:
 - Do NOT describe specific products or identifiable brand elements
 - ONLY describe the visual style, composition, and aesthetic approach
 
-Format your response as a concise style description (2-3 sentences maximum) that could guide an AI image generator.`
-          },
-          ...imageContent
-        ]
-      }
+Format your response as a concise style description (2-3 sentences maximum) that could guide an AI image generator.`;
+
+    const userContent = [
+      { type: 'text' as const, text: textPrompt },
+      ...imagesToAnalyze.map((url) => ({ type: 'image' as const, url })),
     ];
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openaiApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
-        messages,
-        max_tokens: 300,
-        temperature: 0.5
-      })
+    const styleDescription = await callAnthropicVision({
+      apiKey: anthropicApiKey,
+      userContent,
+      maxTokens: 300,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('[analyzeReferenceImagesForStyle] OpenAI API error:', errorText);
-      return ''; // Fail gracefully, continue without style analysis
-    }
-
-    const data = await response.json();
-    const styleDescription = data.choices?.[0]?.message?.content?.trim() || '';
 
     console.log('[analyzeReferenceImagesForStyle] Extracted style:', styleDescription);
     return styleDescription;
@@ -716,13 +657,13 @@ export interface VisualStyleSummary {
  * 
  * @param brandSettings - Brand settings from database
  * @param exampleImageUrls - Optional array of example image URLs to analyze
- * @param openaiApiKey - OpenAI API key (required if analyzing example images)
+ * @param anthropicApiKey - Anthropic API key (required if analyzing example images)
  * @returns Visual style summary
  */
 export async function generateVisualStyleSummary(
   brandSettings: BrandSettings,
   exampleImageUrls?: string[],
-  openaiApiKey?: string
+  anthropicApiKey?: string
 ): Promise<VisualStyleSummary> {
   console.log('[generateVisualStyleSummary] Creating visual style summary...');
   
@@ -790,12 +731,12 @@ export async function generateVisualStyleSummary(
   
   // Analyze reference images if provided
   let referenceStyleNotes: string | undefined;
-  if (exampleImageUrls && exampleImageUrls.length > 0 && openaiApiKey) {
+  if (exampleImageUrls && exampleImageUrls.length > 0 && anthropicApiKey) {
     console.log('[generateVisualStyleSummary] Analyzing reference images for style...');
     try {
       referenceStyleNotes = await analyzeReferenceImagesForStyle(
         exampleImageUrls,
-        openaiApiKey
+        anthropicApiKey
       );
       console.log('[generateVisualStyleSummary] Reference style notes:', referenceStyleNotes);
     } catch (error) {
@@ -942,17 +883,17 @@ export function buildCleanImagePrompt(options: {
  * simple heuristics for common patterns.
  * 
  * @param userPrompt - User's campaign/marketing prompt
- * @param openaiApiKey - Optional OpenAI API key for AI transformation
+ * @param anthropicApiKey - Optional Anthropic API key for AI transformation
  * @returns Simple scene description
  */
 export async function transformPromptToScene(
   userPrompt: string,
-  openaiApiKey?: string
+  anthropicApiKey?: string
 ): Promise<string> {
   console.log('[transformPromptToScene] Transforming prompt:', userPrompt);
-  
+
   // If no API key, use simple heuristics
-  if (!openaiApiKey) {
+  if (!anthropicApiKey) {
     // Remove marketing language and extract visual concepts
     let scene = userPrompt
       .toLowerCase()
@@ -968,19 +909,11 @@ export async function transformPromptToScene(
     return scene;
   }
   
-  // Use GPT to intelligently extract scene
+  // Use Claude to intelligently extract scene
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openaiApiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
-        messages: [{
-          role: 'user',
-          content: `Transform this marketing prompt into a simple visual scene description (2-3 sentences max, no text/logos):
+    const scene = await callAnthropic({
+      apiKey: anthropicApiKey,
+      userMessage: `Transform this marketing prompt into a simple visual scene description (2-3 sentences max, no text/logos):
 
 Marketing prompt: "${userPrompt}"
 
@@ -991,22 +924,13 @@ Examples:
 - "New product launch" → "Modern minimalist product showcase with geometric shapes"
 - "Holiday promotion" → "Festive winter scene with snowflakes and warm lighting"
 
-Respond with ONLY the scene description, nothing else.`
-        }],
-        temperature: 0.7,
-        max_tokens: 150
-      })
+Respond with ONLY the scene description, nothing else.`,
+      maxTokens: 150,
     });
-    
-    if (!response.ok) {
-      throw new Error('OpenAI API error');
-    }
-    
-    const data = await response.json();
-    const scene = data.choices?.[0]?.message?.content?.trim() || userPrompt;
-    
-    console.log('[transformPromptToScene] AI transformation:', scene);
-    return scene;
+
+    const finalScene = (scene?.trim() || userPrompt);
+    console.log('[transformPromptToScene] AI transformation:', finalScene);
+    return finalScene;
   } catch (error) {
     console.warn('[transformPromptToScene] AI transformation failed, using fallback:', error);
     return userPrompt;

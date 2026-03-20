@@ -1,4 +1,4 @@
-import { callEdgeFunction } from "@/actions/edgeFunctions";
+import { supabase } from "@/integrations/supabase/client";
 import { BrandSettings } from "@/types/brandDNA";
 
 export interface WorkspaceRecord {
@@ -28,10 +28,22 @@ export async function createWorkspaceWithScrape(
   payload: CreateWorkspacePayload
 ): Promise<CreateWorkspaceResponse> {
   try {
-    const result = await callEdgeFunction<CreateWorkspaceResponse>(
+    const { data, error } = await supabase.functions.invoke(
       "create-workspace-with-scrape",
-      payload
+      { body: payload }
     );
+
+    if (error) {
+      return {
+        success: false,
+        message: error.message || "Edge function call failed",
+        workspace: null,
+        brandSettings: null,
+        warnings: [],
+      };
+    }
+
+    const result = data as CreateWorkspaceResponse | null;
 
     return {
       success: result?.success ?? false,

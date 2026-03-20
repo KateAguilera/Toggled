@@ -1,10 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { OpenAI } from 'https://deno.land/x/openai@v4.33.0/mod.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
-
-const OPENAI_TEXT_MODEL = 'gpt-5-mini-2025-08-07';
 
 function countWords(text: string): number {
   return (text || '')
@@ -153,18 +151,13 @@ Response format:
 }
 `.trim();
 
-    console.log('[rewrite-creative-text] Calling OpenAI...');
+    console.log('[rewrite-creative-text] Calling Anthropic...');
 
-    const openai = new OpenAI({ apiKey: Deno.env.get('OPENAI_API_KEY') ?? '' });
-
-    const callOpenAIJson = async (p: string, temperature: number) => {
-      const chatCompletion = await openai.chat.completions.create({
-        model: OPENAI_TEXT_MODEL,
-        messages: [{ role: 'user', content: p }],
-        temperature,
-        max_tokens: 300,
+    const callAnthropicJson = async (p: string) => {
+      const raw = await callAnthropic({
+        userMessage: p,
+        maxTokens: 300,
       });
-      const raw = chatCompletion.choices[0].message.content?.trim();
       if (!raw) throw new Error('AI returned no response');
       try {
         return JSON.parse(raw) as {
@@ -178,7 +171,7 @@ Response format:
       }
     };
 
-    let rewrittenText = await callOpenAIJson(prompt, 0.8);
+    let rewrittenText = await callAnthropicJson(prompt);
 
     // If header constraints exist and are violated, retry once with a strict correction note.
     if (headerConstraints.exactWords || headerConstraints.maxChars) {
@@ -199,7 +192,7 @@ Return JSON again. The header MUST be rewritten to satisfy:
 ${headerConstraints.exactWords ? `- EXACTLY ${headerConstraints.exactWords} words` : ''}
 ${headerConstraints.maxChars ? `- MAX ${headerConstraints.maxChars} characters` : ''}
 `.trim();
-        rewrittenText = await callOpenAIJson(retryPrompt, 0.3);
+        rewrittenText = await callAnthropicJson(retryPrompt);
       }
     }
 

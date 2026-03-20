@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.7.1";
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { validateUUID } from '../_shared/auth-utils.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -89,7 +90,11 @@ serve(async (req) => {
       fontsCount: brandFonts.length
     });
 
+    const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    if (!ANTHROPIC_API_KEY) {
+      throw new Error("ANTHROPIC_API_KEY is not configured");
+    }
     if (!OPENAI_API_KEY) {
       throw new Error("OPENAI_API_KEY is not configured");
     }
@@ -119,43 +124,20 @@ Generate:
 - Body: Compelling description (2-3 sentences, max 30 words)
 - CTA: Action-oriented button text (2-4 words)`;
 
-      const textResponse = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-5-mini-2025-08-07",
-          messages: [{ role: "user", content: textPrompt }],
-          tools: [{
-            type: "function",
-            function: {
-              name: "generate_marketing_copy",
-              description: "Generate marketing copy",
-              parameters: {
-                type: "object",
-                properties: {
-                  headline: { type: "string" },
-                  body: { type: "string" },
-                  cta: { type: "string" }
-                },
-                required: ["headline", "body", "cta"],
-                additionalProperties: false
-              }
-            }
-          }],
-          tool_choice: { type: "function", function: { name: "generate_marketing_copy" } }
-        }),
+      const rawText = await callAnthropic({
+        apiKey: ANTHROPIC_API_KEY,
+        userMessage: `${textPrompt}\n\nReturn ONLY a JSON object with keys: headline, body, cta. No markdown, no code blocks.`,
+        maxTokens: 500,
       });
 
-      if (!textResponse.ok) {
-        throw new Error(`Text generation failed: ${textResponse.status}`);
-      }
-
-      const textData = await textResponse.json();
-      const toolCall = textData.choices?.[0]?.message?.tool_calls?.[0];
-      const generatedText = toolCall?.function?.arguments ? JSON.parse(toolCall.function.arguments) : {};
+      const cleanedText = rawText.replace(/```json\n?|\n?```/g, '').trim();
+      const generatedText = (() => {
+        try {
+          return JSON.parse(cleanedText);
+        } catch {
+          return {};
+        }
+      })();
 
       finalHeadline = generatedText.headline || 'Your Headline';
       finalBody = generatedText.body || '';

@@ -14,12 +14,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { SVGTemplate } from '@/config/svgTemplates';
-import { sanitizeColor } from '@/lib/utils';
+import { sanitizeColor, getTextColorForBackground } from '@/lib/utils';
 
 interface Creative {
   id: string;
   layout_type: string;
   background_image_url: string | null;
+  image_a_url?: string | null;
+  image_b_url?: string | null;
   header_text: string | null;
   description_text: string | null;
   cta_text: string | null;
@@ -185,13 +187,28 @@ function applyTextColorOverrides(
   creative: Creative
 ): string {
   let result = svgString;
+  const hasImageBackground =
+    (typeof creative.background_image_url === 'string' && creative.background_image_url.trim() !== '') ||
+    (typeof creative.image_a_url === 'string' && creative.image_a_url.trim() !== '') ||
+    (typeof creative.image_b_url === 'string' && creative.image_b_url.trim() !== '');
 
   const getColorForBind = (bind: string): string | null => {
-    if (bind === 'header_text') return creative.header_color || null;
-    if (bind === 'description_text') return creative.description_color || null;
-    if (bind === 'cta_text') return creative.cta_text_color || null;
+    if (bind === 'header_text') {
+      const raw = creative.header_color || null;
+      if (!raw) return null;
+      return getTextColorForBackground(raw, hasImageBackground ? 'image' : 'solid');
+    }
+    if (bind === 'description_text') {
+      const raw = creative.description_color || null;
+      if (!raw) return null;
+      return getTextColorForBackground(raw, hasImageBackground ? 'image' : 'solid');
+    }
+    if (bind === 'cta_text') return hasImageBackground ? '#ffffff' : (creative.cta_text_color || null);
     return null;
   };
+
+  const headerShadowStyle = ' filter: drop-shadow(0 1px 4px rgba(0,0,0,0.6));';
+  const descriptionShadowStyle = ' filter: drop-shadow(0 1px 6px rgba(0,0,0,0.85));';
 
   template.editableText.forEach(({ id, bind }) => {
     // Special-case AirDrop action labels so they can be independently colored.
@@ -203,17 +220,25 @@ function applyTextColorOverrides(
           : getColorForBind(bind);
     if (!color || color.trim() === '') return;
     const safeColor = sanitizeColor(color);
+    const needsHeaderShadow = hasImageBackground && bind === 'header_text';
+    const needsDescriptionShadow = hasImageBackground && bind === 'description_text';
+    const needsCtaShadow = hasImageBackground && bind === 'cta_text';
+    const extraStyle = needsDescriptionShadow
+      ? descriptionShadowStyle
+      : needsHeaderShadow || needsCtaShadow
+        ? headerShadowStyle
+        : '';
 
     const openTagPattern = new RegExp(`(<text\\b[^>]*\\bid="${id}"[^>]*)(>)`, 'g');
     result = result.replace(openTagPattern, (match, beforeClose, close) => {
       // If there's already a style attribute, append fill; otherwise add style.
       if (/\sstyle="[^"]*"/.test(beforeClose)) {
         return beforeClose.replace(/\sstyle="([^"]*)"/, (_m, styleVal) => {
-          const next = `${styleVal}; fill: ${safeColor};`;
+          const next = `${styleVal}; fill: ${safeColor};${extraStyle}`;
           return ` style="${next}"`;
         }) + close;
       }
-      return `${beforeClose} style="fill: ${safeColor};"${close}`;
+      return `${beforeClose} style="fill: ${safeColor};${extraStyle}"${close}`;
     });
   });
 
@@ -302,6 +327,38 @@ function replaceImageHrefs(
 }
 
 /**
+ * When background is an image, inject a semi-transparent scrim rect behind the text area
+ * so headline/description stay readable. Scrim is inserted before the earliest of ALL
+ * editable text (header, description, CTA) so it sits behind every text layer.
+ */
+function injectScrimForImageBackground(
+  svgString: string,
+  template: SVGTemplate,
+  creative: Creative
+): string {
+  const hasImageBackground =
+    (typeof creative.background_image_url === 'string' && creative.background_image_url.trim() !== '') ||
+    (typeof creative.image_a_url === 'string' && creative.image_a_url.trim() !== '') ||
+    (typeof creative.image_b_url === 'string' && creative.image_b_url.trim() !== '');
+  if (!hasImageBackground) return svgString;
+
+  const textIds = template.editableText.map((t) => t.id);
+  if (textIds.length === 0) return svgString;
+
+  let earliest = svgString.length;
+  for (const id of textIds) {
+    const pattern = new RegExp(`<text\\b[^>]*\\bid="${id}"`, 'i');
+    const match = svgString.match(pattern);
+    if (match && match.index !== undefined) earliest = Math.min(earliest, match.index);
+  }
+  if (earliest === svgString.length) return svgString;
+
+  const scrimRect =
+    '<rect x="0" y="15%" width="100%" height="70%" fill="rgba(0,0,0,0.45)" style="pointer-events:none"/>';
+  return svgString.slice(0, earliest) + scrimRect + svgString.slice(earliest);
+}
+
+/**
  * Process SVG template with creative data
  */
 export function processTemplate(
@@ -321,6 +378,9 @@ export function processTemplate(
 
   // 4. Replace image hrefs
   svg = replaceImageHrefs(svg, template, creative);
+
+  // 5. Scrim behind text when background is image
+  svg = injectScrimForImageBackground(svg, template, creative);
 
   return svg;
 }

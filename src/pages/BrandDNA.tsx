@@ -5,9 +5,47 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
+import { Badge } from "@/components/ui/badge";
 import { Loader2 } from "lucide-react";
+
+const IMAGE_TAG_OPTIONS = [
+  { value: 'nail_set', label: 'Nail set' },
+  { value: 'nail_set_pastel', label: 'Nail set (pastel)' },
+  { value: 'nail_set_dark', label: 'Nail set (dark)' },
+  { value: 'nail_set_bold', label: 'Nail set (bold)' },
+  { value: 'salon_interior', label: 'Salon interior' },
+  { value: 'lifestyle', label: 'Lifestyle' },
+  { value: 'product', label: 'Product' },
+  { value: 'logo_or_ad', label: 'Logo / Ad' },
+] as const;
+
+const BRAND_VIBE_OPTIONS = [
+  { id: 'clean_minimal', label: 'Clean & Minimal', description: 'Simple, uncluttered, modern' },
+  { id: 'bold_striking', label: 'Bold & Striking', description: 'High contrast, impactful' },
+  { id: 'soft_feminine', label: 'Soft & Feminine', description: 'Gentle, elegant, pastels' },
+  { id: 'fun_playful', label: 'Fun & Playful', description: 'Vibrant, energetic, casual' },
+  { id: 'premium_luxury', label: 'Premium & Luxury', description: 'Sophisticated, high-end' },
+] as const;
+
+const INDUSTRY_OPTIONS = [
+  { id: 'nail_tech', label: 'Nail Technician' },
+  { id: 'lash_tech', label: 'Lash Technician' },
+  { id: 'brow_artist', label: 'Brow Artist' },
+  { id: 'hair_stylist', label: 'Hair Stylist' },
+  { id: 'aesthetician', label: 'Aesthetician' },
+  { id: 'pmu_artist', label: 'Permanent Makeup Artist' },
+  { id: 'other', label: 'Other' },
+] as const;
 
 export default function BrandDNA() {
   const { currentWorkspace, refreshWorkspaces } = useWorkspace();
@@ -16,11 +54,22 @@ export default function BrandDNA() {
   const [mode, setMode] = useState<'manual' | 'ai'>('ai');
   const { toast } = useToast();
 
+  // Brand settings (brand_settings table)
+  const [brandVibe, setBrandVibe] = useState<string>('');
+  const [primaryColor, setPrimaryColor] = useState('#4F46E5');
+  const [secondaryColor, setSecondaryColor] = useState('#7C3AED');
+  const [fontPreference, setFontPreference] = useState('');
+  const [industry, setIndustry] = useState('');
+  const [businessName, setBusinessName] = useState('');
+  const [instagramHandle, setInstagramHandle] = useState('');
+  const [location, setLocation] = useState('');
+
   // Manual setup state
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [existingImages, setExistingImages] = useState<string[]>([]);
+  const [existingImageTags, setExistingImageTags] = useState<string[]>([]);
   const [colours, setColours] = useState<string[]>(['']);
   const [fonts, setFonts] = useState<string[]>(['']);
   const [tone, setTone] = useState('');
@@ -63,6 +112,24 @@ export default function BrandDNA() {
     if (!currentWorkspace) return;
 
     try {
+      // Load brand settings
+      const { data: settingsData } = await supabase
+        .from('brand_settings')
+        .select('*')
+        .eq('workspace_id', currentWorkspace.id)
+        .maybeSingle();
+
+      if (settingsData) {
+        setBrandVibe(settingsData.brand_vibe || '');
+        setPrimaryColor(settingsData.primary_colour || '#4F46E5');
+        setSecondaryColor(settingsData.secondary_colour || '#7C3AED');
+        setFontPreference(settingsData.font_family || '');
+        setIndustry(settingsData.industry || '');
+        setBusinessName(settingsData.business_name || '');
+        setInstagramHandle(settingsData.instagram_handle || '');
+        setLocation(settingsData.location || '');
+      }
+
       // Load brand assets
       const { data: assetsData, error: assetsError } = await supabase
         .from('brand_assets')
@@ -79,6 +146,17 @@ export default function BrandDNA() {
         setFonts(assetsData.fonts || ['']);
         setLogoUrl(assetsData.logo_url);
         setExistingImages(assetsData.images || []);
+        setExistingImageTags((assetsData as { image_tags?: string[] }).image_tags || []);
+        // Fallback primary/secondary from palette if not in brand_settings
+        if (!settingsData?.primary_colour && (assetsData.colours || [])[0]) {
+          setPrimaryColor((assetsData.colours as string[])[0]);
+        }
+        if (!settingsData?.secondary_colour && (assetsData.colours || [])[1]) {
+          setSecondaryColor((assetsData.colours as string[])[1]);
+        }
+        if (!settingsData?.font_family && (assetsData.fonts || [])[0]) {
+          setFontPreference((assetsData.fonts as string[])[0]);
+        }
       }
 
       // Load brand voice
@@ -127,10 +205,11 @@ export default function BrandDNA() {
         finalLogoUrl = publicUrl;
       }
 
-      // Start with existing images (preserve AI-generated images)
+      // Start with existing images and tags (preserve AI-generated)
       let finalImageUrls: string[] = [...existingImages];
+      let finalImageTags: string[] = [...existingImageTags];
 
-      // Upload additional images if provided
+      // Upload additional images if provided, classify each with Vision
       for (const file of imageFiles) {
         const fileExt = file.name.split('.').pop();
         const fileName = `${currentWorkspace.id}/images/${Date.now()}-${Math.random()}.${fileExt}`;
@@ -144,6 +223,18 @@ export default function BrandDNA() {
             .from('brand-assets')
             .getPublicUrl(fileName);
           finalImageUrls.push(publicUrl);
+
+          // Classify the new image and append tag
+          let tag = 'lifestyle';
+          try {
+            const { data: classifyData } = await supabase.functions.invoke('classify-image-tag', {
+              body: { imageUrl: publicUrl },
+            });
+            if (classifyData?.tag) tag = classifyData.tag;
+          } catch {
+            // keep lifestyle
+          }
+          finalImageTags.push(tag);
         }
       }
 
@@ -163,6 +254,7 @@ export default function BrandDNA() {
           workspace_id: currentWorkspace.id,
           logo_url: finalLogoUrl,
           images: finalImageUrls,
+          image_tags: finalImageTags,
           colours: colours.filter(c => c.trim()),
           fonts: fonts.filter(f => f.trim())
         }, { onConflict: 'workspace_id' });
@@ -182,6 +274,24 @@ export default function BrandDNA() {
         }, { onConflict: 'workspace_id' });
 
       if (voiceError) throw voiceError;
+
+      // Upsert brand_settings with new fields
+      const { error: settingsError } = await supabase
+        .from('brand_settings')
+        .upsert({
+          workspace_id: currentWorkspace.id,
+          brand_name: businessName || currentWorkspace.name || 'Brand',
+          brand_vibe: brandVibe || null,
+          primary_colour: primaryColor || null,
+          secondary_colour: secondaryColor || null,
+          font_family: fontPreference || fonts[0] || null,
+          industry: industry || null,
+          business_name: businessName || null,
+          instagram_handle: instagramHandle || null,
+          location: location || null,
+        }, { onConflict: 'workspace_id' });
+
+      if (settingsError) throw settingsError;
 
       await refreshWorkspaces();
 
@@ -205,6 +315,28 @@ export default function BrandDNA() {
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTagChange = async (imageIndex: number, newTag: string) => {
+    if (!currentWorkspace) return;
+    const prevTag = existingImageTags[imageIndex] ?? 'lifestyle';
+    const nextTags = [...existingImageTags];
+    while (nextTags.length <= imageIndex) nextTags.push('lifestyle');
+    nextTags[imageIndex] = newTag;
+    setExistingImageTags(nextTags);
+    const { error } = await supabase
+      .from('brand_assets')
+      .update({ image_tags: nextTags })
+      .eq('workspace_id', currentWorkspace.id);
+    if (error) {
+      setExistingImageTags((prev) => {
+        const reverted = [...prev];
+        while (reverted.length <= imageIndex) reverted.push('lifestyle');
+        reverted[imageIndex] = prevTag;
+        return reverted;
+      });
+      toast({ title: "Error", description: "Failed to update tag", variant: "destructive" });
     }
   };
 
@@ -237,6 +369,14 @@ export default function BrandDNA() {
       setKeywords(['']);
       setAudience('');
       setCompetitors(['']);
+      setBrandVibe('');
+      setPrimaryColor('#4F46E5');
+      setSecondaryColor('#7C3AED');
+      setFontPreference('');
+      setIndustry('');
+      setBusinessName('');
+      setInstagramHandle('');
+      setLocation('');
 
       if (import.meta.env.DEV) {
         console.log('Calling generate-brand-dna edge function...');
@@ -256,14 +396,37 @@ export default function BrandDNA() {
         throw error;
       }
 
+      // Log raw response for debugging (new fields: brand_vibe, business_name, instagram_handle, location, tone_of_voice, font_family)
+      console.log('=== generate-brand-dna RAW RESPONSE ===', data);
+
       if (import.meta.env.DEV) {
         console.log('Edge function completed successfully');
         console.log('Generated data preview:', {
           colorsCount: data?.colours?.length || 0,
           fontsCount: data?.fonts?.length || 0,
           hasLogoUrl: !!data?.logo_url,
-          imagesCount: data?.images?.length || 0
+          imagesCount: data?.images?.length || 0,
+          brand_vibe: data?.brand_vibe,
+          business_name: data?.business_name,
+          instagram_handle: data?.instagram_handle,
+          location: data?.location,
+          tone_of_voice: data?.tone_of_voice ?? data?.tone,
+          font_family: data?.font_family,
+          industry: data?.industry
         });
+      }
+
+      // Apply response directly to state so UI updates immediately (avoids timing issues with DB reload)
+      if (data) {
+        if (data.brand_vibe) setBrandVibe(data.brand_vibe);
+        if (data.business_name) setBusinessName(data.business_name);
+        if (data.instagram_handle) setInstagramHandle(data.instagram_handle);
+        if (data.location) setLocation(data.location);
+        if (data.industry) setIndustry(data.industry);
+        if (data.font_family) setFontPreference(data.font_family);
+        if (data.primary_colour) setPrimaryColor(data.primary_colour);
+        if (data.secondary_colour) setSecondaryColor(data.secondary_colour);
+        if (data.tone_of_voice || data.tone) setTone(data.tone_of_voice || data.tone);
       }
 
       // Wait a moment for database to fully update
@@ -408,6 +571,146 @@ export default function BrandDNA() {
 
         {/* Brand Assets Form */}
         <div className="space-y-6">
+          {/* Brand Vibe (required) */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Brand Vibe</CardTitle>
+              <CardDescription>Visual style for your creatives</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {BRAND_VIBE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBrandVibe(opt.id)}
+                    className={`p-4 rounded-lg border-2 text-left transition-all ${
+                      brandVibe === opt.id
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:border-primary/50'
+                    }`}
+                  >
+                    <p className="font-medium">{opt.label}</p>
+                    <p className="text-sm text-muted-foreground mt-1">{opt.description}</p>
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Industry (required) */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Industry</CardTitle>
+              <CardDescription>Your business type</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Select value={industry || undefined} onValueChange={setIndustry}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select industry" />
+                </SelectTrigger>
+                <SelectContent>
+                  {INDUSTRY_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </CardContent>
+          </Card>
+
+          {/* Business Name */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Business Name</CardTitle>
+              <CardDescription>Name shown on creatives (e.g. B Selfish Nails)</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Input
+                placeholder="B Selfish Nails"
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Instagram Handle */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Instagram Handle</CardTitle>
+              <CardDescription>Used on creatives (e.g. @bselfish)</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Input
+                placeholder="@bselfish"
+                value={instagramHandle}
+                onChange={(e) => setInstagramHandle(e.target.value)}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Location */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Location</CardTitle>
+              <CardDescription>City/area for copy (e.g. East London)</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Input
+                placeholder="East London"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Primary & Secondary Brand Colours */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Brand Colours</CardTitle>
+              <CardDescription>Primary and secondary colours for creatives</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Primary Brand Colour</Label>
+                <div className="flex gap-2 items-center">
+                  <Input
+                    type="color"
+                    value={primaryColor}
+                    onChange={(e) => setPrimaryColor(e.target.value)}
+                    className="h-10 w-14 cursor-pointer p-1"
+                  />
+                  <Input
+                    type="text"
+                    value={primaryColor}
+                    onChange={(e) => setPrimaryColor(e.target.value)}
+                    placeholder="#4F46E5"
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Secondary Brand Colour</Label>
+                <div className="flex gap-2 items-center">
+                  <Input
+                    type="color"
+                    value={secondaryColor}
+                    onChange={(e) => setSecondaryColor(e.target.value)}
+                    className="h-10 w-14 cursor-pointer p-1"
+                  />
+                  <Input
+                    type="text"
+                    value={secondaryColor}
+                    onChange={(e) => setSecondaryColor(e.target.value)}
+                    placeholder="#7C3AED"
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Logo Upload */}
           <Card>
             <CardHeader>
@@ -450,9 +753,43 @@ export default function BrandDNA() {
                 <div className="mb-4">
                   <p className="text-sm text-muted-foreground mb-2">Current Images:</p>
                   <div className="grid grid-cols-3 gap-2">
-                    {existingImages.map((img, idx) => (
-                      <img key={idx} src={img} alt={`Brand ${idx + 1}`} className="h-24 w-full object-cover rounded" />
-                    ))}
+                    {existingImages.map((img, idx) => {
+                      const tag = existingImageTags[idx] ?? 'lifestyle';
+                      const isLogoOrAd = tag === 'logo_or_ad';
+                      const tagLabel = IMAGE_TAG_OPTIONS.find((o) => o.value === tag)?.label ?? tag.replace(/_/g, ' ');
+                      return (
+                        <div
+                          key={idx}
+                          className={`rounded border overflow-hidden bg-muted/30 ${isLogoOrAd ? 'opacity-40' : ''}`}
+                        >
+                          <img src={img} alt={`Brand ${idx + 1}`} className="h-20 w-full object-cover" />
+                          <div className="p-1 space-y-0.5">
+                            <div className="flex items-center gap-1">
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 shrink-0">
+                                {tagLabel}
+                              </Badge>
+                              <Select value={tag} onValueChange={(v) => handleTagChange(idx, v)}>
+                                <SelectTrigger className="h-5 text-[10px] px-1.5 py-0 flex-1 min-w-0 border-muted">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {IMAGE_TAG_OPTIONS.map((opt) => (
+                                    <SelectItem key={opt.value} value={opt.value} className="text-xs">
+                                      {opt.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            {isLogoOrAd && (
+                              <span className="text-[9px] text-muted-foreground block">
+                                won&apos;t be used in creatives
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -512,37 +849,48 @@ export default function BrandDNA() {
             </CardContent>
           </Card>
 
-          {/* Fonts */}
+          {/* Font Preference & Brand Fonts */}
           <Card>
             <CardHeader>
               <CardTitle>Brand Fonts</CardTitle>
-              <CardDescription>Your brand typography</CardDescription>
+              <CardDescription>Primary font for creatives (first font) with preview</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {fonts.length > 0 && fonts[0] && (
-                <div className="space-y-2 mb-4">
-                  {fonts.map((font, index) => (
-                    font && (
-                      <div
-                        key={index}
-                        className="p-3 border rounded-md"
-                        style={{ fontFamily: font }}
-                      >
-                        <p className="text-lg">The quick brown fox jumps over the lazy dog</p>
-                        <p className="text-sm text-muted-foreground mt-1">{font}</p>
-                      </div>
-                    )
-                  ))}
-                </div>
-              )}
               <div className="space-y-2">
+                <Label>Primary Font</Label>
+                <Input
+                  type="text"
+                  placeholder="Font name (e.g., Inter, Roboto)"
+                  value={fontPreference || (fonts[0] ?? '')}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setFontPreference(v);
+                    if (fonts.length > 0) updateArrayField(0, v, setFonts);
+                    else setFonts([v]);
+                  }}
+                />
+                {(fontPreference || fonts[0]) && (
+                  <div
+                    className="p-3 border rounded-md mt-2"
+                    style={{ fontFamily: (fontPreference || fonts[0]).trim() || 'inherit' }}
+                  >
+                    <p className="text-lg">The quick brown fox jumps over the lazy dog</p>
+                    <p className="text-sm text-muted-foreground mt-1">{fontPreference || fonts[0]}</p>
+                  </div>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label>Additional Fonts</Label>
                 {fonts.map((font, index) => (
                   <Input
                     key={index}
                     type="text"
                     placeholder="Font name (e.g., Inter, Roboto)"
                     value={font}
-                    onChange={(e) => updateArrayField(index, e.target.value, setFonts)}
+                    onChange={(e) => {
+                      updateArrayField(index, e.target.value, setFonts);
+                      if (index === 0) setFontPreference(e.target.value);
+                    }}
                   />
                 ))}
                 <Button

@@ -8,6 +8,7 @@ import { UnifiedCreativeRenderer } from "@/components/UnifiedCreativeRenderer";
 import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useToast } from "@/hooks/use-toast";
+import DOMPurify from "dompurify";
 import { ArrowLeft, Download, Loader2, Heart, Edit, Calendar } from "lucide-react";
 import { format } from "date-fns";
 import { getTemplateById } from "@/config/creativeTemplates";
@@ -203,24 +204,43 @@ export default function CampaignDetail() {
                 {creatives.map((creative, index) => (
                   <Card key={creative.id} className="overflow-hidden hover:shadow-lg transition-shadow group cursor-pointer">
                     <div className="relative" onClick={() => navigate(`/workspaces/${workspaceId}/campaigns/${campaignId}/creatives/${creative.id}`)}>
-                      {/* Creative Preview */}
+                      {/* Creative Preview - show AI HTML in iframe when available, otherwise template renderer */}
                       <div style={{ width: '378px', height: '472px', overflow: 'hidden', position: 'relative' }}>
-                        <div style={{ 
-                          transform: 'scale(0.35)', 
-                          transformOrigin: 'top left',
-                          width: '1080px', 
-                          height: '1350px',
-                          position: 'absolute',
-                          top: 0,
-                          left: 0,
-                        }}>
-                          <UnifiedCreativeRenderer
-                            creative={creative}
-                            brandLogoUrl={brandSettings?.logo_url}
-                            campaign={campaign}
-                            brandSettings={brandSettings}
-                          />
-                        </div>
+                        {creative.ai_html ? (
+                          <div style={{
+                            transform: 'scale(0.35)',
+                            transformOrigin: 'top left',
+                            width: '1080px',
+                            height: '1350px',
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                          }}>
+                            <iframe
+                              srcDoc={DOMPurify.sanitize(creative.ai_html)}
+                              title={`Creative ${index + 1}`}
+                              sandbox="allow-same-origin"
+                              style={{ width: '1080px', height: '1350px', border: 'none' }}
+                            />
+                          </div>
+                        ) : (
+                          <div style={{ 
+                            transform: 'scale(0.35)', 
+                            transformOrigin: 'top left',
+                            width: '1080px', 
+                            height: '1350px',
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                          }}>
+                            <UnifiedCreativeRenderer
+                              creative={creative}
+                              brandLogoUrl={brandSettings?.logo_url}
+                              campaign={campaign}
+                              brandSettings={brandSettings}
+                            />
+                          </div>
+                        )}
                       </div>
                       
                       {/* Hover Overlay */}
@@ -333,27 +353,46 @@ export default function CampaignDetail() {
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {creatives.map((creative) => (
+              {creatives.map((creative, index) => (
                 <Card key={creative.id} className="overflow-hidden hover:shadow-lg transition-shadow group">
                   <div className="relative">
-                    {/* Creative Preview using Unified Renderer - wrapper with actual scaled dimensions */}
+                    {/* Creative Preview - show AI HTML in iframe when available, otherwise template renderer */}
                     <div style={{ width: '378px', height: '472px', overflow: 'hidden', position: 'relative' }}>
-                      <div style={{ 
-                        transform: 'scale(0.35)', 
-                        transformOrigin: 'top left',
-                        width: '1080px', 
-                        height: '1350px',
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                      }}>
-                        <UnifiedCreativeRenderer
-                          creative={creative}
-                          brandLogoUrl={brandSettings?.logo_url}
-                          campaign={campaign}
-                          brandSettings={brandSettings}
-                        />
-                      </div>
+                      {creative.ai_html ? (
+                        <div style={{
+                          transform: 'scale(0.35)',
+                          transformOrigin: 'top left',
+                          width: '1080px',
+                          height: '1350px',
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                        }}>
+                          <iframe
+                            srcDoc={DOMPurify.sanitize(creative.ai_html)}
+                            title={`Creative ${index + 1}`}
+                            sandbox="allow-same-origin"
+                            style={{ width: '1080px', height: '1350px', border: 'none' }}
+                          />
+                        </div>
+                      ) : (
+                        <div style={{ 
+                          transform: 'scale(0.35)', 
+                          transformOrigin: 'top left',
+                          width: '1080px', 
+                          height: '1350px',
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                        }}>
+                          <UnifiedCreativeRenderer
+                            creative={creative}
+                            brandLogoUrl={brandSettings?.logo_url}
+                            campaign={campaign}
+                            brandSettings={brandSettings}
+                          />
+                        </div>
+                      )}
                     </div>
                     
                     {/* Hover Overlay */}

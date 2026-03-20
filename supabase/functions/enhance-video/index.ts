@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -68,9 +69,13 @@ Deno.serve(async (req) => {
       throw new Error('Video content not found or access denied');
     }
 
+    const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY');
     const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!anthropicApiKey) {
+      throw new Error('ANTHROPIC_API_KEY is not configured');
+    }
     if (!openaiApiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+      throw new Error('OPENAI_API_KEY is not configured (required for image generation)');
     }
 
     // Parse brand kit
@@ -113,32 +118,10 @@ Return ONLY a JSON object with this exact structure:
   "coverImagePrompt": "A 1080x1080 square cover image with [detailed description incorporating brand colors: ${brandColors}]"
 }`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openaiApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
-        messages: [
-          { 
-            role: 'system', 
-            content: 'You are an expert social media video content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.' 
-          },
-          { role: 'user', content: prompt }
-        ],
-      }),
+    const messageContent = await callAnthropic({
+      system: 'You are an expert social media video content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.',
+      userMessage: prompt,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AI API error:', response.status, errorText);
-      throw new Error(`AI API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const messageContent = data.choices[0].message.content;
 
     // Strip markdown code fences if present
     let cleanedContent = messageContent.trim();

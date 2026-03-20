@@ -1,18 +1,30 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { validateUUID } from '../_shared/auth-utils.ts';
+import { getTemplateRules } from '../_shared/template-rules-loader.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
-const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
-
-// Copy generation constraints by layout type
+// Copy generation constraints by format bucket (fallback when no template rules exist)
 const HEADER_CONSTRAINTS = {
   story: { maxChars: 40, guidance: '1-2 short impactful words' },
   feed: { maxChars: 50, guidance: 'Punchy, attention-grabbing' },
   square: { maxChars: 60, guidance: 'Balanced, centered' },
   hero: { maxChars: 80, guidance: 'Can be longer' },
 };
+
+function inferFormatBucket(layoutType: string, aspectRatio: string | null | undefined): keyof typeof HEADER_CONSTRAINTS {
+  const ar = (aspectRatio || '').toString().trim();
+  if (ar === '9:16' || ar.includes('9:16')) return 'story';
+  if (ar === '1:1' || ar.includes('1:1') || ar === '1080x1080') return 'square';
+  if (ar === '4:5' || ar.includes('4:5') || ar === '1080x1350') return 'feed';
+  if (ar === '16:9' || ar.includes('16:9')) return 'hero';
+
+  // Public templates always set aspect_ratio, but keep a safe fallback.
+  if (layoutType.startsWith('public:')) return 'feed';
+  return 'square';
+}
 
 /**
  * Generate alternative header text options
@@ -23,24 +35,25 @@ async function generateHeaderAlternatives(
   brandDNA: any,
   count: number
 ): Promise<string[]> {
-  const constraints = HEADER_CONSTRAINTS[creative.layout_type as keyof typeof HEADER_CONSTRAINTS] || HEADER_CONSTRAINTS.square;
+  const layoutType = typeof creative?.layout_type === 'string' ? creative.layout_type : '';
+  const bucket = inferFormatBucket(layoutType, creative?.aspect_ratio);
+  const baseConstraints = HEADER_CONSTRAINTS[bucket] || HEADER_CONSTRAINTS.square;
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-5-mini-2025-08-07',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a marketing copywriter specializing in headlines. Generate concise, impactful alternatives.',
-        },
-        {
-          role: 'user',
-          content: `Generate ${count} alternative headers for this creative:
+  const templateRules = layoutType ? getTemplateRules(layoutType) : null;
+  const headerRules = templateRules?.copyRules?.header_text;
+
+  const maxChars = typeof headerRules?.maxChars === 'number' ? headerRules.maxChars : baseConstraints.maxChars;
+  const hardConstraints: string[] = [];
+  if (typeof headerRules?.exactWords === 'number') {
+    hardConstraints.push(`- EXACTLY ${headerRules.exactWords} words`);
+  }
+  if (typeof headerRules?.maxWords === 'number') {
+    hardConstraints.push(`- Max ${headerRules.maxWords} words`);
+  }
+
+  const content = await callAnthropic({
+    system: 'You are a marketing copywriter specializing in headlines. Generate concise, impactful alternatives.',
+    userMessage: `Generate ${count} alternative headers for this creative:
 
 Campaign: ${campaign.prompt}
 Current header: ${creative.header_text || 'N/A'}
@@ -50,29 +63,19 @@ Tagline: ${brandDNA.tagline || ''}
 Tone: ${brandDNA.tone_of_voice || 'professional'}
 
 CONSTRAINTS:
-- ${constraints.guidance}
-- Max ${constraints.maxChars} characters
+- ${baseConstraints.guidance}
+- Max ${maxChars} characters
 - Must fit cleanly in the template
+${hardConstraints.length > 0 ? `\nHARD CONSTRAINTS (must obey exactly):\n${hardConstraints.join('\n')}` : ''}
 
 Return valid JSON only as an array of strings:
 ["Header 1", "Header 2", "Header 3"]`,
-        },
-      ],
-      temperature: 0.8,
-    }),
   });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI API error: ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices[0].message.content;
   
   // Extract JSON from markdown code blocks if present
   const jsonMatch = content.match(/```(?:json)?\s*(\[[\s\S]*\])\s*```/) || content.match(/(\[[\s\S]*\])/);
   if (!jsonMatch) {
-    throw new Error('Failed to parse alternatives from OpenAI response');
+    throw new Error('Failed to parse alternatives from AI response');
   }
 
   return JSON.parse(jsonMatch[1]);

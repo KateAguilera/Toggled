@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getTemplateRules, supportsCopyGeneration } from '../_shared/template-rules-loader.ts';
 import { enforceRules, type GeneratedCopy, type CopyRules } from '../_shared/copy-validation-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 // Hardcoded industry configs (TODO: Move to shared module)
 const industryConfigsData = {
@@ -52,8 +53,6 @@ const industryConfigsData = {
 };
 
 const corsHeaders = getCorsHeaders();
-
-const OPENAI_MODEL = 'gpt-5-mini-2025-08-07';
 
 function countWords(text: string): number {
   return text
@@ -173,9 +172,9 @@ Deno.serve(async (req) => {
       throw new Error('Brand settings not found for workspace');
     }
 
-    const openaiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openaiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!anthropicKey) {
+      throw new Error('ANTHROPIC_API_KEY is not configured');
     }
 
     // Build context
@@ -245,41 +244,15 @@ ${contentExamples.length > 0 ? 'IMPORTANT: Match the writing style, tone, and fo
 Respond with ONLY the text, no explanations or quotes.`.trim();
     }
 
-    const callOpenAIText = async (prompt: string, temperature: number) => {
-      const aiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${openaiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: OPENAI_MODEL,
-          temperature,
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are an expert marketing copywriter. Respond with concise, high-quality marketing copy that matches the brand voice. Never use quotes around your response, just return the raw text.',
-            },
-            {
-              role: 'user',
-              content: prompt,
-            },
-          ],
-        }),
+    const callAnthropicText = async (prompt: string) => {
+      return callAnthropic({
+        system:
+          'You are an expert marketing copywriter. Respond with concise, high-quality marketing copy that matches the brand voice. Never use quotes around your response, just return the raw text.',
+        userMessage: prompt,
       });
-
-      if (!aiResponse.ok) {
-        const errorText = await aiResponse.text();
-        console.error('OpenAI API error:', errorText);
-        throw new Error('AI text enhancement failed. Please try again.');
-      }
-
-      const completion = await aiResponse.json();
-      return completion.choices?.[0]?.message?.content?.trim() ?? '';
     };
 
-    let enhancedText = await callOpenAIText(userPrompt, 0.7);
+    let enhancedText = await callAnthropicText(userPrompt);
 
     if (!enhancedText) {
       throw new Error('No text generated');
@@ -301,7 +274,7 @@ RETRY (your previous output violated constraints):
 - Required MAX ${targetMaxChars} characters (including spaces)
 
 Return ONLY the rewritten header text.`;
-      enhancedText = await callOpenAIText(retryPrompt.trim(), 0.3);
+      enhancedText = await callAnthropicText(retryPrompt.trim());
       cleanedText = stripOuterQuotes(enhancedText).trim();
     }
 
@@ -387,10 +360,10 @@ async function handleTemplateAwareGeneration(supabase: any, creativeId: string, 
   const keywords = industryProfile?.keywords || [];
   const avoidWords = industryProfile?.avoidWords || [];
 
-  // Generate copy with OpenAI
-  const openaiKey = Deno.env.get('OPENAI_API_KEY');
-  if (!openaiKey) {
-    throw new Error('OPENAI_API_KEY is not configured');
+  // Generate copy with Anthropic
+  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!anthropicKey) {
+    throw new Error('ANTHROPIC_API_KEY is not configured');
   }
 
   const copyRules = templateRules.copyRules;
@@ -437,7 +410,7 @@ CRITICAL: Follow the word/character limits EXACTLY. Do not exceed them.
 `.trim();
 
   // Generate initial copy
-  let generatedCopy = await callOpenAI(openaiKey, prompt);
+  let generatedCopy = await callAnthropicForCopy(prompt);
 
   // Enforce rules with retry capability
   const regenerateField = async (field: string, stricterPrompt: string) => {
@@ -448,8 +421,8 @@ RETRY: The ${field} did not meet requirements. ${stricterPrompt}
 
 Return ONLY a JSON object with the corrected field.
 `.trim();
-    
-    const retryResult = await callOpenAI(openaiKey, retryPrompt);
+
+    const retryResult = await callAnthropicForCopy(retryPrompt);
     return retryResult[field as keyof GeneratedCopy] || '';
   };
 
@@ -480,51 +453,24 @@ Return ONLY a JSON object with the corrected field.
 }
 
 /**
- * Call OpenAI and parse JSON response
+ * Call Anthropic and parse JSON response
  */
-async function callOpenAI(apiKey: string, prompt: string): Promise<GeneratedCopy> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: OPENAI_MODEL,
-      temperature: 0.7,
-      messages: [
-        {
-          role: 'system',
-          content: 'You are an expert marketing copywriter. Always respond with valid JSON only, no markdown formatting.',
-        },
-        {
-          role: 'user',
-          content: prompt,
-        },
-      ],
-    }),
+async function callAnthropicForCopy(prompt: string): Promise<GeneratedCopy> {
+  const content = await callAnthropic({
+    system: 'You are an expert marketing copywriter. Always respond with valid JSON only, no markdown formatting.',
+    userMessage: prompt,
   });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error('OpenAI API error:', errorText);
-    throw new Error('AI text enhancement failed. Please try again.');
-  }
-
-  const completion = await response.json();
-  const content = completion.choices?.[0]?.message?.content?.trim() ?? '';
 
   if (!content) {
     throw new Error('No content generated');
   }
 
-  // Parse JSON (remove markdown code blocks if present)
   const cleanedContent = content.replace(/```json\n?|\n?```/g, '').trim();
-  
+
   try {
     return JSON.parse(cleanedContent);
   } catch (e) {
-    console.error('Failed to parse OpenAI response:', cleanedContent);
+    console.error('Failed to parse Anthropic response:', cleanedContent);
     throw new Error('Invalid JSON response from AI');
   }
 }

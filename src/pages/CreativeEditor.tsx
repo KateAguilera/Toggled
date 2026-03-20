@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Slider } from "@/components/ui/slider";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -29,7 +30,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Loader2, Sparkles, Check, RotateCcw, ChevronUp, ChevronDown, Wand2, Palette, Download, Upload, Image as ImageIcon, Type } from "lucide-react";
+import DOMPurify from "dompurify";
+import { ArrowLeft, Loader2, Sparkles, Check, ChevronUp, ChevronDown, Wand2, Palette, Download, Upload, Type } from "lucide-react";
 import { getTemplateById } from "@/config/creativeTemplates";
 import { getSVGTemplate } from "@/config/svgTemplates";
 import type { Database } from "@/integrations/supabase/types";
@@ -52,27 +54,47 @@ type EditorSnapshot = {
   headerText: string;
   descriptionText: string;
   ctaText: string;
-  contentText: string;
+  captionText: string;
   // Images
   publicImage: string | null;
   publicImage1: string | null;
   publicImage2: string | null;
   backgroundImageUrl: string | null;
+  imageAUrl: string | null;
+  imageBUrl: string | null;
   imageCropOffsets: Record<string, { offsetX: number; offsetY: number }>;
   // Colors
   publicPrimary: string;
   headerColor: string;
   descriptionColor: string;
-  contentColor: string;
   ctaTextColor: string;
   ctaBgColor: string | null;
   // Visibility toggles
   showHeader: boolean;
   showDescription: boolean;
   showCta: boolean;
-  showBody: boolean;
   showLogo: boolean;
 };
+
+const DEFAULT_AI_HTML_LOGO_PREFS = { visible: true, scalePct: 100 } as const;
+
+/** Apply show/hide and scale (50–150%) to the AI HTML creative logo in the preview iframe. */
+function applyAiHtmlLogoInDocument(
+  doc: Document,
+  prefs: { visible: boolean; scalePct: number }
+): void {
+  const el = doc.querySelector('[data-field="logo"]') as HTMLElement | null;
+  if (!el) return;
+  el.style.display = prefs.visible ? '' : 'none';
+  const f = prefs.scalePct / 100;
+  if (f === 1) {
+    el.style.removeProperty('transform');
+    el.style.removeProperty('transform-origin');
+  } else {
+    el.style.transform = `scale(${f})`;
+    el.style.transformOrigin = 'top left';
+  }
+}
 
 function EditorOverlayPanel({
   children,
@@ -329,19 +351,26 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [publicImage2, setPublicImage2] = useState<string | null>(null);
   const [publicRenderedSvg, setPublicRenderedSvg] = useState<string>('');
   const [publicPrimary, setPublicPrimary] = useState<string>('#111111');
-  const [contentText, setContentText] = useState<string>('');
-  const [activePublicField, setActivePublicField] = useState<'headline' | 'subheading' | 'text_1' | 'cta' | null>(null);
-  const [activeImageSlot, setActiveImageSlot] = useState<'image' | 'image_1' | 'image_2' | null>(null);
+  const [activeImageSlot, setActiveImageSlot] = useState<'image' | 'image_1' | 'image_2' | 'background' | 'image_a' | 'image_b' | null>(null);
   const [positioningSlot, setPositioningSlot] = useState<'image' | 'image_1' | 'image_2' | null>(null);
   const [imageCropOffsets, setImageCropOffsets] = useState<Record<string, { offsetX: number; offsetY: number }>>({});
   const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | null>(null);
-  const [activeSidebarTab, setActiveSidebarTab] = useState<'brand' | 'uploads' | 'elements' | 'text'>('brand');
+  const [imageAUrl, setImageAUrl] = useState<string | null>(null);
+  const [imageBUrl, setImageBUrl] = useState<string | null>(null);
+  const [activeSidebarTab, setActiveSidebarTab] = useState<'brand' | 'uploads' | 'text'>('brand');
   const [sidebarPanelVisible, setSidebarPanelVisible] = useState<boolean>(false);
   const [sidebarPanelPinned, setSidebarPanelPinned] = useState<boolean>(false);
   const [sidebarPanelCollapsed, setSidebarPanelCollapsed] = useState<boolean>(true);
   const [userUploads, setUserUploads] = useState<string[]>([]);
   const [uploadsLoading, setUploadsLoading] = useState(false);
   const [uploadsError, setUploadsError] = useState<string | null>(null);
+  const [brandDnaImages, setBrandDnaImages] = useState<string[]>([]);
+  const [brandAssetsLogoUrl, setBrandAssetsLogoUrl] = useState<string | null>(null);
+  const [availableLogoUrls, setAvailableLogoUrls] = useState<string[]>([]);
+  const [logosLoading, setLogosLoading] = useState(false);
+  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [instagramHandle, setInstagramHandle] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(1.0);
   const [fitZoom, setFitZoom] = useState<number>(1.0);
   
@@ -369,6 +398,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [saving, setSaving] = useState(false);
   const [isAutoCreating, setIsAutoCreating] = useState(false);
   const [rewriting, setRewriting] = useState(false);
+  const [exportingAiPng, setExportingAiPng] = useState(false);
   const [creative, setCreative] = useState<Creative | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
@@ -389,7 +419,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [showHeader, setShowHeader] = useState(true);
   const [showDescription, setShowDescription] = useState(true);
   const [showCta, setShowCta] = useState(true);
-  const [showBody, setShowBody] = useState(true);
   const [showLogo, setShowLogo] = useState(true);
   
   // Social copy state (separate from on-image text)
@@ -399,7 +428,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   // Color state
   const [headerColor, setHeaderColor] = useState("#101828");
   const [descriptionColor, setDescriptionColor] = useState("#101828");
-  const [contentColor, setContentColor] = useState("#101828");
   const [ctaTextColor, setCtaTextColor] = useState("#FFFFFF");
   const [ctaBgColor, setCtaBgColor] = useState<string | null>(null);
   const handleHeaderColorChange = (color: string) => {
@@ -409,10 +437,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const handleDescriptionColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
     setDescriptionColor(color);
-  };
-  const handleContentColorChange = (color: string) => {
-    if (isDraft) void ensureDraftCreated();
-    setContentColor(color);
   };
   const handleCtaTextColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
@@ -424,7 +448,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Logo positioning state
   const [logoPosition, setLogoPosition] = useState<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'>('bottom-right');
-  const [logoSize, setLogoSize] = useState<number>(1.0); // Scale factor: 0.5 to 2.0
+  const [logoSize, setLogoSize] = useState<number>(1.3); // Scale factor: 0.5 to 2.0
   const [logoLayerId, setLogoLayerId] = useState<string | null>(null);
   const [layerOverrides, setLayerOverrides] = useState<LayerOverrides>({});
 
@@ -444,7 +468,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const historyIndexRef = useRef<number>(-1);
   const [historyVersion, setHistoryVersion] = useState(0); // Just for re-render
   const skipSnapshotRef = useRef(false);
-  const [autoSaveTimer, setAutoSaveTimer] = useState<NodeJS.Timeout | null>(null);
+  const aiHtmlIframeRef = useRef<HTMLIFrameElement>(null);
+  const iframeReady = useRef(false);
+  /** Per-creative logo visibility and scale for AI HTML iframe preview (persists when switching posts in-session). */
+  const [aiHtmlLogoPrefsByCreative, setAiHtmlLogoPrefsByCreative] = useState<
+    Record<string, { visible: boolean; scalePct: number }>
+  >({});
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isAutoCreatingRef = useRef(false);
   const hasAutoCreatedRef = useRef(false);
   const creativeCacheRef = useRef<
@@ -457,14 +487,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     headerText: string;
     descriptionText: string;
     ctaText: string;
+    captionText: string;
     showCta: boolean;
     showLogo: boolean;
     showHeader: boolean;
     showDescription: boolean;
-    showBody: boolean;
     headerColor: string;
     descriptionColor: string;
-    contentColor: string;
     ctaTextColor: string;
     airdropIgnoreColor: string | null;
     airdropAcceptColor: string | null;
@@ -474,6 +503,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     logoSize: number;
     layerOverrides: LayerOverrides;
     backgroundImageUrl: string | null;
+    imageAUrl: string | null;
+    imageBUrl: string | null;
     backgroundVariants: Record<string, any> | null;
     strip_1: string | null;
     strip_2: string | null;
@@ -516,6 +547,28 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   
   // Remove duplicates
   const uniqueBrandColors = Array.from(new Set(allBrandColors));
+
+  // Reset iframeReady when ai_html changes (new content will load)
+  useEffect(() => {
+    if (creative?.ai_html) iframeReady.current = false;
+  }, [creative?.ai_html]);
+
+  // Live preview: direct DOM manipulation in iframe (only after iframe has loaded)
+  useEffect(() => {
+    const iframe = aiHtmlIframeRef.current;
+    if (!iframe?.contentDocument || !iframeReady.current) return;
+    const doc = iframe.contentDocument;
+    const headline = doc.querySelector('[data-field="headline"]');
+    const subheading = doc.querySelector('[data-field="subheading"]');
+    const cta = doc.querySelector('[data-field="cta"]');
+    if (headline) headline.textContent = headerText;
+    if (subheading) subheading.textContent = descriptionText;
+    if (cta) cta.textContent = ctaText;
+    if (creativeId && creative?.ai_html) {
+      const p = aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS;
+      applyAiHtmlLogoInDocument(doc, p);
+    }
+  }, [headerText, descriptionText, ctaText, creative?.ai_html, creativeId, aiHtmlLogoPrefsByCreative]);
   
   // Debug: log brand colors
   if (import.meta.env.DEV) {
@@ -531,6 +584,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   const uploadsPathPrefix = useMemo(() => {
     if (!user?.id) return null;
+    // Storage policies require the first folder segment to equal auth.uid()
+    // (see storage.objects INSERT policy for generated-content).
+    return `${user.id}/user-uploads`;
+  }, [user?.id]);
+
+  const legacyUploadsPathPrefix = useMemo(() => {
+    if (!user?.id) return null;
+    // Backward-compat: older uploads used to be stored under this prefix.
     return `user-uploads/${user.id}`;
   }, [user?.id]);
 
@@ -539,24 +600,47 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setUploadsLoading(true);
     setUploadsError(null);
     try {
-      const { data, error } = await supabase.storage
-        .from('generated-content')
-        .list(uploadsPathPrefix, {
-          limit: 100,
-          sortBy: { column: 'created_at', order: 'desc' },
-        });
+      const listPrefix = async (prefix: string) => {
+        const { data, error } = await supabase.storage
+          .from('generated-content')
+          .list(prefix, {
+            limit: 100,
+            sortBy: { column: 'created_at', order: 'desc' },
+          });
 
-      if (error) throw error;
+        if (error) throw error;
 
-      const urls =
-        data?.map((item) => {
-          const { data: publicUrlData } = supabase.storage
-            .from('generated-content')
-            .getPublicUrl(`${uploadsPathPrefix}/${item.name}`);
-          return publicUrlData.publicUrl;
-        }) ?? [];
+        const urls =
+          data?.map((item) => {
+            const { data: publicUrlData } = supabase.storage
+              .from('generated-content')
+              .getPublicUrl(`${prefix}/${item.name}`);
+            return publicUrlData.publicUrl;
+          }) ?? [];
 
-      setUserUploads(urls.filter(Boolean));
+        return urls.filter(Boolean);
+      };
+
+      const prefixesToTry: Array<{ prefix: string; required: boolean }> = [
+        { prefix: uploadsPathPrefix, required: true },
+        ...(legacyUploadsPathPrefix ? [{ prefix: legacyUploadsPathPrefix, required: false }] : []),
+      ];
+
+      const merged: string[] = [];
+      for (const entry of prefixesToTry) {
+        try {
+          const urls = await listPrefix(entry.prefix);
+          merged.push(...urls);
+        } catch (e) {
+          if (entry.required) throw e;
+          if (import.meta.env.DEV) {
+            console.warn('[CreativeEditor] Failed to list legacy uploads prefix:', entry.prefix, e);
+          }
+        }
+      }
+
+      // Dedupe while preserving insertion order (new prefix first).
+      setUserUploads(Array.from(new Set(merged)));
     } catch (err: any) {
       console.error('[CreativeEditor] Failed to load user uploads', err);
       setUploadsError(err?.message || 'Failed to load uploads');
@@ -674,7 +758,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText(seeded.headline || '');
       setDescriptionText(seeded.subheading || '');
       setCtaText(seeded.cta || '');
-      setContentText(seeded.text_1 || '');
 
       // Optional AI prefill within constraints.
       if (draft.prefillWithAI) {
@@ -689,13 +772,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             image: draft.templateId === 'post_3_proof' ? undefined : draft.image,
             image_1: draft.templateId === 'post_3_proof' ? draft.image_1 : undefined,
             image_2: draft.templateId === 'post_3_proof' ? draft.image_2 : undefined,
-            selections: { headline: null, subheading: null, text_1: null, cta: null },
+            selections: { headline: null, subheading: null, cta: null },
           });
           if (cancelled) return;
           setHeaderText(payload.fields.headline || '');
           setDescriptionText(payload.fields.subheading || '');
           setCtaText(payload.fields.cta || '');
-          setContentText(payload.fields.text_1 || '');
           updateDraft(draft.id, { fields: payload.fields, prefillWithAI: false });
         } catch (e) {
           if (import.meta.env.DEV) {
@@ -742,14 +824,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText((creative as any).header_text || '');
       setDescriptionText((creative as any).description_text || '');
       setCtaText((creative as any).cta_text || '');
-      setContentText((creative as any).content_text || '');
       setShowHeader((creative as any).show_header ?? true);
       setShowDescription((creative as any).show_description ?? true);
       setShowCta((creative as any).show_cta ?? true);
 
       const variants = (creative as any).background_variants as any;
-      setShowBody(variants?.show_text_1 ?? true);
-      setContentColor(variants?.text_1_color || "#101828");
       if (parsed.templateId === 'post_3_proof' && variants) {
         setPublicImage1(variants.image_1 ?? null);
         setPublicImage2(variants.image_2 ?? null);
@@ -766,7 +845,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     return () => {
       cancelled = true;
     };
-  }, [isPublicCreative, (creative as any)?.layout_type, (creative as any)?.background_variants, (creative as any)?.background_image_url, (creative as any)?.cta_bg_color, (creative as any)?.header_text, (creative as any)?.description_text, (creative as any)?.cta_text, (creative as any)?.content_text, (campaign as any)?.industry]);
+  }, [isPublicCreative, (creative as any)?.layout_type, (creative as any)?.background_variants, (creative as any)?.background_image_url, (creative as any)?.cta_bg_color, (creative as any)?.header_text, (creative as any)?.description_text, (creative as any)?.cta_text, (campaign as any)?.industry]);
 
   // Load public campaign definitions for all public creatives in the campaign (for thumbnails)
   useEffect(() => {
@@ -810,28 +889,50 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     };
   }, [campaignCreatives]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user?.id) return;
+      try {
+        const { data, error } = await supabase.rpc('get_user_integrations_safe');
+        if (error) return;
+        if (cancelled) return;
+        const ig = (data ?? []).find((i) =>
+          typeof i?.platform === 'string' && i.platform.toLowerCase().includes('instagram')
+        );
+        const raw = typeof ig?.platform_username === 'string' ? ig.platform_username.trim() : '';
+        setInstagramHandle(raw ? raw.replace(/^@/, '') : null);
+      } catch {
+        // Non-critical
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
   // Helper function to create a snapshot of current editor state
   const createSnapshot = (): EditorSnapshot => ({
     timestamp: Date.now(),
     headerText,
     descriptionText,
     ctaText,
-    contentText,
+    captionText: socialCopyText,
     publicImage,
     publicImage1,
     publicImage2,
     backgroundImageUrl,
+    imageAUrl,
+    imageBUrl,
     imageCropOffsets,
     publicPrimary,
     headerColor,
     descriptionColor,
-    contentColor,
     ctaTextColor,
     ctaBgColor,
     showHeader,
     showDescription,
     showCta,
-    showBody,
     showLogo,
   });
 
@@ -840,22 +941,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setHeaderText(snapshot.headerText);
     setDescriptionText(snapshot.descriptionText);
     setCtaText(snapshot.ctaText);
-    setContentText(snapshot.contentText);
+    setSocialCopyText(snapshot.captionText);
+    setSocialCopyId(null);
     setPublicImage(snapshot.publicImage);
     setPublicImage1(snapshot.publicImage1);
     setPublicImage2(snapshot.publicImage2);
+    setImageAUrl(snapshot.imageAUrl ?? null);
+    setImageBUrl(snapshot.imageBUrl ?? null);
     setBackgroundImageUrl(snapshot.backgroundImageUrl);
     setImageCropOffsets(snapshot.imageCropOffsets);
     setPublicPrimary(snapshot.publicPrimary);
     setHeaderColor(snapshot.headerColor);
     setDescriptionColor(snapshot.descriptionColor);
-    setContentColor(snapshot.contentColor);
     setCtaTextColor(snapshot.ctaTextColor);
     setCtaBgColor(snapshot.ctaBgColor);
     setShowHeader(snapshot.showHeader);
     setShowDescription(snapshot.showDescription);
     setShowCta(snapshot.showCta);
-    setShowBody(snapshot.showBody);
     setShowLogo(snapshot.showLogo);
   };
 
@@ -915,23 +1017,26 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     allCreatives: Creative[],
     brandData: BrandSettings | null,
   ) => {
+    let fallbackCaptionText = '';
+    let fallbackCaptionId: string | null = null;
     if (campaignData) {
       setCampaign(campaignData);
       setCampaignCreatives(allCreatives || []);
 
-      // Load social copy for this campaign (default to Instagram short variant)
+      // Legacy campaign social_copy (campaign-level). Use only as fallback when a creative
+      // does not have caption_text yet.
       const socialCopyArray = getSocialCopyFromCampaign(campaignData);
       const instagramCopy = socialCopyArray.find(
         (copy) => copy.platform === 'instagram' && copy.variant === 'short'
       );
 
       if (instagramCopy) {
-        setSocialCopyText(instagramCopy.text);
-        setSocialCopyId(instagramCopy.id);
+        fallbackCaptionText = instagramCopy.text;
+        fallbackCaptionId = instagramCopy.id;
       } else if (socialCopyArray.length > 0) {
         // Fallback to first entry if instagram not found
-        setSocialCopyText(socialCopyArray[0].text);
-        setSocialCopyId(socialCopyArray[0].id);
+        fallbackCaptionText = socialCopyArray[0].text;
+        fallbackCaptionId = socialCopyArray[0].id;
       }
     }
 
@@ -944,6 +1049,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setLogoLayerId(detectedLogoLayerId);
     setCreative(data);
     setBackgroundImageUrl(data.background_image_url || null);
+    setImageAUrl((data as any).image_a_url || null);
+    setImageBUrl((data as any).image_b_url || null);
     
     // Set local edit state
     setHeaderText(data.header_text || "");
@@ -952,15 +1059,26 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setShowHeader(data.show_header ?? true);
     setShowDescription(data.show_description ?? true);
     setShowCta(data.show_cta ?? true);
-    setShowBody((data as any).background_variants?.show_text_1 ?? true);
     setShowLogo(data.show_logo ?? false);
     
-    // Set color state
-    setHeaderColor(data.header_color || "#101828");
-    setDescriptionColor(data.description_color || "#101828");
-    setContentColor((data as any).background_variants?.text_1_color || "#101828");
+    // Set color state — use template's default textColor as fallback (e.g. white for generic templates)
+    const tmpl = getTemplateById(data.layout_type);
+    const defaultHeaderColor = tmpl?.layers.find(l => l.role === 'headline')?.textColor || '#101828';
+    const defaultDescColor = tmpl?.layers.find(l => l.role === 'subheadline')?.textColor || '#101828';
+    setHeaderColor(data.header_color || defaultHeaderColor);
+    setDescriptionColor(data.description_color || defaultDescColor);
     setCtaTextColor(data.cta_text_color || "#FFFFFF");
     setCtaBgColor(data.cta_bg_color || null);
+
+    // Per-creative caption (preferred). Fall back to campaign-level social_copy if missing.
+    const creativeCaptionRaw = (data as any).caption_text;
+    const creativeCaption =
+      typeof creativeCaptionRaw === "string" ? creativeCaptionRaw.trim() : "";
+    const resolvedCaptionText = creativeCaption || fallbackCaptionText || "";
+    const resolvedCaptionId =
+      creativeCaption ? null : (fallbackCaptionText ? fallbackCaptionId : null);
+    setSocialCopyText(resolvedCaptionText);
+    setSocialCopyId(resolvedCaptionId);
     
     // Set theme toggle based on whether brand colors are applied
     const usingBrand = !!data.cta_bg_color;
@@ -970,7 +1088,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const loadedOverrides: LayerOverrides = {};
     setLayerOverrides(loadedOverrides);
     setLogoPosition('bottom-right');
-    setLogoSize(1.0);
+    setLogoSize(1.3);
 
     // Get default values from SVG template (if it exists)
     const getStripDefault = (stripId: string) => {
@@ -985,23 +1103,24 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       headerText: data.header_text || "",
       descriptionText: data.description_text || "",
       ctaText: data.cta_text || "",
+      captionText: resolvedCaptionText,
       showHeader: data.show_header ?? true,
       showDescription: data.show_description ?? true,
-      showBody: (data as any).background_variants?.show_text_1 ?? true,
       showCta: data.show_cta,
       showLogo: data.show_logo,
-      headerColor: data.header_color || "#101828",
-      descriptionColor: data.description_color || "#101828",
-      contentColor: (data as any).background_variants?.text_1_color || "#101828",
+      headerColor: data.header_color || defaultHeaderColor,
+      descriptionColor: data.description_color || defaultDescColor,
       ctaTextColor: data.cta_text_color || "#FFFFFF",
       airdropIgnoreColor: (data as any).airdrop_ignore_color || null,
       airdropAcceptColor: (data as any).airdrop_accept_color || null,
       ctaBgColor: data.cta_bg_color || null,
       backgroundImageUrl: data.background_image_url || null,
+      imageAUrl: (data as any).image_a_url || null,
+      imageBUrl: (data as any).image_b_url || null,
       backgroundVariants: (data as any).background_variants || null,
       useBrandColors: usingBrand,
       logoPosition: 'bottom-right',
-      logoSize: 1.0,
+      logoSize: 1.3,
       layerOverrides: {},
       strip_1: (data as any).strip_1 || getStripDefault('t1-strip-1'),
       strip_2: (data as any).strip_2 || getStripDefault('t1-strip-2'),
@@ -1061,12 +1180,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           campaign_id,
           layout_type,
           aspect_ratio,
+          ai_html,
+          ai_image_url,
           background_image_url,
           background_source,
           background_variants,
+          image_a_url,
+          image_b_url,
           header_text,
           description_text,
           cta_text,
+          caption_text,
           content_text,
           show_header,
           show_description,
@@ -1158,7 +1282,63 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       if (brandError) {
         console.error('Error loading brand settings:', brandError);
       }
+
+      // Fetch brand assets (scraped website images) for the image picker
+      let loadedBrandImages: string[] = [];
+      try {
+        const { data: brandAssetsData } = await supabase
+          .from('brand_assets')
+          .select('images, logo_url')
+          .eq('workspace_id', currentWorkspace.id)
+          .maybeSingle();
+
+        if (brandAssetsData && Array.isArray(brandAssetsData.images)) {
+          loadedBrandImages = brandAssetsData.images.filter((url: unknown) => typeof url === 'string' && (url as string).length > 0);
+          setBrandDnaImages(loadedBrandImages);
+        }
+        setBrandAssetsLogoUrl(typeof brandAssetsData?.logo_url === 'string' ? brandAssetsData.logo_url : null);
+      } catch {
+        // Non-critical — brand DNA images just won't appear in the picker
+      }
+
       applyCreativeData(data, finalCampaign, finalCreatives, brandData || null);
+
+      // Auto-populate images for generic templates if the DB values are null.
+      // This covers cases where the edge function didn't assign images at generation
+      // time, or for campaigns generated before the image-assignment fix.
+      // Filter out logo/icon/emoji/sprite URLs so they don't end up as full-bleed backgrounds.
+      const nonPhotoPattern = /logo|favicon|icon|apple-touch|emoji|sprite|badge|avatar/i;
+      const nonPhotoExt = /\.(svg|gif|ico)(\?|$)/i;
+      const nonPhotoDomain = /slack-edge\.com|twemoji|cdnjs\.cloudflare\.com\/ajax\/libs/i;
+      const brandLogoUrlValue = brandData?.logo_url || '';
+      const photosOnly = loadedBrandImages.filter(url => {
+        if (brandLogoUrlValue && url === brandLogoUrlValue) return false;
+        if (nonPhotoPattern.test(url)) return false;
+        if (nonPhotoExt.test(url)) return false;
+        if (nonPhotoDomain.test(url)) return false;
+        return true;
+      });
+
+      // Helper: check if a URL looks like a real photo (not an emoji/icon)
+      const isRealPhoto = (url: string | null | undefined): boolean => {
+        if (!url) return false;
+        if (nonPhotoPattern.test(url)) return false;
+        if (nonPhotoExt.test(url)) return false;
+        if (nonPhotoDomain.test(url)) return false;
+        if (brandLogoUrlValue && url === brandLogoUrlValue) return false;
+        return true;
+      };
+
+      if (photosOnly.length > 0) {
+        const lt = data.layout_type;
+        if ((lt === 'generic_single_image' || lt === 'editorial_single_image' || lt === 'centered_single_image') && !isRealPhoto(data.background_image_url)) {
+          setBackgroundImageUrl(photosOnly[0]);
+        } else if ((lt === 'generic_side_by_side' || lt === 'generic_stacked') &&
+                   (!isRealPhoto((data as any).image_a_url) || !isRealPhoto((data as any).image_b_url))) {
+          if (!isRealPhoto((data as any).image_a_url)) setImageAUrl(photosOnly[0] || null);
+          if (!isRealPhoto((data as any).image_b_url)) setImageBUrl(photosOnly[1] || photosOnly[0] || null);
+        }
+      }
       creativeCacheRef.current.set(creativeId, {
         creative: data,
         campaign: finalCampaign,
@@ -1242,7 +1422,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text: headerText,
           description_text: descriptionText,
           cta_text: ctaText,
-          content_text: contentText || null,
           cta_bg_color: publicPrimary,
           show_header: true,
           show_description: true,
@@ -1270,7 +1449,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
 
-  const handleSave = async (options?: { skipReload?: boolean }) => {
+  const handleSave = async (options?: { skipReload?: boolean; silent?: boolean; regenerateAiPreview?: boolean }) => {
     if (isDraft) return handleSaveDraft();
     if (!creative || !creativeId) return;
 
@@ -1290,10 +1469,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         ...(usePublicRenderer && !needsBeforeAfter && publicImage ? {
           image: publicImage,
         } : {}),
-        // Save body text color for public templates
-        ...(usePublicRenderer ? { text_1_color: contentColor } : {}),
-        // Save text visibility for body
-        show_text_1: showBody,
         // Save crop offsets
         image_offsets: Object.keys(imageCropOffsets).length > 0 ? imageCropOffsets : existingVariants.image_offsets,
       };
@@ -1305,11 +1480,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text: headerText,
           description_text: descriptionText,
           cta_text: ctaText,
-          content_text: contentText,
+          caption_text: socialCopyText,
           cta_bg_color: isPublicCreative ? publicPrimary : ctaBgColor,
           background_image_url: usePublicRenderer 
             ? (needsBeforeAfter ? (creative as any).background_image_url : (publicImage || (creative as any).background_image_url))
             : (backgroundImageUrl ?? (creative as any).background_image_url ?? null),
+          image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
+          image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
           background_variants: updatedVariants,
           show_header: showHeader,
           show_description: showDescription,
@@ -1325,35 +1502,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
       if (creativeError) throw creativeError;
 
-      // Save social copy separately to Campaign.socialCopy
-      if (campaign && socialCopyId) {
-        const socialCopyArray = getSocialCopyFromCampaign(campaign);
-        const updatedSocialCopy = socialCopyArray.map((copy) =>
-          copy.id === socialCopyId ? { ...copy, text: socialCopyText } : copy
-        );
-
-        const { error: socialCopyError } = await supabase
-          .from('campaigns')
-          .update({ social_copy: updatedSocialCopy })
-          .eq('id', campaign.id)
-          .eq('workspace_id', workspaceId);
-
-        if (socialCopyError) {
-          console.error('Error saving social copy:', socialCopyError);
-          // Don't throw - creative is already saved
-          toast({
-            title: "Partial save",
-            description: "Creative saved, but social copy update failed",
-            variant: "destructive",
-          });
-          return;
+      // Regenerate AI preview HTML after save (only on explicit save, not auto-save)
+      const regenerateAiPreview = options?.regenerateAiPreview !== false;
+      if (regenerateAiPreview && brandSettings && campaign) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session) {
+            const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
+            const res = await fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${session.access_token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                brandProfile: {
+                  name: brandSettings.business_name ?? brandSettings.brand_name,
+                  primary_color: brandSettings.primary_colour ?? undefined,
+                  secondary_color: brandSettings.secondary_colour ?? undefined,
+                  font_preference: brandSettings.font_family ?? undefined,
+                  brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+                  tone: brandSettings.tone ?? undefined,
+                  logo_url: brandSettings.logo_url ?? undefined,
+                  instagram_handle: brandSettings.instagram_handle ?? undefined,
+                  location: brandSettings.location ?? undefined,
+                },
+                campaignData: {
+                  campaign_name: campaign.title,
+                  campaign_type: campaign.campaign_type ?? undefined,
+                  headline: headerText,
+                  subheading: descriptionText,
+                  cta_text: ctaText,
+                },
+                postNumber: 1,
+                workspaceId: currentWorkspace?.id,
+              }),
+            });
+            const data = await res.json();
+            if (res.ok && data.success && typeof data.html === 'string') {
+              await supabase
+                .from('creatives')
+                .update({ ai_html: data.html })
+                .eq('id', creativeId)
+                .eq('campaign_id', campaign.id);
+            }
+          }
+        } catch (err: unknown) {
+          console.warn('[CreativeEditor] generate-creative-ai failed after save:', err);
         }
       }
 
-      toast({
-        title: "Saved",
-        description: "Creative and social copy updated successfully",
-      });
+      if (!options?.silent) {
+        toast({
+          title: "Saved",
+          description: "Creative updated successfully",
+        });
+      }
 
       // Reload to get fresh data (skip during undo/redo to preserve restored state)
       if (!options?.skipReload) {
@@ -1378,6 +1582,32 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
     if (isDraft) void ensureDraftCreated();
     
+    // Handle JSON template multi-image slots (image_a, image_b, background)
+    if (activeImageSlot === 'image_a') {
+      setImageAUrl(url);
+      setActiveImageSlot(null);
+      setSidebarPanelVisible(false);
+      setSidebarPanelPinned(false);
+      return;
+    }
+    if (activeImageSlot === 'image_b') {
+      setImageBUrl(url);
+      setActiveImageSlot(null);
+      setSidebarPanelVisible(false);
+      setSidebarPanelPinned(false);
+      return;
+    }
+    if (activeImageSlot === 'background') {
+      setBackgroundImageUrl(url);
+      setActiveImageSlot(null);
+      // Positioning mode is only supported for SVG/public templates.
+      // Layer/JSON templates don't support image repositioning, so don't enter positioning mode.
+      setPositioningSlot(null);
+      setSidebarPanelVisible(false);
+      setSidebarPanelPinned(false);
+      return;
+    }
+
     // Use activeImageSlot if set, otherwise fall back to slot parameter
     let targetSlot: 'image' | 'image_1' | 'image_2' = 'image';
     
@@ -1404,8 +1634,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setBackgroundImageUrl(url);
     }
     
-    // Enter positioning mode for this slot
-    setPositioningSlot(targetSlot);
+    // Enter positioning mode for this slot (SVG/public templates only)
+    if (usePublicRenderer) {
+      setPositioningSlot(targetSlot);
+    } else {
+      setPositioningSlot(null);
+    }
     setActiveImageSlot(null);
     
     // Close sidebar panel
@@ -1470,6 +1704,89 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       const imageUrl = publicUrlData.publicUrl;
       setUserUploads((prev) => [imageUrl, ...prev]);
       handleBackgroundImageSelect(imageUrl, needsBeforeAfter ? 'before' : 'main');
+
+      // Also add this upload to Brand DNA (brand_assets.images) by copying into the brand-assets bucket.
+      // Non-blocking: if this fails, the user upload still succeeds.
+      if (currentWorkspace?.id) {
+        try {
+          const extRaw = file.name.split('.').pop() || 'jpg';
+          const safeExt =
+            extRaw.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+          const brandAssetsPath = `${currentWorkspace.id}/images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+          const { error: brandAssetsUploadError } = await supabase.storage
+            .from('brand-assets')
+            .upload(brandAssetsPath, file);
+          if (brandAssetsUploadError) throw brandAssetsUploadError;
+
+          const { data: brandAssetsPublicUrlData } = supabase.storage
+            .from('brand-assets')
+            .getPublicUrl(brandAssetsPath);
+
+          const brandAssetsUrl = brandAssetsPublicUrlData.publicUrl;
+          if (brandAssetsUrl) {
+            const { data: existingAssets, error: existingAssetsError } =
+              await supabase
+                .from('brand_assets')
+                .select('images, image_tags')
+                .eq('workspace_id', currentWorkspace.id)
+                .maybeSingle();
+
+            if (existingAssetsError) throw existingAssetsError;
+
+            const existingImages = Array.isArray(existingAssets?.images)
+              ? (existingAssets?.images as unknown[]).filter(
+                  (u): u is string => typeof u === 'string' && u.length > 0,
+                )
+              : [];
+            const existingTags = Array.isArray((existingAssets as { image_tags?: string[] })?.image_tags)
+              ? ((existingAssets as { image_tags?: string[] }).image_tags as string[])
+              : [];
+
+            const nextImages = Array.from(
+              new Set([brandAssetsUrl, ...existingImages]),
+            ).slice(0, 100);
+
+            // Classify the new image and prepend tag to keep parallel with images
+            let newTag = 'lifestyle';
+            try {
+              const { data: classifyData } = await supabase.functions.invoke('classify-image-tag', {
+                body: { imageUrl: brandAssetsUrl },
+              });
+              if (classifyData?.tag) newTag = classifyData.tag;
+            } catch {
+              // keep lifestyle
+            }
+            const baseTags = [newTag, ...existingTags];
+            const nextTags = Array.from(
+              { length: nextImages.length },
+              (_, i) => baseTags[i] ?? 'lifestyle',
+            );
+
+            const { error: upsertError } = await supabase
+              .from('brand_assets')
+              .upsert(
+                {
+                  workspace_id: currentWorkspace.id,
+                  images: nextImages,
+                  image_tags: nextTags,
+                } as any,
+                { onConflict: 'workspace_id' },
+              );
+            if (upsertError) throw upsertError;
+
+            // Update UI immediately.
+            setBrandDnaImages((prev) =>
+              Array.from(new Set([brandAssetsUrl, ...prev])),
+            );
+          }
+        } catch (e) {
+          toast({
+            title: "Uploaded",
+            description: "Saved to your uploads, but couldn't add to Brand DNA.",
+          });
+        }
+      }
 
       toast({
         title: "Image uploaded",
@@ -1684,6 +2001,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text: initial.headerText,
           description_text: initial.descriptionText,
           cta_text: initial.ctaText,
+          caption_text: initial.captionText,
           show_header: initial.showHeader,
           show_description: initial.showDescription,
           show_cta: initial.showCta,
@@ -1692,6 +2010,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           description_color: initial.descriptionColor,
           cta_text_color: initial.ctaTextColor,
           background_image_url: initial.backgroundImageUrl,
+          image_a_url: initial.imageAUrl,
+          image_b_url: initial.imageBUrl,
           background_variants: initial.backgroundVariants,
           airdrop_ignore_color: initial.airdropIgnoreColor,
           airdrop_accept_color: initial.airdropAcceptColor,
@@ -1761,6 +2081,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text: initial.headerText,
           description_text: initial.descriptionText,
           cta_text: initial.ctaText,
+          caption_text: initial.captionText,
           show_header: initial.showHeader,
           show_description: initial.showDescription,
           show_cta: initial.showCta,
@@ -1769,6 +2090,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           description_color: initial.descriptionColor,
           cta_text_color: initial.ctaTextColor,
           background_image_url: initial.backgroundImageUrl,
+          image_a_url: initial.imageAUrl,
+          image_b_url: initial.imageBUrl,
           background_variants: initial.backgroundVariants,
           airdrop_ignore_color: initial.airdropIgnoreColor,
           airdrop_accept_color: initial.airdropAcceptColor,
@@ -1802,17 +2125,19 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText(initial.headerText);
       setDescriptionText(initial.descriptionText);
       setCtaText(initial.ctaText);
+      setSocialCopyText(initial.captionText || "");
+      setSocialCopyId(null);
       setShowHeader(initial.showHeader);
       setShowDescription(initial.showDescription);
-      setShowBody(initial.showBody);
       setShowCta(initial.showCta);
       setShowLogo(initial.showLogo);
       setHeaderColor(initial.headerColor);
       setDescriptionColor(initial.descriptionColor);
-      setContentColor(initial.contentColor);
       setCtaTextColor(initial.ctaTextColor);
       setCtaBgColor(initial.ctaBgColor);
       setBackgroundImageUrl(initial.backgroundImageUrl);
+      setImageAUrl(initial.imageAUrl);
+      setImageBUrl(initial.imageBUrl);
       if (usePublicRenderer && needsBeforeAfter) {
         const variants = initial.backgroundVariants as any;
         setPublicImage1(variants?.image_1 || null);
@@ -1868,12 +2193,55 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         title: "Export started",
         description: "Rendering SVG to PNG...",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Could not export creative";
       toast({
         title: "Export failed",
-        description: error?.message || "Could not export creative",
+        description: message,
         variant: "destructive",
       });
+    }
+  };
+
+  const handleExportAiPng = async () => {
+    if (!creativeId || !creative?.ai_html) return;
+    try {
+      setExportingAiPng(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Not authenticated');
+
+      const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
+      const res = await fetch(`${baseUrl}/functions/v1/export-creative-ai-png`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ creativeId }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || `Export failed: ${res.status}`);
+
+      if (data.success && typeof data.imageUrl === 'string') {
+        setCreative((prev) => prev ? { ...prev, ai_image_url: data.imageUrl } : null);
+
+        const imgRes = await fetch(data.imageUrl);
+        const blob = await imgRes.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `creative-${creativeId.slice(0, 8)}.png`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        toast({ title: "Exported", description: "PNG downloaded successfully" });
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Could not export PNG";
+      toast({ title: "Export failed", description: message, variant: "destructive" });
+    } finally {
+      setExportingAiPng(false);
     }
   };
 
@@ -1920,6 +2288,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     if (!textConfig) return;
 
     const fieldName = textConfig.bind;
+
+    // Body text has been removed from the editor UI and should not be edited from the canvas.
+    if (fieldName === 'content_text') return;
     
     // Get previous value
     const previousValue = (creative as any)[fieldName] || '';
@@ -2071,7 +2442,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
 
+  const isCurrentlyTyping = () => {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (!(el instanceof HTMLElement)) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+  };
+
   const handleUndo = () => {
+    if (isCurrentlyTyping()) return;
     const idx = historyIndexRef.current;
     const history = historyRef.current;
     
@@ -2125,6 +2505,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   };
 
   const handleRedo = () => {
+    if (isCurrentlyTyping()) return;
     const idx = historyIndexRef.current;
     const history = historyRef.current;
     
@@ -2163,14 +2544,67 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Keyboard shortcuts
   useEffect(() => {
+    const getDeepActiveElement = (): Element | null => {
+      let el: Element | null = document.activeElement;
+      // Walk into shadow roots when focus is inside a web component.
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        if (!el) return null;
+        if (!(el instanceof HTMLElement)) return el;
+        const next = el.shadowRoot?.activeElement as Element | null | undefined;
+        if (!next || next === el) return el;
+        el = next;
+      }
+    };
+
+    const isTextEditingContext = (node: unknown): boolean => {
+      if (!(node instanceof Element)) return false;
+
+      // Direct targets
+      if (node instanceof HTMLInputElement) return true;
+      if (node instanceof HTMLTextAreaElement) return true;
+      if (node instanceof HTMLElement && node.isContentEditable) return true;
+
+      // Ancestors / ARIA textbox patterns (covers some editors & portals)
+      const closest = node.closest?.('input, textarea, [contenteditable], [role="textbox"]') ?? null;
+      if (!closest) return false;
+      if (closest instanceof HTMLInputElement) return true;
+      if (closest instanceof HTMLTextAreaElement) return true;
+      if (closest instanceof HTMLElement) {
+        if (closest.isContentEditable) return true;
+        if (closest.getAttribute('role') === 'textbox') return true;
+        // Treat contenteditable="" / contenteditable="true" as editing; ignore explicit false.
+        const ce = closest.getAttribute('contenteditable');
+        if (ce !== null && ce !== 'false') return true;
+      }
+      return false;
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Only intercept undo/redo shortcuts.
+      if (!(e.metaKey || e.ctrlKey)) return;
+
+      const key = e.key.toLowerCase();
+      if (key !== 'z') return;
+
+      // Don't hijack native text undo/redo while typing in form fields or contenteditable.
+      // Use multiple signals to avoid focus edge-cases (portals/shadow DOM/retargeting).
+      const path = typeof (e as any).composedPath === 'function' ? (e as any).composedPath() as unknown[] : [];
+      if (
+        isTextEditingContext(e.target) ||
+        isTextEditingContext(getDeepActiveElement()) ||
+        path.some(isTextEditingContext)
+      ) {
+        return;
+      }
+
       // Cmd+Z (Mac) or Ctrl+Z (Windows/Linux) for Undo
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+      if (!e.shiftKey) {
         e.preventDefault();
         handleUndo();
       }
       // Cmd+Shift+Z (Mac) or Ctrl+Shift+Z (Windows/Linux) for Redo
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && e.shiftKey) {
+      else {
         e.preventDefault();
         handleRedo();
       }
@@ -2210,8 +2644,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }, 300);
 
     // Debounce auto-save (2 seconds after last change)
-    if (autoSaveTimer) {
-      clearTimeout(autoSaveTimer);
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
     }
     
     const newAutoSaveTimer = setTimeout(() => {
@@ -2219,7 +2653,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         if (import.meta.env.DEV) {
           console.log('[CreativeEditor] Auto-saving...');
         }
-        handleSave().then(() => {
+        handleSave({ skipReload: true, silent: true, regenerateAiPreview: false }).then(() => {
           if (import.meta.env.DEV) {
             console.log('[CreativeEditor] Auto-save complete');
           }
@@ -2229,7 +2663,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       }
     }, 2000);
     
-    setAutoSaveTimer(newAutoSaveTimer);
+    autoSaveTimerRef.current = newAutoSaveTimer;
 
     return () => {
       clearTimeout(snapshotTimer);
@@ -2239,22 +2673,22 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     headerText,
     descriptionText,
     ctaText,
-    contentText,
+    socialCopyText,
     publicImage,
     publicImage1,
     publicImage2,
     backgroundImageUrl,
+    imageAUrl,
+    imageBUrl,
     imageCropOffsetsStr,
     publicPrimary,
     headerColor,
     descriptionColor,
-    contentColor,
     ctaTextColor,
     ctaBgColor,
     showHeader,
     showDescription,
     showCta,
-    showBody,
     showLogo,
   ]);
 
@@ -2325,8 +2759,157 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   };
 
   const resolvedBrandLogoUrl =
-    brandSettings?.logo_url || (creative as any)?.brand_logo_url || (currentWorkspace as any)?.logo_url || undefined;
+    brandSettings?.logo_url ||
+    brandAssetsLogoUrl ||
+    (creative as any)?.brand_logo_url ||
+    (currentWorkspace as any)?.logo_url ||
+    undefined;
+
+  const fallbackInstagramHandle = useMemo(() => {
+    const base =
+      instagramHandle ||
+      brandSettings?.brand_name ||
+      currentWorkspace?.name ||
+      'brand';
+    const clean = String(base)
+      .trim()
+      .replace(/^@/, '')
+      .replace(/[^a-zA-Z0-9._]/g, '')
+      .toLowerCase();
+    return `@${clean || 'brand'}`;
+  }, [instagramHandle, brandSettings?.brand_name, currentWorkspace?.name]);
+
+  const loadAvailableLogos = async () => {
+    if (!currentWorkspace?.id) return;
+    setLogosLoading(true);
+    try {
+      const bucket = supabase.storage.from('brand-assets');
+      const workspaceId = currentWorkspace.id;
+
+      const urls: string[] = [];
+
+      // 1) logos folder (multiple logos)
+      try {
+        const { data, error } = await bucket.list(`${workspaceId}/logos`, {
+          limit: 100,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+        if (!error) {
+          for (const item of data ?? []) {
+            if (!item?.name) continue;
+            const lower = item.name.toLowerCase();
+            if (!/\.(png|jpg|jpeg|webp|svg)$/.test(lower)) continue;
+            const path = `${workspaceId}/logos/${item.name}`;
+            const { data: publicUrlData } = bucket.getPublicUrl(path);
+            if (publicUrlData.publicUrl) urls.push(publicUrlData.publicUrl);
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      // 2) legacy single logo at workspace root: <workspaceId>/logo.*
+      try {
+        const { data, error } = await bucket.list(`${workspaceId}`, {
+          limit: 100,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+        if (!error) {
+          for (const item of data ?? []) {
+            if (!item?.name) continue;
+            const lower = item.name.toLowerCase();
+            if (!lower.startsWith('logo.')) continue;
+            if (!/\.(png|jpg|jpeg|webp|svg)$/.test(lower)) continue;
+            const path = `${workspaceId}/${item.name}`;
+            const { data: publicUrlData } = bucket.getPublicUrl(path);
+            if (publicUrlData.publicUrl) urls.push(publicUrlData.publicUrl);
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      // 3) Current DB logo URLs (ensure included)
+      const candidates = [
+        brandSettings?.logo_url,
+        brandAssetsLogoUrl,
+        (creative as any)?.brand_logo_url,
+      ].filter((v): v is string => typeof v === 'string' && v.length > 0);
+      urls.push(...candidates);
+
+      setAvailableLogoUrls(Array.from(new Set(urls)));
+    } finally {
+      setLogosLoading(false);
+    }
+  };
+
+  const persistLogoUrl = async (url: string) => {
+    if (!currentWorkspace?.id) return;
+    const wsId = currentWorkspace.id;
+    const brandName = brandSettings?.brand_name || currentWorkspace?.name || 'Brand';
+
+    // Update brand_settings (used throughout editor)
+    await supabase
+      .from('brand_settings')
+      .upsert(
+        {
+          workspace_id: wsId,
+          brand_name: brandName,
+          logo_url: url,
+        } as any,
+        { onConflict: 'workspace_id' },
+      );
+
+    // Keep brand_assets.logo_url aligned for Brand DNA flows
+    await supabase
+      .from('brand_assets')
+      .upsert(
+        {
+          workspace_id: wsId,
+          logo_url: url,
+        } as any,
+        { onConflict: 'workspace_id' },
+      );
+
+    setBrandAssetsLogoUrl(url);
+    setBrandSettings((prev) => (prev ? ({ ...prev, logo_url: url } as BrandSettings) : prev));
+  };
+
+  const handleLogoUpload = async (file: File) => {
+    if (!currentWorkspace?.id) return;
+    setLogoUploading(true);
+    try {
+      const fileExt = file.name.split('.').pop() || 'png';
+      const safeExt = fileExt.toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+      const path = `${currentWorkspace.id}/logos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('brand-assets')
+        .upload(path, file);
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage
+        .from('brand-assets')
+        .getPublicUrl(path);
+      const publicUrl = publicUrlData.publicUrl;
+      if (!publicUrl) throw new Error('Failed to get public logo URL');
+
+      await persistLogoUrl(publicUrl);
+      setAvailableLogoUrls((prev) => Array.from(new Set([publicUrl, ...prev])));
+      setLogoPickerOpen(false);
+    } finally {
+      setLogoUploading(false);
+    }
+  };
   const usePublicRenderer = isDraft || isPublicCreative;
+  
+  // Safety: positioning mode is only implemented for public/SVG templates.
+  // If the user navigates to a layer/JSON template, make sure we exit positioning mode.
+  useEffect(() => {
+    if (!usePublicRenderer) {
+      setPositioningSlot(null);
+    }
+  }, [usePublicRenderer]);
   const publicTemplate = useMemo(() => {
     if (!publicCampaign || !publicTemplateId) return null;
     return publicCampaign.templates.find((t) => t.id === publicTemplateId) ?? null;
@@ -2359,6 +2942,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     return (publicCampaign.assets?.[publicIndustry]?.images ?? []) as string[];
   }, [publicCampaign, publicIndustry]);
   const needsBeforeAfter = useMemo(() => publicTemplateId === 'post_3_proof', [publicTemplateId]);
+  const canvasHeight = usePublicRenderer && publicTemplate?.format === 'story' ? 1920 : 1350;
 
   useEffect(() => {
     if (publicTemplateUrls.length > 0) {
@@ -2371,6 +2955,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       prefetchPublicTemplateSvgs(campaignTemplateUrls);
     }
   }, [campaignTemplateUrls]);
+
+  // Detect multi-image template slots based on current template's layer bindings
+  // (must be before any early returns so hook count is stable)
+  const templateImageSlots = useMemo(() => {
+    const tmpl = creative ? getTemplateById((creative as any).layout_type) : null;
+    if (!tmpl) return { hasBackground: true, hasImageA: false, hasImageB: false, templateId: '' };
+    const hasImageA = tmpl.layers.some(l => l.bind === 'creative.image_a_url');
+    const hasImageB = tmpl.layers.some(l => l.bind === 'creative.image_b_url');
+    const hasBackground = tmpl.layers.some(l => l.bind === 'creative.background_image_url');
+    return { hasBackground, hasImageA, hasImageB, templateId: tmpl.id };
+  }, [creative]);
 
   const showFullPageLoading = loading && (!isDraft ? !creative : !publicCampaign);
   if (showFullPageLoading) {
@@ -2400,7 +2995,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         header_text: showHeader ? headerText : '',
         description_text: showDescription ? descriptionText : '',
         cta_text: showCta ? ctaText : '',
-        content_text: showBody ? (contentText || (creative as any).content_text) : '',
+        // Body text is intentionally not rendered/edited in the Creative Editor.
+        content_text: '',
         show_header: showHeader,
         show_description: showDescription,
         show_cta: showCta,
@@ -2410,6 +3006,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         cta_text_color: ctaTextColor,
         cta_bg_color: ctaBgColor,
         background_image_url: backgroundImageUrl ?? (creative as any).background_image_url,
+        image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
+        image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
         background_variants: (creative as any).background_variants,
       } as Creative)
     : null;
@@ -2442,7 +3040,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           fields={{
             headline: (c as any).header_text || '',
             subheading: (c as any).description_text || '',
-            text_1: (c as any).content_text || '',
             cta: (c as any).cta_text || '',
           }}
           image={isProof ? undefined : (c as any).background_image_url || undefined}
@@ -2468,7 +3065,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             },
             thumbnail: publicThumb || (
               <UnifiedCreativeRenderer
-                creative={c}
+                creative={{ ...c, content_text: '' } as Creative}
                 brandLogoUrl={brandSettings?.logo_url}
                 campaign={campaign}
                 brandSettings={brandSettings}
@@ -2530,25 +3127,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
           <div className="flex items-center gap-2">
             <Button
-              onClick={handleRewriteWithBrandVoice}
-              disabled={rewriting || saving}
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-            >
-              {rewriting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Rewriting...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Rewrite with Brand Voice
-                </>
-              )}
-            </Button>
-
-            <Button
               onClick={handleUndo}
               disabled={saving || rewriting || historyIndexRef.current <= 0}
               variant="ghost"
@@ -2558,7 +3136,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
               </svg>
-              Undo {historyIndexRef.current > 0 && `(${historyIndexRef.current})`}
+              Undo
             </Button>
 
             <Button
@@ -2571,26 +3149,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6" />
               </svg>
-              Redo {historyRef.current.length - 1 - historyIndexRef.current > 0 && `(${historyRef.current.length - 1 - historyIndexRef.current})`}
-            </Button>
-
-            <Button
-              onClick={handleResetToOriginal}
-              disabled={saving || rewriting}
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Resetting...
-                </>
-              ) : (
-                <>
-                  <RotateCcw className="h-4 w-4" />
-                  Reset
-                </>
-              )}
+              Redo
             </Button>
 
             <span className="text-xs text-white/80">
@@ -2606,6 +3165,21 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
               >
                 <Download className="h-4 w-4" />
                 Export PNG
+              </Button>
+            )}
+            {!isDraft && creative?.ai_html && !usePublicRenderer && (
+              <Button
+                onClick={handleExportAiPng}
+                disabled={exportingAiPng || saving || rewriting}
+                variant="ghost"
+                className="gap-2 text-white hover:bg-white/15 hover:text-white"
+              >
+                {exportingAiPng ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                Export as PNG
               </Button>
             )}
           </div>
@@ -2634,7 +3208,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             {[
               { id: 'brand', label: 'Brand', icon: Palette },
               { id: 'uploads', label: 'Uploads', icon: Upload },
-              { id: 'elements', label: 'Elements', icon: ImageIcon },
               { id: 'text', label: 'Text', icon: Type },
             ].map((item) => {
               const Icon = item.icon;
@@ -2723,9 +3296,82 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="flex items-center gap-3">
-                    {brandSettings?.logo_url && (
-                      <img src={brandSettings.logo_url} alt="Brand logo" className="h-10 w-10 rounded object-contain bg-muted p-1" />
-                    )}
+                    <Popover open={logoPickerOpen} onOpenChange={(open) => {
+                      setLogoPickerOpen(open);
+                      if (open) void loadAvailableLogos();
+                    }}>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="group relative h-10 w-10 rounded bg-muted p-1 overflow-hidden border"
+                          title="Change logo"
+                        >
+                          {resolvedBrandLogoUrl ? (
+                            <img
+                              src={resolvedBrandLogoUrl}
+                              alt="Brand logo"
+                              className="h-full w-full object-contain"
+                            />
+                          ) : (
+                            <div className="h-full w-full flex items-center justify-center text-[10px] font-semibold text-muted-foreground">
+                              {fallbackInstagramHandle}
+                            </div>
+                          )}
+                          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <span className="text-[10px] font-semibold text-white">
+                              {resolvedBrandLogoUrl ? 'Change' : 'Add'}
+                            </span>
+                          </div>
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-80">
+                        <div className="space-y-3">
+                          <div className="text-sm font-semibold">Logo</div>
+
+                          {logosLoading ? (
+                            <p className="text-xs text-muted-foreground">Loading logos…</p>
+                          ) : availableLogoUrls.length > 0 ? (
+                            <div className="grid grid-cols-5 gap-2">
+                              {availableLogoUrls.map((url) => (
+                                <button
+                                  key={url}
+                                  type="button"
+                                  className={`h-12 w-12 rounded border bg-muted p-1 overflow-hidden hover:border-primary ${
+                                    resolvedBrandLogoUrl === url ? 'border-primary ring-2 ring-primary/20' : 'border-border'
+                                  }`}
+                                  onClick={() => {
+                                    void persistLogoUrl(url);
+                                    setLogoPickerOpen(false);
+                                  }}
+                                  title="Use this logo"
+                                >
+                                  <img src={url} alt="Logo option" className="h-full w-full object-contain" />
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">No logos yet. Upload one below.</p>
+                          )}
+
+                          <div className="pt-2 border-t space-y-2">
+                            <Label className="text-xs">Upload new logo</Label>
+                            <Input
+                              type="file"
+                              accept="image/*"
+                              disabled={logoUploading}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) void handleLogoUpload(file);
+                                e.target.value = '';
+                              }}
+                            />
+                            {logoUploading && (
+                              <p className="text-xs text-muted-foreground">Uploading…</p>
+                            )}
+                          </div>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                     <div>
                       <p className="text-sm font-semibold">
                         {brandSettings?.brand_name || currentWorkspace?.name || 'Brand'}
@@ -2887,6 +3533,54 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                       </div>
                     </div>
                   </div>
+
+                  {!isDraft && creative?.ai_html && !usePublicRenderer && creativeId && (
+                    <>
+                      <Separator className="my-2" />
+                      <div className="space-y-3">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                          AI creative (HTML)
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Requires <code className="text-[10px]">data-field=&quot;logo&quot;</code> in the HTML. Regenerate the creative if controls do nothing.
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-sm">Show logo on canvas</Label>
+                          <Switch
+                            id="ai-html-show-logo"
+                            checked={(aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS).visible}
+                            onCheckedChange={(v) => {
+                              setAiHtmlLogoPrefsByCreative((prev) => {
+                                const cur = prev[creativeId] ?? { ...DEFAULT_AI_HTML_LOGO_PREFS };
+                                return { ...prev, [creativeId]: { ...cur, visible: v } };
+                              });
+                            }}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <Label className="text-sm">Logo size</Label>
+                            <span className="text-xs text-muted-foreground tabular-nums">
+                              {(aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS).scalePct}%
+                            </span>
+                          </div>
+                          <Slider
+                            min={50}
+                            max={150}
+                            step={1}
+                            value={[(aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS).scalePct]}
+                            onValueChange={(vals) => {
+                              const scalePct = vals[0] ?? 100;
+                              setAiHtmlLogoPrefsByCreative((prev) => {
+                                const cur = prev[creativeId] ?? { ...DEFAULT_AI_HTML_LOGO_PREFS };
+                                return { ...prev, [creativeId]: { ...cur, scalePct } };
+                              });
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </CardContent>
               </Card>
               )}
@@ -2900,11 +3594,61 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   </CardTitle>
                   {activeImageSlot && (
                     <p className="text-sm text-primary font-medium">
-                      Selecting for: {activeImageSlot === 'image' ? 'Main Image' : activeImageSlot === 'image_1' ? 'Before Image' : 'After Image'}
+                      Selecting for: {
+                        activeImageSlot === 'image' ? 'Main Image' :
+                        activeImageSlot === 'image_1' ? 'Before Image' :
+                        activeImageSlot === 'image_2' ? 'After Image' :
+                        activeImageSlot === 'background' ? 'Background Image' :
+                        activeImageSlot === 'image_a' ? (templateImageSlots.templateId === 'before_after' ? 'Before Image' : templateImageSlots.templateId.includes('stacked') ? 'Top Image' : 'Left Image') :
+                        activeImageSlot === 'image_b' ? (templateImageSlots.templateId === 'before_after' ? 'After Image' : templateImageSlots.templateId.includes('stacked') ? 'Bottom Image' : 'Right Image') :
+                        'Image'
+                      }
                     </p>
                   )}
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {/* Image slot selector for multi-image JSON templates */}
+                  {!usePublicRenderer && (templateImageSlots.hasImageA || templateImageSlots.hasImageB) && (
+                    <div className="space-y-2">
+                      <Label className="text-sm">Select image slot</Label>
+                      <div className="flex gap-1 flex-wrap">
+                        {templateImageSlots.hasBackground && (
+                          <Button
+                            type="button"
+                            variant={activeImageSlot === 'background' ? 'default' : 'outline'}
+                            size="sm"
+                            className="text-xs"
+                            onClick={() => setActiveImageSlot(activeImageSlot === 'background' ? null : 'background')}
+                          >
+                            Background
+                          </Button>
+                        )}
+                        {templateImageSlots.hasImageA && (
+                          <Button
+                            type="button"
+                            variant={activeImageSlot === 'image_a' ? 'default' : 'outline'}
+                            size="sm"
+                            className="text-xs"
+                            onClick={() => setActiveImageSlot(activeImageSlot === 'image_a' ? null : 'image_a')}
+                          >
+                            {templateImageSlots.templateId === 'before_after' ? 'Before Image' : templateImageSlots.templateId.includes('stacked') ? 'Top Image' : 'Left Image'}
+                          </Button>
+                        )}
+                        {templateImageSlots.hasImageB && (
+                          <Button
+                            type="button"
+                            variant={activeImageSlot === 'image_b' ? 'default' : 'outline'}
+                            size="sm"
+                            className="text-xs"
+                            onClick={() => setActiveImageSlot(activeImageSlot === 'image_b' ? null : 'image_b')}
+                          >
+                            {templateImageSlots.templateId === 'before_after' ? 'After Image' : templateImageSlots.templateId.includes('stacked') ? 'Bottom Image' : 'Right Image'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-2">
                     <Label htmlFor="upload-image">Upload</Label>
                     <Input
@@ -2921,6 +3665,26 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     {uploadsLoading && <p className="text-xs text-muted-foreground">Uploading...</p>}
                     {uploadsError && <p className="text-xs text-destructive">{uploadsError}</p>}
                   </div>
+
+                  {/* Brand DNA Photos */}
+                  {brandDnaImages.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="text-sm">Brand Photos</Label>
+                      <div className="grid grid-cols-3 gap-2 max-h-56 overflow-y-auto">
+                        {brandDnaImages.map((url) => (
+                          <button
+                            key={url}
+                            onClick={() => handleBackgroundImageSelect(url)}
+                            className="relative group aspect-square rounded border overflow-hidden bg-muted"
+                            title="Use brand photo"
+                          >
+                            <img src={url} alt="Brand" className="w-full h-full object-cover" />
+                            <div className="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     <Label className="text-sm">Your library</Label>
@@ -2942,37 +3706,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                       </div>
                     )}
                   </div>
-                </CardContent>
-                </Card>
-              )}
-
-              {activeSidebarTab === 'elements' && (
-                <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <ImageIcon className="h-4 w-4" />
-                    Elements
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {usePublicRenderer && publicImages.length > 0 && (
-                    <div className="space-y-2">
-                      <Label className="text-sm">Template assets</Label>
-                      <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto">
-                        {publicImages.map((img) => (
-                          <button
-                            key={img}
-                            onClick={() => handleBackgroundImageSelect(resolvePublicAssetUrl(publicCampaign?.id || '', img) || img)}
-                            className="relative group aspect-square rounded border overflow-hidden bg-muted"
-                          >
-                            <img src={resolvePublicAssetUrl(publicCampaign?.id || '', img) || img} alt={img} className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
                 </CardContent>
                 </Card>
               )}
@@ -3045,37 +3778,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           {(publicCampaign?.uiOptions?.[publicIndustry || '']?.subheading?.[publicTemplateId || ''] || []).map((opt: string) => (
                             <Button key={opt} variant="outline" size="sm" onClick={() => setDescriptionText(normalizePresetText(opt))}>
                               {opt}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-sm">Body</Label>
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={showBody}
-                              onCheckedChange={(value) => {
-                                if (isDraft) void ensureDraftCreated();
-                                setShowBody(value);
-                              }}
-                            />
-                            <TextColorPicker
-                              value={contentColor}
-                              onChange={handleContentColorChange}
-                              brandColors={uniqueBrandColors}
-                            />
-                          </div>
-                        </div>
-                        <Textarea rows={4} value={contentText} onChange={(e) => {
-                          if (isDraft) void ensureDraftCreated();
-                          setContentText(e.target.value);
-                        }} className="font-mono text-xs" />
-                        <div className="flex gap-2 flex-wrap">
-                          {(publicCampaign?.uiOptions?.[publicIndustry || '']?.text_1?.[publicTemplateId || ''] || []).map((opt: string) => (
-                            <Button key={opt} variant="outline" size="sm" onClick={() => setContentText(normalizePresetText(opt))}>
-                              {opt.replace(/\\n/g, ' / ')}
                             </Button>
                           ))}
                         </div>
@@ -3159,29 +3861,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                       }} />
 
                       <div className="flex items-center justify-between">
-                        <Label className="text-sm">Body</Label>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={showBody}
-                            onCheckedChange={(value) => {
-                              if (isDraft) void ensureDraftCreated();
-                              setShowBody(value);
-                            }}
-                          />
-                          <TextColorPicker
-                            value={contentColor}
-                            onChange={handleContentColorChange}
-                            brandColors={uniqueBrandColors}
-                          />
-                        </div>
-                      </div>
-                      <Textarea rows={3} value={contentText} onChange={(e) => {
-                        if (isDraft) void ensureDraftCreated();
-                        setContentText(e.target.value);
-                      }} className="font-mono text-xs" />
-
-                      <div className="flex items-center justify-between">
-                        <Label className="text-sm">CTA</Label>
+                        <Label className="text-sm">{templateImageSlots.templateId.startsWith('generic_') ? 'Handle' : 'CTA'}</Label>
                         <div className="flex items-center gap-2">
                           <Switch
                             checked={showCta}
@@ -3204,12 +3884,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     </div>
                   )}
 
-                  {/* Social Copy */}
-                  {campaign && getSocialCopyFromCampaign(campaign).length > 0 && (
+                  {/* Caption (per creative) */}
+                  {creative && (
                     <div className="space-y-2 border-t pt-4">
                       <div className="flex items-center justify-between">
                         <Label htmlFor="social-copy">
-                          Social Copy
+                          Caption
                           <span className="ml-1 text-xs text-muted-foreground">(Instagram)</span>
                         </Label>
                         <Button
@@ -3269,12 +3949,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                         id="social-copy"
                         value={socialCopyText}
                         onChange={(e) => setSocialCopyText(e.target.value)}
-                        placeholder="Your Instagram caption here..."
+                        placeholder="Write a caption for this creative..."
                         rows={4}
                       />
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span>{socialCopyText.length} characters</span>
-                        <span>From Campaign (not on-image)</span>
+                        <span>Saved per creative (not on-image)</span>
                       </div>
                     </div>
                   )}
@@ -3337,16 +4017,46 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden pb-[180px]">
             <CanvasViewport
               canvasWidth={1080}
-              canvasHeight={usePublicRenderer && publicTemplate?.format === 'story' ? 1920 : 1350}
+              canvasHeight={canvasHeight}
               zoom={zoom}
               onZoomChange={setZoom}
               minZoom={0.1}
               maxZoom={3}
               fitPadding={60}
               onFitZoomCalculated={setFitZoom}
+              panEnabled={false}
               className="h-full"
             >
-              {usePublicRenderer && publicCampaign && publicTemplateId && publicTemplateFile ? (
+              {!isDraft && creative?.ai_html ? (
+                <iframe
+                  ref={aiHtmlIframeRef}
+                  srcDoc={DOMPurify.sanitize(creative.ai_html)}
+                  onLoad={() => {
+                    iframeReady.current = true;
+                    // Apply initial values via direct DOM manipulation
+                    const iframe = aiHtmlIframeRef.current;
+                    if (!iframe?.contentDocument) return;
+                    const doc = iframe.contentDocument;
+                    const headline = doc.querySelector('[data-field="headline"]');
+                    const subheading = doc.querySelector('[data-field="subheading"]');
+                    const cta = doc.querySelector('[data-field="cta"]');
+                    if (headline) headline.textContent = headerText;
+                    if (subheading) subheading.textContent = descriptionText;
+                    if (cta) cta.textContent = ctaText;
+                    if (creativeId) {
+                      const p = aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS;
+                      applyAiHtmlLogoInDocument(doc, p);
+                    }
+                  }}
+                  title="Creative preview"
+                  sandbox="allow-same-origin"
+                  style={{
+                    width: '1080px',
+                    height: `${canvasHeight}px`,
+                    border: 'none',
+                  }}
+                />
+              ) : usePublicRenderer && publicCampaign && publicTemplateId && publicTemplateFile ? (
                 <PublicCampaignRenderer
                   campaignId={publicCampaign.id}
                   templateId={publicTemplateId as any}
@@ -3355,7 +4065,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   fields={{
                     headline: showHeader ? headerText : '',
                     subheading: showDescription ? descriptionText : '',
-                    text_1: showBody ? contentText : '',
                     cta: showCta ? ctaText : '',
                   }}
                   image={needsBeforeAfter ? undefined : publicImage || undefined}
@@ -3366,7 +4075,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   onPositionChange={handleImagePositionChange}
                   className="w-[1080px] h-auto"
                   onRenderedSvg={setPublicRenderedSvg}
-                  onFieldClick={(field) => setActivePublicField(field as any)}
                   onImageClick={handleImageSlotClick}
                   brandLogoUrl={resolvedBrandLogoUrl}
                   showLogo={showLogo}
@@ -3375,7 +4083,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   fieldColors={{
                     headline: headerColor,
                     subheading: descriptionColor,
-                    text_1: contentColor,
                     cta: ctaTextColor,
                   }}
                 />
@@ -3384,7 +4091,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   <UnifiedCreativeRenderer
                     creative={previewCreative}
                     brandLogoUrl={resolvedBrandLogoUrl}
-                    editable={true}
+                    // Disable on-canvas drag/resize for layer/JSON templates (they snap back).
+                    // Keep SVG templates editable.
+                    editable={Boolean(getSVGTemplate(previewCreative.layout_type))}
                     layerOverrides={layerOverrides}
                     onTextEdit={handleInlineTextEdit}
                     onTextColorChange={handleInlineTextColorChange}
@@ -3409,19 +4118,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       </div>
       {totalCreatives > 0 && footerItems.length > 0 && (
         <EditorFooter
-          zoom={zoom}
-          onZoomChange={(value) => setZoom(value)}
-          fitZoom={fitZoom}
           items={footerItems}
           activeIndex={activeIndex >= 0 ? activeIndex : 0}
           total={totalCreatives}
-          minZoom={0.1}
-          maxZoom={3}
         />
       )}
 
       {/* Positioning Mode Overlay with Instructions */}
-      {positioningSlot && (
+      {usePublicRenderer && positioningSlot && (
         <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3">
           {/* Instruction text */}
           <div className="bg-card/95 backdrop-blur px-4 py-2 rounded-full shadow-lg border border-border">

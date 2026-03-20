@@ -4,6 +4,7 @@ import { createCanvas, loadImage } from "https://deno.land/x/canvas@v1.4.1/mod.t
 import { validateExternalUrl, validateUUID } from "../_shared/auth-utils.ts";
 
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -81,7 +82,11 @@ serve(async (req) => {
       ...(brand?.colours ? [brand.colours] : [])
     ].filter(Boolean);
 
+    const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
+    if (!ANTHROPIC_API_KEY) {
+      throw new Error("ANTHROPIC_API_KEY is not configured");
+    }
     if (!OPENAI_API_KEY) {
       throw new Error("OPENAI_API_KEY is not configured");
     }
@@ -106,51 +111,26 @@ Template Layout:
 - ${layout.body ? 'Body: Compelling description (2-3 sentences)' : ''}
 - ${layout.cta ? 'CTA: Action-oriented button text (2-4 words)' : ''}
 
-Generate content that matches the brand voice and achieves the content goal.`;
+Generate content that matches the brand voice and achieves the content goal.
+
+Return ONLY a JSON object with keys: headline, body, cta. No markdown, no code blocks.`;
 
       console.log("Generating text content with AI...");
 
-      const textResponse = await fetch("https://api.openai.com/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${OPENAI_API_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-5-mini-2025-08-07",
-          messages: [
-            { role: "user", content: textPrompt }
-          ],
-          tools: [{
-            type: "function",
-            function: {
-              name: "generate_marketing_copy",
-              description: "Generate marketing copy for the template",
-              parameters: {
-                type: "object",
-                properties: {
-                  headline: { type: "string", description: "Short punchy headline" },
-                  body: { type: "string", description: "Compelling body text" },
-                  cta: { type: "string", description: "Call to action text" }
-                },
-                required: ["headline", "body", "cta"],
-                additionalProperties: false
-              }
-            }
-          }],
-          tool_choice: { type: "function", function: { name: "generate_marketing_copy" } }
-        }),
+      const rawText = await callAnthropic({
+        apiKey: ANTHROPIC_API_KEY,
+        userMessage: textPrompt,
+        maxTokens: 500,
       });
 
-      if (!textResponse.ok) {
-        const errorText = await textResponse.text();
-        console.error('Text generation error:', textResponse.status, errorText);
-        throw new Error('Text generation failed. Please try again.');
-      }
-
-      const textData = await textResponse.json();
-      const toolCall = textData.choices?.[0]?.message?.tool_calls?.[0];
-      const generatedText = toolCall?.function?.arguments ? JSON.parse(toolCall.function.arguments) : {};
+      const cleanedText = rawText.replace(/```json\n?|\n?```/g, '').trim();
+      const generatedText = (() => {
+        try {
+          return JSON.parse(cleanedText);
+        } catch {
+          return {};
+        }
+      })();
 
       console.log("Generated text:", generatedText);
 
@@ -577,6 +557,7 @@ Purpose: Background accent or decorative element`;
       'Invalid workspaceId format',
       'Workspace not found or access denied',
       'Failed to fetch brand data',
+      'ANTHROPIC_API_KEY is not configured',
       'OPENAI_API_KEY is not configured',
     ];
     const rawMessage = error instanceof Error ? error.message : '';

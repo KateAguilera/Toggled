@@ -1,10 +1,13 @@
 import { useState, useRef, useCallback } from "react";
 import { CreativeTemplate, TemplateLayer } from "@/config/creativeTemplates";
+import { getTextColorForBackground, hexToRgba } from "@/lib/utils";
 
 interface Creative {
   id: string;
   layout_type: string;
   background_image_url: string | null;
+  image_a_url?: string | null;
+  image_b_url?: string | null;
   header_text: string | null;
   description_text: string | null;
   cta_text: string | null;
@@ -366,6 +369,11 @@ export function CreativeRenderer({
     );
   };
 
+  const hasImageBackground =
+    (typeof creative.background_image_url === 'string' && creative.background_image_url.trim() !== '') ||
+    (typeof creative.image_a_url === 'string' && creative.image_a_url.trim() !== '') ||
+    (typeof creative.image_b_url === 'string' && creative.image_b_url.trim() !== '');
+
   /**
    * Resolve a bind string to its value
    * e.g., "creative.header_text" → creative.header_text
@@ -440,7 +448,12 @@ export function CreativeRenderer({
       top: `${posY}px`,
       width: `${width}px`,
       height: `${height}px`,
-      zIndex: isBeingDragged || isBeingResized ? 9999 : layer.zIndex,
+      zIndex:
+        isBeingDragged || isBeingResized
+          ? 9999
+          : layer.type === 'background'
+            ? (layer.zIndex ?? 0)
+            : Math.max(2, layer.zIndex ?? 0),
       opacity: layer.opacity !== undefined ? layer.opacity : 1,
       transform: layer.rotation !== undefined ? `rotate(${layer.rotation}deg)` : undefined,
       cursor: canDrag ? (isBeingDragged ? 'grabbing' : 'grab') : undefined,
@@ -460,7 +473,8 @@ export function CreativeRenderer({
       );
     };
 
-    // Background layer
+    // Background layer — use an <img> tag for reliable cross-origin loading,
+    // falling back to a CSS background color when no image URL is available.
     if (layer.type === 'background') {
       const imageUrl = resolveBind(layer.bind);
       
@@ -481,12 +495,27 @@ export function CreativeRenderer({
           key={layer.id}
           style={{
             ...commonStyles,
-            backgroundImage: imageUrl ? `url(${imageUrl})` : undefined,
-            background: imageUrl ? undefined : fallbackBackground,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            background: !imageUrl ? fallbackBackground : (layer.fallbackBackgroundColor || '#1a1a2e'),
+            overflow: 'hidden',
           }}
-        />
+        >
+          {imageUrl && (
+            <img
+              src={imageUrl}
+              alt=""
+              draggable={false}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                display: 'block',
+              }}
+            />
+          )}
+        </div>
       );
     }
 
@@ -500,6 +529,18 @@ export function CreativeRenderer({
         if (boundColor) {
           bgColor = boundColor;
           hasBoundColor = true; // Brand color was explicitly set
+        }
+      }
+
+      // Resolve gradient from bound color (transparent top → semi-opaque brand bottom)
+      let gradientFromBind: string | null = null;
+      if (layer.gradientColorBind) {
+        const boundColor = resolveBind(layer.gradientColorBind);
+        if (boundColor) {
+          const rgba = hexToRgba(boundColor, 0.85);
+          if (rgba) {
+            gradientFromBind = `linear-gradient(0deg, ${rgba} 0%, transparent 40%)`;
+          }
         }
       }
       
@@ -518,9 +559,11 @@ export function CreativeRenderer({
       // Use bgColor for border if no explicit border color
       const finalBorderColor = borderColor || bgColor;
       
-      // Determine background: bound color overrides gradient, otherwise use gradient or fallback
+      // Determine background: gradientColorBind > bound color > static gradient > fallback
       let finalBackground: string;
-      if (hasBoundColor) {
+      if (gradientFromBind) {
+        finalBackground = gradientFromBind;
+      } else if (hasBoundColor) {
         // Brand color is set - use it instead of gradient
         finalBackground = bgColor || 'transparent';
       } else {
@@ -564,11 +607,19 @@ export function CreativeRenderer({
       }
 
       // Text color priority: textColorBind (dynamic) > textColor (static fallback) > default
+      // Over image backgrounds, ALL text (headline, subheading, CTA) is white; brand only on button bg/accents/logo. Solid uses luminance for header/description.
       let color = layer.textColor || '#101828'; // Start with static fallback or default
       if (layer.textColorBind) {
         const boundColor = resolveBind(layer.textColorBind);
         if (boundColor) {
-          color = boundColor; // Only override if bound color exists
+          const isHeaderOrDescription = layer.textColorBind!.includes('header_color') || layer.textColorBind!.includes('description_color');
+          const isAnyTextBind = isHeaderOrDescription || layer.textColorBind!.includes('cta_text_color');
+          const backgroundType = hasImageBackground ? 'image' : 'solid';
+          color = hasImageBackground && isAnyTextBind
+            ? getTextColorForBackground(boundColor, 'image')
+            : isHeaderOrDescription
+              ? getTextColorForBackground(boundColor, backgroundType)
+              : boundColor;
         }
       }
       
@@ -610,6 +661,12 @@ export function CreativeRenderer({
         ? `${layer.letterSpacing * scaleFactor}px`
         : undefined;
 
+      const textOverImage = hasImageBackground && (layer.textColorBind?.includes('header_color') || layer.textColorBind?.includes('description_color') || layer.textColorBind?.includes('cta_text_color'));
+      const isDescriptionOverImage = textOverImage && layer.textColorBind?.includes('description_color');
+      const defaultTextShadow = textOverImage
+        ? (isDescriptionOverImage ? '0px 1px 6px rgba(0,0,0,0.85)' : '0px 1px 4px rgba(0,0,0,0.6)')
+        : (layer.staticText || layer.noTextShadow) ? undefined : '0 2px 8px rgba(0,0,0,0.3)';
+      const textShadowValue = layer.textShadow ?? defaultTextShadow;
       const textStyle: React.CSSProperties = {
         ...commonStyles,
         fontSize: `${scaledFontSize}px`,
@@ -621,7 +678,7 @@ export function CreativeRenderer({
         color: color,
         maxWidth: adjustedMaxWidth ? `${adjustedMaxWidth}px` : undefined,
         fontFamily: layer.fontFamily || creative.font_family || 'Inter',
-        textShadow: (layer.staticText || layer.noTextShadow) ? undefined : '0 2px 8px rgba(0,0,0,0.3)',
+        textShadow: textShadowValue,
         display: layer.maxLines ? '-webkit-box' : 'flex',
         alignItems: layer.verticalAlign === 'center' ? 'center' : 
                    layer.verticalAlign === 'bottom' ? 'flex-end' : 'flex-start',
@@ -668,6 +725,7 @@ export function CreativeRenderer({
         justifyContent: 'center',
         fontSize: '12px',
         fontWeight: 600,
+        boxShadow: layer.boxShadow ?? commonStyles.boxShadow,
       };
 
       const content = logoUrl ? (
@@ -699,7 +757,33 @@ export function CreativeRenderer({
     // Image layer (supports both static and dynamic images)
     if (layer.type === 'image') {
       const imageUrl = layer.staticImageUrl || (layer as any).imageUrl || resolveBind(layer.bind);
-      if (!imageUrl) return null;
+
+      if (!imageUrl) {
+        // Render a visible placeholder so the layout structure is always apparent
+        return wrapWithSelection(
+          <div
+            key={layer.id}
+            data-layer-id={layer.id}
+            data-layer-type="image-placeholder"
+            style={{
+              ...commonStyles,
+              background: 'linear-gradient(135deg, #2a2a3e 0%, #1a1a2e 100%)',
+              borderRadius: layer.borderRadius ? `${layer.borderRadius}px` : undefined,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+            }}
+            onMouseDown={canDrag ? (e) => handleMouseDown(e, layer) : undefined}
+          >
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+          </div>
+        );
+      }
 
       return wrapWithSelection(
         <img
@@ -732,7 +816,7 @@ export function CreativeRenderer({
       let textColor = layer.textColor || '#FFFFFF';
       if (layer.textColorBind) {
         const boundTextColor = resolveBind(layer.textColorBind);
-        if (boundTextColor) textColor = boundTextColor;
+        if (boundTextColor) textColor = hasImageBackground ? '#ffffff' : boundTextColor;
       }
 
       return wrapWithSelection(
@@ -745,6 +829,7 @@ export function CreativeRenderer({
             justifyContent: 'center',
             backgroundColor: bgColor,
             color: textColor,
+            textShadow: hasImageBackground ? '0px 1px 4px rgba(0,0,0,0.6)' : undefined,
             fontSize: layer.fontSize ? `${layer.fontSize}px` : '16px',
             fontWeight: layer.fontWeight || 600,
             lineHeight: layer.lineHeight || 1,
@@ -794,6 +879,31 @@ export function CreativeRenderer({
     return null;
   };
 
+  const scrimElement = hasImageBackground ? (
+    <div
+      key="scrim"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        background: 'linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.35) 30%, rgba(0,0,0,0.5) 100%)',
+        pointerEvents: 'none',
+        zIndex: 1,
+      }}
+    />
+  ) : null;
+
+  let scrimInserted = false;
+  const layerElements = template.layers.flatMap((layer) => {
+    const el = renderLayer(layer);
+    const insertScrim =
+      layer.type === 'background' && hasImageBackground && !scrimInserted;
+    if (insertScrim) {
+      scrimInserted = true;
+      return [el, scrimElement];
+    }
+    return [el];
+  });
+
   return (
     <div
       ref={containerRef}
@@ -809,7 +919,7 @@ export function CreativeRenderer({
       onMouseLeave={editable ? handleMouseLeave : undefined}
       onClick={editable ? handleContainerClick : undefined}
     >
-      {template.layers.map(layer => renderLayer(layer))}
+      {layerElements}
     </div>
   );
 }

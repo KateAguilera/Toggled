@@ -51,6 +51,12 @@ const normalizeBrandSettings = (data: any): BrandSettings => {
     updated_at: data?.updated_at,
     content_examples: data?.content_examples ?? null,
     example_images: data?.example_images ?? null,
+    font_family: data?.font_family ?? null,
+    brand_vibe: data?.brand_vibe ?? null,
+    industry: data?.industry ?? null,
+    business_name: data?.business_name ?? null,
+    instagram_handle: data?.instagram_handle ?? null,
+    location: data?.location ?? null,
   };
 };
 

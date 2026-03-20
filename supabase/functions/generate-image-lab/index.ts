@@ -13,10 +13,9 @@ import {
 } from '../_shared/flux-image-utils.ts';
 import { validateExternalUrl, validateUUID } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
-
-const OPENAI_TEXT_MODEL = 'gpt-5-mini-2025-08-07';
 
 // Normalized Brand DNA structure for AI generation
 interface NormalizedBrandDNA {
@@ -142,9 +141,9 @@ Deno.serve(async (req) => {
     console.log(`[generate-image-lab] Colors: ${brandSettings.colours?.length || 0}`);
     console.log(`[generate-image-lab] Example images: ${brandSettings.example_images?.length || 0}`);
 
-    const openaiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openaiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!anthropicKey) {
+      throw new Error('ANTHROPIC_API_KEY is not configured');
     }
 
     const replicateKey = Deno.env.get('REPLICATE_API_TOKEN');
@@ -160,7 +159,7 @@ Deno.serve(async (req) => {
     const visualStyleSummary: VisualStyleSummary = await generateVisualStyleSummary(
       brandSettings,
       brandSettings.example_images || undefined,
-      openaiKey
+      anthropicKey
     );
     
     console.log(`[generate-image-lab] ✅ Visual style summary created`);
@@ -172,26 +171,12 @@ Deno.serve(async (req) => {
     // ===================================================================
     // STEP 2: Generate marketing copy (headline, body, CTA)
     // ===================================================================
-    console.log(`[generate-image-lab] Step 2: Generating marketing copy with ${OPENAI_TEXT_MODEL}...`);
+    console.log(`[generate-image-lab] Step 2: Generating marketing copy with Anthropic...`);
     console.log(`[generate-image-lab] Campaign concept: "${prompt}"`);
     
     const normalizedBrand = normalizeBrandDNA(brandSettings);
 
-    const systemMessage = {
-      role: 'system',
-      content: `You are a senior marketing copywriter.
-
-Your goal: Create compelling marketing copy for a social media campaign.
-
-IMPORTANT: You are creating COPY ONLY (headline, subheadline, CTA). 
-The visual/image will be generated separately, so do NOT include image descriptions.
-
-Return ONLY valid JSON, no markdown fences.`
-    };
-
-    const userMessage = {
-      role: 'user',
-      content: `
+    const userMessage = `
 Brand: ${normalizedBrand.brand_name}
 Tone: ${normalizedBrand.tone_of_voice}
 Audience: ${normalizedBrand.audience}
@@ -224,32 +209,19 @@ Return this EXACT JSON structure:
     "text_primary": "#000000",
     "text_inverse": "#FFFFFF"
   }
-}`.trim()
-    };
+}`.trim();
 
-    const messages = [systemMessage, userMessage];
+    const rawContent = await callAnthropic({
+      system: `You are a senior marketing copywriter.
 
-    const textModelResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${openaiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: OPENAI_TEXT_MODEL,
-        temperature: 0.7,
-        messages,
-      }),
+Your goal: Create compelling marketing copy for a social media campaign.
+
+IMPORTANT: You are creating COPY ONLY (headline, subheadline, CTA). 
+The visual/image will be generated separately, so do NOT include image descriptions.
+
+Return ONLY valid JSON, no markdown fences.`,
+      userMessage,
     });
-
-    if (!textModelResponse.ok) {
-      const errText = await textModelResponse.text();
-      console.error('OpenAI text model error:', errText);
-      throw new Error('AI generation failed. Please try again.');
-    }
-
-    const completion = await textModelResponse.json();
-    const rawContent = completion.choices?.[0]?.message?.content ?? '';
 
     console.log(`[generate-image-lab] Raw GPT response: ${rawContent.substring(0, 300)}...`);
 
@@ -266,7 +238,8 @@ Return this EXACT JSON structure:
     } catch (parseError) {
       console.error('[generate-image-lab] JSON parse failed:', parseError);
       console.error('[generate-image-lab] Raw content:', rawContent);
-      throw new Error(`Failed to parse GPT response as JSON: ${parseError.message}`);
+      const msg = parseError instanceof Error ? parseError.message : 'Unknown parse error';
+      throw new Error(`Failed to parse AI response as JSON: ${msg}`);
     }
 
     // ===================================================================
@@ -274,7 +247,7 @@ Return this EXACT JSON structure:
     // ===================================================================
     console.log(`[generate-image-lab] Step 3: Transforming prompt to scene description...`);
     
-    const sceneDescription = await transformPromptToScene(prompt, openaiKey);
+    const sceneDescription = await transformPromptToScene(prompt, anthropicKey);
     
     console.log(`[generate-image-lab] ✅ Scene description: "${sceneDescription}"`);
 
@@ -344,9 +317,9 @@ Return this EXACT JSON structure:
         scene_description: sceneDescription,
         source: 'image-lab-v4-clean',
         models_used: {
-          text: OPENAI_TEXT_MODEL,
+          text: 'claude-sonnet-4-5-20250929',
           image: 'flux-dev',
-          scene_transform: 'gpt-5-mini-2025-08-07'
+          scene_transform: 'claude-sonnet-4-5-20250929'
         },
         clean_pipeline: true,
         total_variants: uploadedVariants.length
@@ -408,7 +381,7 @@ Return this EXACT JSON structure:
       'prompt is required',
       'Workspace not found or access denied',
       'Brand settings not found for workspace',
-      'OPENAI_API_KEY is not configured',
+      'ANTHROPIC_API_KEY is not configured',
       'REPLICATE_API_TOKEN is not configured',
       'AI generation failed. Please try again.',
       'Invalid reference image URL',

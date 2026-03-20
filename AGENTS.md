@@ -33,7 +33,7 @@ Key capabilities:
 | Build tool | Vite | 5.4.19 |
 | UI components | shadcn/ui + Tailwind CSS | latest |
 | Backend | Supabase (Auth, PostgreSQL, Storage, Edge Functions) | latest |
-| AI / LLM | OpenAI API (text: `gpt-5-mini-2025-08-07`, image: `gpt-image-1-mini`) | — |
+| AI / LLM | Anthropic Claude (text: `claude-sonnet-4-5-20250929`), OpenAI (image: `gpt-image-1-mini`) | — |
 | Deployment | GitHub Actions → Supabase | — |
 
 ---
@@ -231,7 +231,7 @@ These issues were identified but NOT yet fixed. Address them before adding new f
 3. `workspaces.user_id` was renamed to `workspaces.owner_id` — always use `owner_id`
 4. Do not create new git branches without being asked — work on `main` only
 5. Do not use `.single()` on queries that might return 0 rows — use `.maybeSingle()`
-6. All AI API calls must go through edge functions — never call OpenAI from frontend code
+6. All AI API calls must go through edge functions — never call Anthropic or OpenAI from frontend code
 7. Migrations push to live production database automatically on merge to `main` — be careful
 
 ---

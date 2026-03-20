@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { validateUUID } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -67,9 +68,9 @@ Deno.serve(async (req) => {
       .order('created_at', { ascending: false })
       .limit(5);
 
-    const openaiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!openaiKey) {
-      throw new Error('OPENAI_API_KEY is not configured');
+    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+    if (!anthropicKey) {
+      throw new Error('ANTHROPIC_API_KEY is not configured');
     }
 
     // Build prompt based on brand DNA
@@ -106,31 +107,12 @@ Return ONLY valid JSON in this exact format:
   ]
 }`;
 
-    console.log('Calling Lovable AI for suggestions...');
+    console.log('Calling Anthropic for suggestions...');
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openaiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-5-mini-2025-08-07',
-        messages: [
-          { role: 'system', content: 'You are a LinkedIn content strategist who generates engaging post ideas based on brand voice.' },
-          { role: 'user', content: prompt }
-        ],
-      }),
+    const aiResponse = await callAnthropic({
+      system: 'You are a LinkedIn content strategist who generates engaging post ideas based on brand voice.',
+      userMessage: prompt,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AI API error:', response.status, errorText);
-      throw new Error(`AI API request failed: ${response.status}`);
-    }
-
-    const aiData = await response.json();
-    const aiResponse = aiData.choices[0]?.message?.content;
 
     if (!aiResponse) {
       throw new Error('No response from AI');
@@ -166,7 +148,7 @@ Return ONLY valid JSON in this exact format:
       'workspace_id is required',
       'Invalid workspace_id format',
       'Workspace not found or access denied',
-      'OPENAI_API_KEY is not configured',
+      'ANTHROPIC_API_KEY is not configured',
     ];
     const rawMessage = error instanceof Error ? error.message : '';
     const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';

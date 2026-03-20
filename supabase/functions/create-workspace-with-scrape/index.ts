@@ -2,6 +2,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { load } from 'npm:cheerio@1.0.0-rc.12';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { pickLogo } from '../_shared/logo-detection.ts';
 
 declare const Deno: {
   env: {
@@ -28,6 +30,7 @@ interface ScrapeResult {
   palette: string[];
   primary_colour: string | null;
   secondary_colour: string | null;
+  fonts: string[];
   images: { src: string; alt: string }[];
   potentialLogos: string[];
 }
@@ -105,6 +108,49 @@ function collectPalette(source: string, target: Set<string>) {
   });
 }
 
+const GENERIC_FONT_FAMILIES = new Set([
+  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy',
+  'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded',
+  'inherit', 'initial', 'unset', 'revert', 'normal', 'none',
+  'apple-system', '-apple-system', 'blinkmacsystemfont', 'segoe ui',
+]);
+
+function collectFontsFromCSS(source: string, target: Set<string>) {
+  // Match font-family declarations
+  const fontFamilyRegex = /font-family\s*:\s*([^;}]+)/gi;
+  let match;
+  while ((match = fontFamilyRegex.exec(source)) !== null) {
+    const families = match[1].split(',').map(f => f.trim().replace(/^['"]|['"]$/g, ''));
+    for (const family of families) {
+      const clean = family.trim();
+      if (!clean || GENERIC_FONT_FAMILIES.has(clean.toLowerCase())) continue;
+      target.add(clean);
+    }
+  }
+
+  // Match @font-face declarations
+  const fontFaceRegex = /@font-face\s*\{[^}]*font-family\s*:\s*['"]?([^'";}\n]+)['"]?/gi;
+  while ((match = fontFaceRegex.exec(source)) !== null) {
+    const clean = match[1].trim().replace(/^['"]|['"]$/g, '');
+    if (clean && !GENERIC_FONT_FAMILIES.has(clean.toLowerCase())) {
+      target.add(clean);
+    }
+  }
+}
+
+function extractGoogleFonts($: ReturnType<typeof load>): string[] {
+  const fonts: string[] = [];
+  $('link[href*="fonts.googleapis.com"]').each((_, el) => {
+    const href = $(el).attr('href') || '';
+    const familyMatches = href.matchAll(/family=([^&:]+)/g);
+    for (const m of familyMatches) {
+      const fontName = decodeURIComponent(m[1]).replace(/\+/g, ' ').trim();
+      if (fontName) fonts.push(fontName);
+    }
+  });
+  return fonts;
+}
+
 async function fetchStylesheet(href: string) {
   try {
     // SECURITY: Validate stylesheet URL to prevent SSRF via attacker-controlled HTML
@@ -163,6 +209,10 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     .join('\n');
   collectPalette(inlineStyles, paletteSet);
 
+  // === Font extraction ===
+  const fontSet = new Set<string>();
+  collectFontsFromCSS(inlineStyles, fontSet);
+
   const stylesheetLinks = $('link[rel="stylesheet"]').toArray().slice(0, MAX_STYLESHEETS);
   for (const link of stylesheetLinks) {
     const href = $(link).attr('href');
@@ -170,28 +220,50 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     const resolved = new URL(href, baseUrl).href;
     const css = await fetchStylesheet(resolved);
     collectPalette(css, paletteSet);
+    collectFontsFromCSS(css, fontSet);
   }
 
+  // Google Fonts from <link> tags
+  for (const gf of extractGoogleFonts($)) {
+    fontSet.add(gf);
+  }
+
+  console.log(`[scrapeBrandFromUrl] Fonts found: ${Array.from(fontSet).join(', ')}`);
+
   const palette = Array.from(paletteSet).slice(0, 6);
-  const selectors = ['img[src*="logo"]', 'img[alt*="logo" i]', 'img[class*="logo" i]'];
-  let logoUrl: string | null = null;
-  for (const selector of selectors) {
-    const img = $(selector).first();
-    if (img.length) {
-      const src = img.attr('src') || img.attr('data-src');
-      if (src) {
-        logoUrl = new URL(src, baseUrl).href;
-        break;
-      }
+
+  // Logo detection: home link approach — img inside header/nav link to homepage
+  const isHomeLink = (href: string): boolean => {
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.origin !== baseUrl.origin) return false;
+      const path = resolved.pathname.replace(/\/$/, '') || '/';
+      return path === '/' || path === '/index' || path === '/index.html';
+    } catch {
+      return false;
     }
-  }
-  if (!logoUrl) {
-    const iconLink = $('link[rel~="icon"], link[rel~="shortcut icon"]').first();
-    if (iconLink.length) {
-      const href = iconLink.attr('href');
-      if (href) logoUrl = new URL(href, baseUrl).href;
+  };
+  let homeLinkLogoUrl: string | null = null;
+  $('header a[href], nav a[href]').each((_, el) => {
+    if (homeLinkLogoUrl) return;
+    const $a = $(el);
+    const href = $a.attr('href');
+    if (!href || !isHomeLink(href)) return;
+    const $imgs = $a.find('img');
+    if ($imgs.length !== 1) return; // exactly one img — skip if 0 or 2+
+    const src = $imgs.first().attr('src') || $imgs.first().attr('data-src');
+    if (!src || src.startsWith('data:')) return;
+    try {
+      homeLinkLogoUrl = new URL(src, baseUrl).href;
+    } catch {
+      // Invalid URL
     }
-  }
+  });
+  const appleTouchIconHref = $('link[rel="apple-touch-icon"]').first().attr('href');
+  const appleTouchIconUrl = appleTouchIconHref ? (() => { try { return new URL(appleTouchIconHref, baseUrl).href; } catch { return null; } })() : null;
+  const faviconHref = $('link[rel="icon"], link[rel="shortcut icon"]').first().attr('href');
+  const faviconUrl = faviconHref ? (() => { try { return new URL(faviconHref, baseUrl).href; } catch { return null; } })() : null;
+  const logoUrl = pickLogo({ homeLinkLogoUrl, appleTouchIconUrl, faviconUrl });
 
   // === Extract ALL images from the website (up to 30) ===
   // Separate content images from icons to prioritize content
@@ -449,26 +521,154 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     if (bgMatch && bgMatch[1]) addImage(bgMatch[1], '');
   });
 
-  // Combine images: content images first, then icons (up to 30 total)
-  // Prioritize content images heavily
+  // === Multi-page crawl: follow internal links for more images ===
+  console.log(`[scrapeBrandFromUrl] Homepage images so far — content: ${contentImages.length}, icons: ${iconImages.length}`);
+
+  const priorityPaths = ['about', 'team', 'gallery', 'portfolio', 'products', 'services', 'blog', 'work', 'projects', 'clients', 'case-stud'];
+  const internalLinks = new Set<string>();
+
+  $('a[href]').each((_, el) => {
+    const href = $(el).attr('href');
+    if (!href) return;
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.hostname !== baseUrl.hostname) return;
+      if (resolved.pathname === '/' || resolved.pathname === baseUrl.pathname) return;
+      if (/\.(pdf|zip|png|jpg|jpeg|gif|svg|webp|mp4|mp3|css|js)$/i.test(resolved.pathname)) return;
+      internalLinks.add(resolved.origin + resolved.pathname);
+    } catch {
+      // invalid URL — skip
+    }
+  });
+
+  // Sort: priority pages first
+  const sortedLinks = Array.from(internalLinks).sort((a, b) => {
+    const aPath = new URL(a).pathname.toLowerCase();
+    const bPath = new URL(b).pathname.toLowerCase();
+    const aPriority = priorityPaths.some(p => aPath.includes(p));
+    const bPriority = priorityPaths.some(p => bPath.includes(p));
+    if (aPriority && !bPriority) return -1;
+    if (!aPriority && bPriority) return 1;
+    return 0;
+  });
+
+  const pagesToCrawl = sortedLinks.slice(0, 5);
+  console.log(`[scrapeBrandFromUrl] Found ${internalLinks.size} internal links, crawling ${pagesToCrawl.length}: ${pagesToCrawl.join(', ')}`);
+
+  for (const pageUrl of pagesToCrawl) {
+    try {
+      const pageRes = await fetch(pageUrl, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(8000), // 8 second timeout per sub-page
+      });
+      if (!pageRes.ok) continue;
+      const pageHtml = await pageRes.text();
+      if (!pageHtml) continue;
+
+      const sub$ = load(pageHtml);
+      const subBase = new URL(pageUrl);
+
+      // Extract images from this sub-page (resolve URLs against sub-page base)
+      sub$('img').each((_, el) => {
+        const $img = sub$(el);
+        const src = $img.attr('src') || $img.attr('data-src') || $img.attr('data-lazy-src');
+        if (!src) return;
+        try {
+          const resolved = new URL(src, subBase).href;
+          const alt = $img.attr('alt') || '';
+          const width = parseInt($img.attr('width') || '0', 10);
+          const height = parseInt($img.attr('height') || '0', 10);
+          const className = $img.attr('class') || '';
+          addImage(resolved, alt, width, height, className);
+        } catch { /* skip bad URL */ }
+
+        // srcset — get largest
+        const srcset = $img.attr('srcset');
+        if (srcset) {
+          let largestSrc = '';
+          let largestWidth = 0;
+          for (const part of srcset.split(',').map(s => s.trim())) {
+            const [partUrl, descriptor] = part.split(/\s+/);
+            const w = parseInt(descriptor?.replace('w', '') || '0', 10);
+            if (w > largestWidth) { largestWidth = w; largestSrc = partUrl; }
+          }
+          if (largestSrc) {
+            try { addImage(new URL(largestSrc, subBase).href, ''); } catch { /* skip */ }
+          }
+        }
+      });
+
+      // Picture/source elements
+      sub$('picture source').each((_, el) => {
+        const srcset = sub$(el).attr('srcset');
+        if (srcset) {
+          const firstSrc = srcset.split(',')[0]?.trim().split(' ')[0];
+          if (firstSrc) {
+            try { addImage(new URL(firstSrc, subBase).href, ''); } catch { /* skip */ }
+          }
+        }
+      });
+
+      // Background images
+      sub$('[style*="background"]').each((_, el) => {
+        const style = sub$(el).attr('style') || '';
+        const bgMatch = style.match(/url\(['"]?([^'")\s]+)['"]?\)/i);
+        if (bgMatch && bgMatch[1]) {
+          try { addImage(new URL(bgMatch[1], subBase).href, ''); } catch { /* skip */ }
+        }
+      });
+
+      // OG / meta images
+      sub$('meta[property="og:image"], meta[name="twitter:image"]').each((_, el) => {
+        const content = sub$(el).attr('content');
+        if (content) {
+          try { addImage(new URL(content, subBase).href, 'Social preview'); } catch { /* skip */ }
+        }
+      });
+
+      // Figure images
+      sub$('figure img').each((_, el) => {
+        const src = sub$(el).attr('src') || sub$(el).attr('data-src');
+        const alt = sub$(el).attr('alt') || '';
+        if (src) {
+          try { addImage(new URL(src, subBase).href, alt); } catch { /* skip */ }
+        }
+      });
+
+      // Data attributes
+      sub$('[data-background], [data-bg], [data-image]').each((_, el) => {
+        const bg = sub$(el).attr('data-background') || sub$(el).attr('data-bg') || sub$(el).attr('data-image');
+        if (bg) {
+          try { addImage(new URL(bg, subBase).href, ''); } catch { /* skip */ }
+        }
+      });
+
+      console.log(`[scrapeBrandFromUrl] After crawling ${pageUrl}: content=${contentImages.length}, icons=${iconImages.length}`);
+    } catch (err) {
+      console.warn(`[scrapeBrandFromUrl] Sub-page crawl failed for ${pageUrl}:`, err);
+    }
+  }
+
+  // Combine images: content images first, then icons (up to 100 total)
   const images: { src: string; alt: string }[] = [];
-  
-  // Add all content images first
+
   for (const img of contentImages) {
-    if (images.length >= 30) break;
+    if (images.length >= 100) break;
     images.push(img);
   }
-  
+
   // Only add icons if we don't have enough content images
-  if (images.length < 10) {
+  if (images.length < 20) {
     for (const img of iconImages) {
-      if (images.length >= 30) break;
+      if (images.length >= 100) break;
       images.push(img);
     }
   }
 
-  console.log(`[scrapeBrandFromUrl] Content images: ${contentImages.length}, Icons: ${iconImages.length}`);
-  console.log(`[scrapeBrandFromUrl] Final images to return: ${images.length}`);
+  console.log(`[scrapeBrandFromUrl] Final — content: ${contentImages.length}, icons: ${iconImages.length}, total returned: ${images.length}`);
   if (contentImages.length > 0) {
     console.log(`[scrapeBrandFromUrl] Sample content images:`, contentImages.slice(0, 3).map(i => i.src));
   }
@@ -484,6 +684,7 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     palette,
     primary_colour: palette[0] || null,
     secondary_colour: palette[1] || null,
+    fonts: Array.from(fontSet),
     images,
     potentialLogos,
   };
@@ -498,8 +699,8 @@ async function generateBrandInsights({
   scraped: ScrapeResult | null;
   fallbackName: string;
 }): Promise<AiBrandInsights | null> {
-  const openaiKey = Deno.env.get('OPENAI_API_KEY');
-  if (!openaiKey || !scraped?.textSample) return null;
+  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!anthropicKey || !scraped?.textSample) return null;
 
   const summaryParts = [
     `Website: ${websiteUrl}`,
@@ -530,33 +731,10 @@ Return JSON ONLY using this schema:
 Brand name should default to "${fallbackName}" if you cannot infer it.
 `.trim();
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openaiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-5-mini-2025-08-07',
-      temperature: 0.4,
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a brand strategist. Respond ONLY with minified JSON. Never include markdown fences.',
-        },
-        { role: 'user', content: prompt },
-      ],
-    }),
+  const content = await callAnthropic({
+    system: 'You are a brand strategist. Respond ONLY with minified JSON. Never include markdown fences.',
+    userMessage: prompt,
   });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error('OpenAI API error:', errorText);
-    throw new Error('AI brand enrichment failed');
-  }
-
-  const completion = await response.json();
-  const content = completion.choices?.[0]?.message?.content ?? '';
   const cleaned = content.replace(/```json/g, '').replace(/```/g, '').trim();
 
   return JSON.parse(cleaned);
@@ -614,7 +792,7 @@ Deno.serve(async (req) => {
       warnings.push(`Scraping failed: ${message}. Workspace created but scraping failed.`);
     }
 
-    if (Deno.env.get('OPENAI_API_KEY')) {
+    if (Deno.env.get('ANTHROPIC_API_KEY')) {
       try {
         aiInsights = await generateBrandInsights({
           websiteUrl: website_url,
@@ -626,13 +804,15 @@ Deno.serve(async (req) => {
         warnings.push('AI enrichment failed. Please complete Brand DNA manually.');
       }
     } else {
-      warnings.push('OPENAI_API_KEY not configured. Skipping AI brand enrichment.');
+      warnings.push('ANTHROPIC_API_KEY not configured. Skipping AI brand enrichment.');
     }
 
     const colours = Array.from(
       new Set([...(aiInsights?.colours ?? []), ...(scraped?.palette ?? [])]),
     ).filter(Boolean);
     const values = aiInsights?.values ?? [];
+
+    const scrapedFonts = scraped?.fonts ?? [];
 
     const brandPayload = {
       workspace_id: workspace.id,
@@ -645,6 +825,7 @@ Deno.serve(async (req) => {
       secondary_colour: aiInsights?.secondary_colour || scraped?.secondary_colour || null,
       colours,
       values,
+      fonts: scrapedFonts,
     };
 
     const { data: brandSettings, error: brandError } = await supabase
@@ -668,8 +849,8 @@ Deno.serve(async (req) => {
         .insert({
           workspace_id: workspace.id,
           logo_url: brandPayload.logo_url,
-          images: scrapedImages.map(img => img.src).slice(0, 10),
-          fonts: [],
+          images: scrapedImages.map(img => img.src),
+          fonts: scrapedFonts,
           colours: colours,
         });
       if (assetsError) {

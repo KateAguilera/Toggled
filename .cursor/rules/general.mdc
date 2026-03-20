@@ -133,13 +133,14 @@ When writing code that calls AI/LLM APIs:
 
 | Purpose | Value |
 |---------|-------|
-| Text generation model | `gpt-5-mini-2025-08-07` |
+| Text generation | Anthropic Claude `claude-sonnet-4-5-20250929` via `_shared/anthropic-utils.ts` |
+| Text API key | `ANTHROPIC_API_KEY` (Supabase secret — NEVER in code) |
 | Image generation model | `gpt-image-1-mini` |
 | Image generation endpoint | `https://api.openai.com/v1/images/generations` |
-| API key environment variable | `OPENAI_API_KEY` (Supabase secret — NEVER in code) |
+| Image API key | `OPENAI_API_KEY` (Supabase secret — NEVER in code) |
 
-- **NEVER use the Lovable API gateway** — all AI calls must go through OpenAI directly.
-- **NEVER hardcode the API key** — it must come from `Deno.env.get('OPENAI_API_KEY')` inside edge functions.
+- **NEVER use the Lovable API gateway** — all AI calls must go through Anthropic (text) or OpenAI (images) directly.
+- **NEVER hardcode API keys** — text uses `Deno.env.get('ANTHROPIC_API_KEY')`, images use `Deno.env.get('OPENAI_API_KEY')`.
 - AI calls belong in **edge functions**, not in frontend code.
 
 ---

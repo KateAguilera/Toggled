@@ -8,6 +8,12 @@ export interface BrandSettingsPayload {
   logo_url: string | null;
   primary_colour: string | null;
   secondary_colour: string | null;
+  font_family?: string | null;
+  brand_vibe?: string | null;
+  industry?: string | null;
+  business_name?: string | null;
+  instagram_handle?: string | null;
+  location?: string | null;
   audience: string | null;
   colours: string[];
   values: string[];

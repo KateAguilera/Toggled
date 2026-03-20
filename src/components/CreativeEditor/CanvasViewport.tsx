@@ -29,6 +29,8 @@ interface CanvasViewportProps {
   className?: string;
   /** Callback to get the computed fit-to-screen zoom value */
   onFitZoomCalculated?: (fitZoom: number) => void;
+  /** Whether panning (drag/trackpad/space) is enabled */
+  panEnabled?: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function CanvasViewport({
   children,
   className = "",
   onFitZoomCalculated,
+  panEnabled = true,
 }: CanvasViewportProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -62,6 +65,15 @@ export function CanvasViewport({
   const [isPanning, setIsPanning] = useState(false);
   const [isSpaceDown, setIsSpaceDown] = useState(false);
   const panStartRef = useRef({ x: 0, y: 0, offsetX: 0, offsetY: 0 });
+
+  // If panning is disabled, keep the canvas locked and centered.
+  useEffect(() => {
+    if (!panEnabled) {
+      setIsPanning(false);
+      setIsSpaceDown(false);
+      setPanOffset({ x: 0, y: 0 });
+    }
+  }, [panEnabled]);
 
   // Calculate scaled canvas dimensions
   const scaledWidth = canvasWidth * zoom;
@@ -144,6 +156,7 @@ export function CanvasViewport({
 
   // Track Space key for "hand tool" panning
   useEffect(() => {
+    if (!panEnabled) return;
     const isTypingTarget = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
       const tag = target.tagName;
@@ -168,21 +181,21 @@ export function CanvasViewport({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, []);
+  }, [panEnabled]);
 
-  // Handle mouse wheel: Ctrl/Cmd + wheel = zoom, otherwise = pan
+  // Handle mouse wheel: pan only (zoom disabled)
   const handleWheel = useCallback(
     (e: WheelEvent<HTMLDivElement>) => {
       e.preventDefault();
       e.stopPropagation();
 
-      // Zoom with Ctrl/Cmd + wheel
+      // Disable Ctrl/Cmd + wheel (and pinch-induced wheel) zoom.
+      // Keep preventDefault so the browser doesn’t zoom the page.
       if (e.ctrlKey || e.metaKey) {
-        const delta = -e.deltaY * 0.001;
-        const newZoom = Math.min(Math.max(zoom + delta * zoom, minZoom), maxZoom);
-        onZoomChange(newZoom);
         return;
       }
+
+      if (!panEnabled) return;
 
       // Pan via transform (works regardless of overflow!)
       setPanOffset((prev) =>
@@ -192,12 +205,13 @@ export function CanvasViewport({
         })
       );
     },
-    [zoom, minZoom, maxZoom, onZoomChange, clampPanOffset]
+    [clampPanOffset, panEnabled]
   );
 
   // Handle pan start: Space + left-click OR middle mouse button
   const handleMouseDown = useCallback(
     (e: MouseEvent<HTMLDivElement>) => {
+      if (!panEnabled) return;
       const isMiddleMouse = e.button === 1;
       const isSpaceLeftMouse = e.button === 0 && isSpaceDown;
 
@@ -213,11 +227,12 @@ export function CanvasViewport({
         };
       }
     },
-    [isSpaceDown, panOffset]
+    [isSpaceDown, panOffset, panEnabled]
   );
 
   const handleMouseMove = useCallback(
     (e: MouseEvent<HTMLDivElement>) => {
+      if (!panEnabled) return;
       if (!isPanning) return;
 
       const deltaX = e.clientX - panStartRef.current.x;
@@ -230,7 +245,7 @@ export function CanvasViewport({
         })
       );
     },
-    [isPanning, clampPanOffset]
+    [isPanning, clampPanOffset, panEnabled]
   );
 
   const handleMouseUp = useCallback(() => {
@@ -252,7 +267,10 @@ export function CanvasViewport({
         height: "100%",
         overflow: "hidden", // No scroll needed - we use transforms
         backgroundColor: "hsl(var(--muted) / 0.5)",
-        cursor: isPanning ? "grabbing" : isSpaceDown ? "grab" : "default",
+        cursor:
+          panEnabled && (isPanning || isSpaceDown)
+            ? (isPanning ? "grabbing" : "grab")
+            : "default",
       }}
     >
       {/* Canvas wrapper - positioned via transform for panning */}

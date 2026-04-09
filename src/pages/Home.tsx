@@ -151,6 +151,8 @@ export default function Home() {
       if (brandError) throw new Error(`Failed to load brand settings: ${brandError.message}`);
       if (!brandSettings) throw new Error('Brand settings not found for workspace');
 
+      // generate-campaign loads photos from brand_assets (server-side by workspace_id).
+      // brand_settings.brand_images is often empty; that does not mean the campaign has no images.
       console.log('[handleGenerate] brandSettings:', JSON.stringify(brandSettings, null, 2));
 
       // In dev mode, use relative URL so Vite proxy handles CORS.
@@ -196,12 +198,26 @@ export default function Home() {
 
       const result = await response.json();
 
+      const creativeDirectionFromCampaign =
+        typeof result.creative_direction === 'string'
+          ? result.creative_direction.trim()
+          : '';
+
       // Call generate-creative-ai for each creative in parallel
       const creatives = result.creatives ?? [];
       const creativeHtmlMap: Record<string, string> = {};
 
       if (creatives.length > 0) {
-        const firstCreative = creatives[0];
+        const firstCreative = creatives[0] as {
+          header_text: string | null;
+          description_text: string | null;
+          cta_text: string | null;
+          layout_type?: string | null;
+        };
+        const firstLayoutType =
+          typeof firstCreative.layout_type === 'string'
+            ? firstCreative.layout_type.trim() || undefined
+            : undefined;
         const firstPayload = {
           brandProfile: {
             name: brandSettings.business_name ?? brandSettings.brand_name,
@@ -211,7 +227,6 @@ export default function Home() {
             brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
             logo_url: brandSettings.logo_url ?? undefined,
             instagram_handle: brandSettings.instagram_handle ?? undefined,
-            location: brandSettings.location ?? undefined,
           },
           campaignData: {
             campaign_name: result.campaign.title,
@@ -221,6 +236,9 @@ export default function Home() {
             cta_text: firstCreative.cta_text ?? undefined,
           },
           postNumber: 1,
+          totalPosts: creatives.length,
+          layout_type: firstLayoutType,
+          creative_direction: creativeDirectionFromCampaign || undefined,
         };
         console.log('[handleGenerate] first creative payload:', JSON.stringify(firstPayload, null, 2));
 
@@ -230,53 +248,128 @@ export default function Home() {
         });
 
         const responses = await Promise.all(
-          creatives.map((creative: { id: string; header_text: string | null; description_text: string | null; cta_text: string | null }, index: number) =>
-            fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
-              method: 'POST',
-              headers: authHeaders,
-              body: JSON.stringify({
-                brandProfile: {
-                  name: brandSettings.business_name ?? brandSettings.brand_name,
-                  primary_color: brandSettings.primary_colour ?? undefined,
-                  secondary_color: brandSettings.secondary_colour ?? undefined,
-                  font_preference: brandSettings.font_family ?? undefined,
-                  brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
-                  tone: brandSettings.tone ?? undefined,
-                  logo_url: brandSettings.logo_url ?? undefined,
-                  instagram_handle: brandSettings.instagram_handle ?? undefined,
-                  location: brandSettings.location ?? undefined,
-                },
-                campaignData: {
-                  campaign_name: result.campaign.title,
-                  campaign_type: result.campaign.campaign_type ?? undefined,
-                  headline: creative.header_text ?? undefined,
-                  subheading: creative.description_text ?? undefined,
-                  cta_text: creative.cta_text ?? undefined,
-                },
-                postNumber: index + 1,
-                workspaceId: currentWorkspace.id,
-              }),
-            })
-          )
+          creatives.map(
+            (
+              creative: {
+                id: string;
+                header_text: string | null;
+                description_text: string | null;
+                cta_text: string | null;
+                layout_type?: string | null;
+              },
+              index: number,
+            ) => {
+              const layoutTypeForAi =
+                typeof creative.layout_type === 'string'
+                  ? creative.layout_type.trim() || undefined
+                  : undefined;
+              return fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
+                method: 'POST',
+                headers: authHeaders,
+                body: JSON.stringify({
+                  brandProfile: {
+                    name: brandSettings.business_name ?? brandSettings.brand_name,
+                    primary_color: brandSettings.primary_colour ?? undefined,
+                    secondary_color: brandSettings.secondary_colour ?? undefined,
+                    font_preference: brandSettings.font_family ?? undefined,
+                    brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+                    tone: brandSettings.tone ?? undefined,
+                    logo_url: brandSettings.logo_url ?? undefined,
+                    instagram_handle: brandSettings.instagram_handle ?? undefined,
+                  },
+                  campaignData: {
+                    campaign_name: result.campaign.title,
+                    campaign_type: result.campaign.campaign_type ?? undefined,
+                    headline: creative.header_text ?? undefined,
+                    subheading: creative.description_text ?? undefined,
+                    cta_text: creative.cta_text ?? undefined,
+                  },
+                  postNumber: index + 1,
+                  totalPosts: creatives.length,
+                  workspaceId: currentWorkspace.id,
+                  layout_type: layoutTypeForAi,
+                  creative_direction: creativeDirectionFromCampaign || undefined,
+                }),
+              });
+            },
+          ),
         );
 
-        const results = await Promise.all(responses.map((r) => r.json()));
+        const results = await Promise.all(
+          responses.map(async (r, i) => {
+            if (!r.ok) {
+              let bodyText = '';
+              try {
+                bodyText = await r.text();
+              } catch (readErr: unknown) {
+                console.error('[handleGenerate] generate-creative-ai: could not read error body', {
+                  index: i,
+                  creativeId: creatives[i]?.id,
+                  readErr,
+                });
+              }
+              console.error('[handleGenerate] generate-creative-ai fetch failed', {
+                index: i,
+                creativeId: creatives[i]?.id,
+                status: r.status,
+                statusText: r.statusText,
+                bodyPreview: bodyText.slice(0, 1500),
+              });
+              return null;
+            }
+            return r.json();
+          })
+        );
 
         results.forEach((res, i) => {
+          if (!res) {
+            return;
+          }
           const creativeId = creatives[i].id;
           if (res.success && typeof res.html === 'string') {
             creativeHtmlMap[creativeId] = res.html;
+          } else {
+            console.warn('[handleGenerate] generate-creative-ai: response missing success/html', {
+              index: i,
+              creativeId,
+              hasSuccess: res.success,
+              htmlType: typeof res.html,
+              keys: res && typeof res === 'object' ? Object.keys(res as object) : [],
+            });
           }
         });
 
-        // Persist ai_html to database for each creative
+        console.log('[handleGenerate] creativeHtmlMap size:', Object.keys(creativeHtmlMap).length, {
+          creativeIds: Object.keys(creativeHtmlMap),
+        });
+        if (Object.keys(creativeHtmlMap).length === 0) {
+          console.warn(
+            '[handleGenerate] creativeHtmlMap is empty — ai_html will not be written for any creative (check fetch errors and response shape above).'
+          );
+          toast({
+            title: "AI previews unavailable",
+            description:
+              "Campaign was created but AI HTML previews could not be generated. Open a creative and save to retry, or check the browser network tab for generate-creative-ai errors.",
+            variant: "destructive",
+          });
+        }
+
+        // Persist ai_html to database for each creative (scope by campaign — creatives have no workspace_id column)
         await Promise.all(
-          Object.entries(creativeHtmlMap).map(([creativeId, html]) =>
-            supabase
+          Object.entries(creativeHtmlMap).map(async ([creativeId, html]) => {
+            const { error: updateError } = await supabase
               .from('creatives')
               .update({ ai_html: html })
               .eq('id', creativeId)
-          )
+              .eq('campaign_id', result.campaign.id);
+            if (updateError) {
+              console.error('[handleGenerate] Supabase ai_html update error', {
+                creativeId,
+                message: updateError.message,
+                details: updateError,
+              });
+            }
+          })
         );
       }
 
@@ -285,8 +378,17 @@ export default function Home() {
         description: `Created ${creatives.length} creatives`,
       });
 
-      // Navigate to campaign detail page
-      navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}`);
+      const firstCreativeId =
+        Array.isArray(result.creatives) && result.creatives.length > 0
+          ? (result.creatives[0] as { id?: string }).id
+          : undefined;
+      if (firstCreativeId) {
+        navigate(
+          `/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}/creatives/${firstCreativeId}`
+        );
+      } else {
+        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}`);
+      }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Failed to generate campaign";
       toast({

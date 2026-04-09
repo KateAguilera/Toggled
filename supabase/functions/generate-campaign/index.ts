@@ -4,6 +4,13 @@ import { validateUUID } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { normalizeColoursArray } from '../_shared/brand-style-utils.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import {
+  createCampaignImagePickState,
+  getPreferredTagsForCampaignName,
+  pickImageForSlot,
+  selectPhotosForCampaign,
+  type CampaignImagePickState,
+} from '../_shared/select-photos-for-campaign.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -287,16 +294,66 @@ Return ONLY a JSON array of 3 objects, no markdown fences.`,
 };
 
 /**
+ * Normalise DB/JSON image fields to URL strings (text[], jsonb, CSV string, `{ url }` rows).
+ */
+function normalizeImageUrlArray(raw: unknown): string[] {
+  if (raw == null) return [];
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    if (!t) return [];
+    if (t.startsWith('[')) {
+      try {
+        return normalizeImageUrlArray(JSON.parse(t) as unknown);
+      } catch {
+        // fall through
+      }
+    }
+    return t.split(',').map((s) => s.trim()).filter((s) => s.length > 0);
+  }
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && item.trim()) {
+      out.push(item.trim());
+      continue;
+    }
+    if (item && typeof item === 'object' && item !== null && 'url' in item) {
+      const u = (item as { url: unknown }).url;
+      if (typeof u === 'string' && u.trim()) out.push(u.trim());
+    }
+  }
+  return out;
+}
+
+/** Parallel to `normalizeImageUrlArray` length: pad with lifestyle, trim excess. */
+function alignImageTagsToImageCount(tags: unknown, imageCount: number): string[] {
+  const arr = Array.isArray(tags)
+    ? tags
+      .filter((t): t is string => typeof t === 'string')
+      .map((t) => t.trim().toLowerCase())
+      .filter((t) => t.length > 0)
+    : [];
+  const out: string[] = [];
+  for (let i = 0; i < imageCount; i++) {
+    out.push(arr[i] ?? 'lifestyle');
+  }
+  return out;
+}
+
+/**
  * Resolve brand images by concatenating ALL available sources.
  * Photos from website scraping are prioritised first (most likely to be
  * actual photos rather than logos / icons), then brand_settings images.
  *
  * Source order:
- *   1. brand_assets.images           (text[] — scraped website photos)
+ *   1. brand_assets.images           (text[] — scraped website photos; tagged in brand_assets.image_tags)
  *   2. brand_dna.brand_images        (text[])
  *   3. brand_dna.example_images      (text[])
  *   4. brand_settings.brand_images   (jsonb)
  *   5. brand_settings.example_images (text[])
+ *
+ * Campaign image tagging for presets uses (1) from the DB row queried by workspace_id in the
+ * handler — not client-provided brandSettings and not brand_settings.brand_images alone.
  *
  * After concatenation:
  *   - The brand logo URL (brand_settings.logo_url) is removed.
@@ -309,35 +366,19 @@ function resolveBrandImages(brandSettings: any, brandAssets?: any, brandDna?: an
   const images: string[] = [];
 
   // 1) brand_assets.images — scraped website photos (highest quality)
-  if (brandAssets?.images && Array.isArray(brandAssets.images)) {
-    images.push(...brandAssets.images
-      .filter((url: string) => typeof url === 'string' && url.length > 0));
-  }
+  images.push(...normalizeImageUrlArray(brandAssets?.images));
 
   // 2) brand_dna.brand_images
-  if (brandDna?.brand_images && Array.isArray(brandDna.brand_images)) {
-    images.push(...brandDna.brand_images
-      .filter((url: string) => typeof url === 'string' && url.length > 0));
-  }
+  images.push(...normalizeImageUrlArray(brandDna?.brand_images));
 
   // 3) brand_dna.example_images
-  if (brandDna?.example_images && Array.isArray(brandDna.example_images)) {
-    images.push(...brandDna.example_images
-      .filter((url: string) => typeof url === 'string' && url.length > 0));
-  }
+  images.push(...normalizeImageUrlArray(brandDna?.example_images));
 
-  // 4) brand_settings.brand_images (jsonb)
-  if (Array.isArray(brandSettings.brand_images)) {
-    images.push(...brandSettings.brand_images
-      .map((img: any) => (typeof img === 'string' ? img : img?.url || ''))
-      .filter((url: string) => url.length > 0));
-  }
+  // 4) brand_settings.brand_images (jsonb / legacy string)
+  images.push(...normalizeImageUrlArray(brandSettings?.brand_images));
 
   // 5) brand_settings.example_images (text[])
-  if (Array.isArray(brandSettings.example_images)) {
-    images.push(...brandSettings.example_images
-      .filter((url: string) => typeof url === 'string' && url.length > 0));
-  }
+  images.push(...normalizeImageUrlArray(brandSettings?.example_images));
 
   // De-duplicate while preserving order
   let unique = [...new Set(images)];
@@ -376,64 +417,152 @@ function resolveBrandImages(brandSettings: any, brandAssets?: any, brandDna?: an
   return sorted;
 }
 
+/** Tags for asset URLs + `lifestyle` for URLs only seen in merged pool (e.g. DNA). */
+function buildUrlToTagForPool(
+  validAssetImages: string[],
+  imageTags: string[] | undefined,
+  poolUrls: string[],
+): Map<string, string> {
+  const m = new Map<string, string>();
+  for (let i = 0; i < validAssetImages.length; i++) {
+    const url = validAssetImages[i];
+    if (typeof url !== 'string' || !url) continue;
+    const tag = (imageTags?.[i] ?? 'lifestyle').toLowerCase();
+    m.set(url, tag);
+  }
+  for (const url of poolUrls) {
+    if (!m.has(url)) m.set(url, 'lifestyle');
+  }
+  return m;
+}
+
+function parseCreativePreferredTags(template: Record<string, unknown>): string[] | null {
+  const raw = template.preferred_tags;
+  if (!Array.isArray(raw)) return null;
+  const out = raw
+    .filter((t): t is string => typeof t === 'string')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  return out.length > 0 ? out : null;
+}
+
+/** When 1 or 2, drives image assignment without layout_type slug matching. */
+function parseImageSlotsFromCreative(template: Record<string, unknown>): 1 | 2 | null {
+  const raw = template.image_slots;
+  if (raw === 1 || raw === 2) return raw;
+  return null;
+}
+
+/** TEMPORARY: verbose image-assignment debugging for Supabase Edge logs. */
+function debugSerializePickState(state: CampaignImagePickState): Record<string, unknown> {
+  const entries = [...state.lastUsedStep.entries()].sort((a, b) => a[1] - b[1]);
+  return {
+    step: state.step,
+    usedInCampaignSize: state.usedInCampaign.size,
+    usedInCampaignUrls: [...state.usedInCampaign],
+    lastUsedStepByUrl: Object.fromEntries(entries),
+  };
+}
+
 /**
- * Determine which image columns to set for a given layout type, picking
- * images round-robin from the available brand images.
+ * Assign layout image URLs using per-creative tag order + LRU when the pool is exhausted.
+ * If `imageSlots` is 1 or 2 (creative JSON `image_slots`), uses that count and ignores `layout_type`.
+ * Otherwise uses legacy `layout_type` slug / branch matching.
+ *
+ * @param assignmentDebugLabel If set, logs each slot pick and pickState (TEMPORARY verbose debugging).
  */
-function assignImagesToLayout(
+function assignImagesToLayoutWithPolicy(
   layoutType: string,
-  brandImages: string[],
-  imageIndex: number,
-): { background_image_url: string | null; image_a_url: string | null; image_b_url: string | null; nextIndex: number } {
-  const pick = (idx: number) => brandImages.length > 0 ? brandImages[idx % brandImages.length] : null;
+  pool: string[],
+  urlToTag: Map<string, string>,
+  preferredTags: string[],
+  state: CampaignImagePickState,
+  assignmentDebugLabel?: string,
+  imageSlots?: 1 | 2 | null,
+): { background_image_url: string | null; image_a_url: string | null; image_b_url: string | null } {
+  const pick = (exclude: Set<string>, slotLabel: string) => {
+    const url = pickImageForSlot(pool, urlToTag, preferredTags, state, exclude);
+    if (assignmentDebugLabel) {
+      console.log(
+        '[generate-campaign][VERBOSE] slot pick',
+        JSON.stringify({
+          label: assignmentDebugLabel,
+          slot: slotLabel,
+          pickedUrl: url,
+          pickStateAfterSlot: debugSerializePickState(state),
+        }),
+      );
+    }
+    return url;
+  };
+
+  if (imageSlots === 1) {
+    const u = pick(new Set(), 'image_slots_1_background');
+    return { background_image_url: u, image_a_url: null, image_b_url: null };
+  }
+  if (imageSlots === 2) {
+    const exclude = new Set<string>();
+    const a = pick(exclude, 'image_slots_2_a');
+    if (a) exclude.add(a);
+    const b = pick(exclude, 'image_slots_2_b');
+    return { background_image_url: null, image_a_url: a, image_b_url: b };
+  }
 
   // split_colour_panel deprecated; treat as full_bleed_image
-  // promo_card, quote_card: one full-canvas image (background_image_url)
-  if (layoutType === 'generic_single_image' || layoutType === 'editorial_single_image' || layoutType === 'centered_single_image' || layoutType === 'full_bleed_image' || layoutType === 'split_colour_panel' || layoutType === 'promo_card' || layoutType === 'quote_card') {
-    return {
-      background_image_url: pick(imageIndex),
-      image_a_url: null,
-      image_b_url: null,
-      nextIndex: imageIndex + 1,
-    };
+  if (
+    layoutType === 'generic_single_image' || layoutType === 'editorial_single_image' ||
+    layoutType === 'centered_single_image' || layoutType === 'full_bleed_image' ||
+    layoutType === 'split_colour_panel' || layoutType === 'promo_card' || layoutType === 'quote_card'
+  ) {
+    const u = pick(new Set(), 'background_or_single');
+    return { background_image_url: u, image_a_url: null, image_b_url: null };
   }
 
   if (layoutType === 'generic_side_by_side' || layoutType === 'generic_stacked') {
-    return {
-      background_image_url: null,
-      image_a_url: pick(imageIndex),
-      image_b_url: pick(imageIndex + 1),
-      nextIndex: imageIndex + 2,
-    };
+    const exclude = new Set<string>();
+    const a = pick(exclude, 'image_a');
+    if (a) exclude.add(a);
+    const b = pick(exclude, 'image_b');
+    return { background_image_url: null, image_a_url: a, image_b_url: b };
   }
 
-  // Before/After: two slots, do NOT duplicate — if only 1 image, leave second slot empty for placeholder
+  // Before/After: two distinct URLs when possible; if only one image in pool, second slot empty
   if (layoutType === 'before_after') {
-    const a = pick(imageIndex);
-    const b = brandImages.length >= 2 ? pick(imageIndex + 1) : null;
-    return {
-      background_image_url: null,
-      image_a_url: a,
-      image_b_url: b,
-      nextIndex: imageIndex + (brandImages.length >= 2 ? 2 : 1),
-    };
+    const a = pick(new Set(), 'before_image_a');
+    if (!a) return { background_image_url: null, image_a_url: null, image_b_url: null };
+    if (pool.length < 2) {
+      return { background_image_url: null, image_a_url: a, image_b_url: null };
+    }
+    const b = pick(new Set([a]), 'before_image_b');
+    return { background_image_url: null, image_a_url: a, image_b_url: b };
   }
 
-  // Three slots: duplicate available images to fill all (1 img → all same, 2 img → a,b,a, 3+ → a,b,c)
   if (layoutType === 'three_image_grid') {
-    const a = pick(imageIndex);
-    const b = pick(imageIndex + 1);
-    const c = pick(imageIndex + 2);
+    const exclude = new Set<string>();
+    const a = pick(exclude, 'grid_a');
+    if (!a) return { background_image_url: null, image_a_url: null, image_b_url: null };
+    exclude.add(a);
+    const b = pick(exclude, 'grid_b');
+    if (b) exclude.add(b);
+    const c = pick(exclude, 'grid_c_background');
     return {
       background_image_url: c ?? a,
       image_a_url: a,
       image_b_url: b ?? a,
-      nextIndex: imageIndex + 3,
     };
   }
 
-  // Fallback for non-generic layouts
-  return { background_image_url: null, image_a_url: null, image_b_url: null, nextIndex: imageIndex };
+  if (assignmentDebugLabel) {
+    console.warn(
+      '[generate-campaign][VERBOSE] assignImagesToLayoutWithPolicy: no layout branch matched — no picks, pickState unchanged.',
+      JSON.stringify({
+        label: assignmentDebugLabel,
+        layoutTypeLength: layoutType.length,
+        layoutTypePreview: layoutType.length > 160 ? `${layoutType.slice(0, 160)}…` : layoutType,
+      }),
+    );
+  }
+  return { background_image_url: null, image_a_url: null, image_b_url: null };
 }
 
 Deno.serve(async (req) => {
@@ -508,14 +637,16 @@ Deno.serve(async (req) => {
     // Fetch brand assets (scraped website images) as an additional image source
     const { data: brandAssets, error: brandAssetsError } = await supabase
       .from('brand_assets')
-      .select('images')
+      .select('images, image_tags')
       .eq('workspace_id', workspaceId)
       .maybeSingle();
 
     if (brandAssetsError) {
       console.warn('[generate-campaign] brand_assets query failed:', brandAssetsError.message);
     } else {
-      console.log(`[generate-campaign] brand_assets loaded — images count: ${Array.isArray(brandAssets?.images) ? brandAssets.images.length : 'null/missing'}`);
+      console.log(
+        `[generate-campaign] brand_assets loaded — images: ${Array.isArray(brandAssets?.images) ? brandAssets.images.length : 'null'}, tags: ${Array.isArray((brandAssets as { image_tags?: unknown })?.image_tags) ? (brandAssets as { image_tags: unknown[] }).image_tags.length : 'null'}`,
+      );
     }
 
     // Fetch brand DNA (scraped website images from brand setup)
@@ -540,7 +671,7 @@ Deno.serve(async (req) => {
     try {
       const { data: definition, error: definitionError } = await supabase
         .from('campaign_definitions')
-        .select('id, title, description, category, creatives, ai_prompt')
+        .select('id, title, description, category, creatives, ai_prompt, creative_direction')
         .eq('id', presetId)
         .maybeSingle();
 
@@ -583,12 +714,23 @@ Deno.serve(async (req) => {
       themeId: hardcodedPreset?.themeId,
     };
 
+    const trimmedCreativeDirection =
+      typeof dbDefinition?.creative_direction === 'string'
+        ? dbDefinition.creative_direction.trim()
+        : '';
+    const creativeDirection = trimmedCreativeDirection.length > 0 ? trimmedCreativeDirection : null;
+
     console.log('[generate-campaign] Using effective preset:', preset.title);
 
     // Build campaign prompt for social_copy (separate from AI on-image copy)
     const campaignPrompt = offerDetails 
       ? `preset:${presetId} | offer: ${offerDetails}`
       : `preset:${presetId}`;
+
+    const rawBrandLabel =
+      (typeof brandSettings.brand_name === 'string' ? brandSettings.brand_name.trim() : '') ||
+      (typeof brandSettings.business_name === 'string' ? brandSettings.business_name.trim() : '');
+    const instagramHashtag = (rawBrandLabel || 'brand').toLowerCase().replace(/\s+/g, '');
 
     // Generate initial social copy for each platform
     // This separates social captions from on-image creative text
@@ -599,7 +741,7 @@ Deno.serve(async (req) => {
         variant: 'short',
         text: offerDetails 
           ? `${offerDetails} 💫\n\n${preset.description}\n\n#sale #offer`
-          : `${preset.description}\n\n#${brandSettings.brand_name.toLowerCase().replace(/\s+/g, '')}`,
+          : `${preset.description}\n\n#${instagramHashtag}`,
       },
       {
         id: crypto.randomUUID(),
@@ -628,6 +770,7 @@ Deno.serve(async (req) => {
       social_copy: socialCopy,
       industry: industry,
       templates_version: templatesVersion,
+      creative_direction: creativeDirection || null,
     };
     
     console.log('[generate-campaign] Attempting to insert campaign:', campaignInsert);
@@ -667,13 +810,68 @@ Deno.serve(async (req) => {
     const promptTemplate = dbDefinitionPrompt ?? legacyTheme?.aiPrompt ?? null;
     const isThemedPreset = !!promptTemplate;
 
-    // Resolve brand images for themed campaigns
+    // Resolve brand images for themed campaigns (tag-ordered brand_assets first, then DNA/settings)
     let brandImages: string[] = [];
+    let imagePool: string[] = [];
+    let urlToTagForCampaign = new Map<string, string>();
+    let campaignImagePickState = createCampaignImagePickState();
+
     if (isThemedPreset) {
-      brandImages = resolveBrandImages(brandSettings, brandAssets, brandDna);
-      console.log(`[generate-campaign] Themed campaign — ${brandImages.length} brand images available`);
+      const resolved = resolveBrandImages(brandSettings, brandAssets, brandDna);
+      // Tagged hero pool: always from DB `brand_assets` for this workspace (queried above), not from the client body.
+      const normalizedAssetImages = normalizeImageUrlArray(brandAssets?.images);
+      const rawTagCount = Array.isArray((brandAssets as { image_tags?: unknown } | null)?.image_tags)
+        ? (brandAssets as { image_tags: unknown[] }).image_tags.length
+        : 0;
+      const alignedAssetTags = alignImageTagsToImageCount(
+        (brandAssets as { image_tags?: unknown } | null)?.image_tags,
+        normalizedAssetImages.length,
+      );
+      if (normalizedAssetImages.length === 0 && rawTagCount > 0) {
+        console.warn(
+          '[generate-campaign] brand_assets.image_tags present but images normalised to 0 URLs — check images column / shape',
+        );
+      }
+      console.log('[generate-campaign] brand_assets for campaign pool (DB):', {
+        normalizedImageCount: normalizedAssetImages.length,
+        alignedTagCount: alignedAssetTags.length,
+        rawDbImageFieldType: brandAssets?.images == null ? 'null' : typeof brandAssets.images,
+      });
+      const tagOrdered = selectPhotosForCampaign(normalizedAssetImages, alignedAssetTags, preset.title, {
+        max: Math.max(normalizedAssetImages.length, 1),
+      });
+      const seen = new Set(tagOrdered);
+      brandImages = [...tagOrdered, ...resolved.filter((u) => !seen.has(u))];
+      urlToTagForCampaign = buildUrlToTagForPool(normalizedAssetImages, alignedAssetTags, brandImages);
+      imagePool = [...new Set(brandImages)].filter((u) => {
+        const t = (urlToTagForCampaign.get(u) ?? 'lifestyle').toLowerCase();
+        return t !== 'logo_or_ad';
+      });
+      campaignImagePickState = createCampaignImagePickState();
+      console.log(
+        `[generate-campaign] Themed campaign — ${brandImages.length} brand images (${tagOrdered.length} tag-ordered from assets first), imagePool: ${imagePool.length}`,
+      );
+      const imagePoolIndexed = imagePool.map((url, idx) => ({
+        idx,
+        url,
+        tag: (urlToTagForCampaign.get(url) ?? 'lifestyle').toLowerCase(),
+      }));
+      console.log('[generate-campaign] imagePool (full list, url + tag):', JSON.stringify(imagePoolIndexed));
+      console.log(
+        '[generate-campaign][VERBOSE] imagePool built — summary:',
+        JSON.stringify({
+          imagePoolLength: imagePool.length,
+          brandImagesLength: brandImages.length,
+          brandImagesUniqueCount: [...new Set(brandImages)].length,
+          tagOrderedLength: tagOrdered.length,
+          resolvedTotalFromMerge: resolved.length,
+          pickStateInitial: debugSerializePickState(campaignImagePickState),
+          entries: imagePoolIndexed,
+        }),
+      );
       console.log('[generate-campaign] brandImages sample:', {
         count: brandImages.length,
+        tagOrderedCount: tagOrdered.length,
         first10: brandImages.slice(0, 10),
       });
       if (brandImages.length > 0) {
@@ -723,7 +921,6 @@ Deno.serve(async (req) => {
 
     // Generate creatives
     const creatives = [];
-    let imageIndex = 0; // round-robin counter for brand images
 
     // Build insert payloads first so we can generate per-creative captions in one pass.
     const creativeDrafts: Array<{
@@ -768,21 +965,56 @@ Deno.serve(async (req) => {
           : '';
         contentText = brandHandle;
 
-        // Assign brand images to the correct columns for this layout
-        const imageIndexBefore = imageIndex;
-        const imageAssignment = assignImagesToLayout(template.layout_type, brandImages, imageIndex);
+        // Assign brand images to the correct columns for this layout (per-creative preferred_tags + LRU)
+        const creativePreferred = parseCreativePreferredTags(template as Record<string, unknown>);
+        const preferredTagsForCreative = creativePreferred ??
+          getPreferredTagsForCampaignName(preset.title);
+        const imageSlots = parseImageSlotsFromCreative(template as Record<string, unknown>);
+        const assignmentDebugLabel = `creative ${i + 1}/${preset.creatives.length} (role=${template.role})`;
+
+        console.log(
+          '[generate-campaign][VERBOSE] BEFORE assignment — pickState + inputs:',
+          JSON.stringify({
+            label: assignmentDebugLabel,
+            imageSlots,
+            assignmentMode: imageSlots != null ? 'creative.image_slots' : 'layout_type_slug',
+            preferredTagsForCreative,
+            preferredTagsSource: creativePreferred ? 'creative.preferred_tags' : 'campaign_title_default',
+            imagePoolLength: imagePool.length,
+            layoutTypeLength: typeof template.layout_type === 'string' ? template.layout_type.length : 0,
+            layoutTypePreview: typeof template.layout_type === 'string'
+              ? (template.layout_type.length > 120 ? `${template.layout_type.slice(0, 120)}…` : template.layout_type)
+              : null,
+            pickState: debugSerializePickState(campaignImagePickState),
+          }),
+        );
+
+        const imageAssignment = assignImagesToLayoutWithPolicy(
+          template.layout_type,
+          imagePool,
+          urlToTagForCampaign,
+          preferredTagsForCreative,
+          campaignImagePickState,
+          assignmentDebugLabel,
+          imageSlots,
+        );
         backgroundImageUrl = imageAssignment.background_image_url;
         imageAUrl = imageAssignment.image_a_url;
         imageBUrl = imageAssignment.image_b_url;
-        imageIndex = imageAssignment.nextIndex;
 
-        console.log('[generate-campaign] Image assignment', {
-          creativeIndex: i + 1,
-          layout_type: template.layout_type,
-          imageIndexBefore,
-          imageIndexAfter: imageIndex,
-          picked: { backgroundImageUrl, imageAUrl, imageBUrl },
-        });
+        console.log(
+          '[generate-campaign][VERBOSE] AFTER assignment — resolved slots + pickState:',
+          JSON.stringify({
+            label: assignmentDebugLabel,
+            preferredTagsForCreative,
+            assignedSlots: {
+              background_image_url: backgroundImageUrl,
+              image_a_url: imageAUrl,
+              image_b_url: imageBUrl,
+            },
+            pickState: debugSerializePickState(campaignImagePickState),
+          }),
+        );
       }
       
       // For v2 campaigns with v2 templates, apply industry defaults
@@ -955,6 +1187,7 @@ Return ONLY a JSON array of strings with length ${creativeDrafts.length}.`.trim(
         success: true,
         campaign: campaign,
         creatives: creatives,
+        creative_direction: creativeDirection || null,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

@@ -43,6 +43,8 @@ import { deleteDraft, updateDraft } from "@/campaigns/drafts/storage";
 import { generateNewClientStarter } from "@/campaigns/generation/generateNewClientStarter";
 import type { SocialCopy, Campaign as CampaignV2 } from "@/types/campaign";
 import { getSocialCopyFromCampaign } from "@/utils/socialCopyHelpers";
+import { applyHeroImageToAiHtml } from "@/lib/applyHeroImageToAiHtml";
+import { AI_HTML_SRCDOC_PURIFY_CONFIG } from "@/lib/ai-html-purify-config";
 
 type Creative = Database['public']['Tables']['creatives']['Row'];
 type Campaign = Database['public']['Tables']['campaigns']['Row'];
@@ -74,26 +76,87 @@ type EditorSnapshot = {
   showDescription: boolean;
   showCta: boolean;
   showLogo: boolean;
+  showInstagramHandle: boolean;
 };
 
-const DEFAULT_AI_HTML_LOGO_PREFS = { visible: true, scalePct: 100 } as const;
+const DEFAULT_AI_HTML_LOGO_SCALE_PCT = 100 as const;
 
-/** Apply show/hide and scale (50–150%) to the AI HTML creative logo in the preview iframe. */
-function applyAiHtmlLogoInDocument(
-  doc: Document,
-  prefs: { visible: boolean; scalePct: number }
-): void {
-  const el = doc.querySelector('[data-field="logo"]') as HTMLElement | null;
-  if (!el) return;
-  el.style.display = prefs.visible ? '' : 'none';
-  const f = prefs.scalePct / 100;
-  if (f === 1) {
-    el.style.removeProperty('transform');
-    el.style.removeProperty('transform-origin');
-  } else {
-    el.style.transform = `scale(${f})`;
-    el.style.transformOrigin = 'top left';
+/**
+ * Injects editor CSS (text visibility, Instagram handle, logo visibility/scale, readability type) into AI HTML before sanitize.
+ * Visibility flags mirror persisted `show_*` columns on the creative where applicable.
+ */
+function injectAiHtmlEditorStyles(
+  aiHtml: string,
+  textPrefs: {
+    showHeadline: boolean;
+    showSubheading: boolean;
+    showCta: boolean;
+    showInstagram: boolean;
+  },
+  logo: { show: boolean; scalePct: number }
+): string {
+  const { showHeadline, showSubheading, showCta, showInstagram } = textPrefs;
+  const textRules = [
+    !showHeadline ? '[data-field="headline"] { display: none !important; }' : '',
+    !showSubheading ? '[data-field="subheading"] { display: none !important; }' : '',
+    !showCta ? '[data-field="cta"] { display: none !important; }' : '',
+    !showInstagram ? '[data-field="instagram"] { display: none !important; }' : '',
+  ].filter(Boolean);
+  const logoRules: string[] = [];
+  if (!logo.show) {
+    logoRules.push('[data-field="logo"] { display: none !important; }');
   }
+  if (logo.scalePct !== 100) {
+    const f = logo.scalePct / 100;
+    logoRules.push(
+      `[data-field="logo"] { transform: scale(${f}); transform-origin: top left; }`
+    );
+  }
+  const typographyRules = `
+    [data-field="subheading"] {
+      font-size: 30px !important;
+      line-height: 1.35 !important;
+    }
+    [data-field="cta"] {
+      font-size: 24px !important;
+      line-height: 1.25 !important;
+    }`;
+  const visibilityCSS = `
+  <style>
+    ${textRules.join('\n    ')}
+    ${logoRules.join('\n    ')}
+    ${typographyRules}
+  </style>
+`;
+  const lower = aiHtml.toLowerCase();
+  const headCloseIdx = lower.indexOf('</head>');
+  if (headCloseIdx !== -1) {
+    return aiHtml.slice(0, headCloseIdx) + visibilityCSS + aiHtml.slice(headCloseIdx);
+  }
+  const bodyOpen = lower.indexOf('<body');
+  if (bodyOpen !== -1) {
+    const gt = aiHtml.indexOf('>', bodyOpen);
+    if (gt !== -1) {
+      return aiHtml.slice(0, gt + 1) + visibilityCSS + aiHtml.slice(gt + 1);
+    }
+  }
+  const htmlTag = lower.indexOf('<html');
+  if (htmlTag !== -1) {
+    const gt = aiHtml.indexOf('>', htmlTag);
+    if (gt !== -1) {
+      return aiHtml.slice(0, gt + 1) + `<head>${visibilityCSS}</head>` + aiHtml.slice(gt + 1);
+    }
+  }
+  return visibilityCSS + aiHtml;
+}
+
+/** PostgREST error when creatives.show_instagram_handle migration not applied yet. */
+function isMissingCreativesInstagramColumnError(message: string | undefined): boolean {
+  if (!message) return false;
+  return (
+    message.includes('show_instagram_handle') ||
+    (message.includes('schema cache') && message.toLowerCase().includes('creatives'))
+  );
 }
 
 function EditorOverlayPanel({
@@ -420,6 +483,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [showDescription, setShowDescription] = useState(true);
   const [showCta, setShowCta] = useState(true);
   const [showLogo, setShowLogo] = useState(true);
+  const [showInstagramHandle, setShowInstagramHandle] = useState(true);
   
   // Social copy state (separate from on-image text)
   const [socialCopyText, setSocialCopyText] = useState("");
@@ -470,10 +534,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const skipSnapshotRef = useRef(false);
   const aiHtmlIframeRef = useRef<HTMLIFrameElement>(null);
   const iframeReady = useRef(false);
-  /** Per-creative logo visibility and scale for AI HTML iframe preview (persists when switching posts in-session). */
+  /** Per-creative logo scale (50–150%) for AI HTML iframe preview (in-session; visibility uses `showLogo`). */
   const [aiHtmlLogoPrefsByCreative, setAiHtmlLogoPrefsByCreative] = useState<
-    Record<string, { visible: boolean; scalePct: number }>
+    Record<string, { scalePct: number }>
   >({});
+
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isAutoCreatingRef = useRef(false);
   const hasAutoCreatedRef = useRef(false);
@@ -490,6 +555,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     captionText: string;
     showCta: boolean;
     showLogo: boolean;
+    showInstagramHandle: boolean;
     showHeader: boolean;
     showDescription: boolean;
     headerColor: string;
@@ -548,12 +614,63 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   // Remove duplicates
   const uniqueBrandColors = Array.from(new Set(allBrandColors));
 
-  // Reset iframeReady when ai_html changes (new content will load)
+  const aiHtmlTextLayoutKey = useMemo(() => {
+    if (!creativeId) return '';
+    return `${showHeader}-${showDescription}-${showCta}-${showInstagramHandle}`;
+  }, [creativeId, showHeader, showDescription, showCta, showInstagramHandle]);
+
+  const aiHtmlLogoEditorKey = useMemo(() => {
+    if (!creativeId) return '';
+    const scalePct =
+      aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT;
+    return `${showLogo}-${scalePct}`;
+  }, [creativeId, showLogo, aiHtmlLogoPrefsByCreative]);
+
+  const aiHtmlPreviewSrcDoc = useMemo(() => {
+    const raw = creative?.ai_html;
+    if (!raw || typeof raw !== 'string') return '';
+    const heroUrl = backgroundImageUrl ?? creative?.background_image_url ?? null;
+    const mergedHero = applyHeroImageToAiHtml(raw, heroUrl);
+    const textPrefs = {
+      showHeadline: showHeader,
+      showSubheading: showDescription,
+      showCta: showCta,
+      showInstagram: showInstagramHandle,
+    };
+    const scalePct =
+      creativeId != null && creativeId !== ''
+        ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT)
+        : DEFAULT_AI_HTML_LOGO_SCALE_PCT;
+    const withEditorStyles = injectAiHtmlEditorStyles(mergedHero, textPrefs, {
+      show: showLogo,
+      scalePct,
+    });
+    return DOMPurify.sanitize(withEditorStyles, AI_HTML_SRCDOC_PURIFY_CONFIG);
+  }, [
+    creative?.ai_html,
+    creative?.background_image_url,
+    backgroundImageUrl,
+    creativeId,
+    showHeader,
+    showDescription,
+    showCta,
+    showInstagramHandle,
+    aiHtmlLogoPrefsByCreative,
+    showLogo,
+  ]);
+
+  // Reset iframeReady when ai_html, hero image, or injected editor CSS changes (iframe srcDoc will reload)
   useEffect(() => {
     if (creative?.ai_html) iframeReady.current = false;
-  }, [creative?.ai_html]);
+  }, [
+    creative?.ai_html,
+    creative?.background_image_url,
+    backgroundImageUrl,
+    aiHtmlTextLayoutKey,
+    aiHtmlLogoEditorKey,
+  ]);
 
-  // Live preview: direct DOM manipulation in iframe (only after iframe has loaded)
+  // Live preview: direct DOM manipulation in iframe for text only (logo uses injected CSS in srcDoc)
   useEffect(() => {
     const iframe = aiHtmlIframeRef.current;
     if (!iframe?.contentDocument || !iframeReady.current) return;
@@ -564,11 +681,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     if (headline) headline.textContent = headerText;
     if (subheading) subheading.textContent = descriptionText;
     if (cta) cta.textContent = ctaText;
-    if (creativeId && creative?.ai_html) {
-      const p = aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS;
-      applyAiHtmlLogoInDocument(doc, p);
-    }
-  }, [headerText, descriptionText, ctaText, creative?.ai_html, creativeId, aiHtmlLogoPrefsByCreative]);
+  }, [headerText, descriptionText, ctaText, creative?.ai_html, creativeId]);
   
   // Debug: log brand colors
   if (import.meta.env.DEV) {
@@ -934,6 +1047,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     showDescription,
     showCta,
     showLogo,
+    showInstagramHandle,
   });
 
   // Helper function to restore a snapshot
@@ -959,6 +1073,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setShowDescription(snapshot.showDescription);
     setShowCta(snapshot.showCta);
     setShowLogo(snapshot.showLogo);
+    setShowInstagramHandle(snapshot.showInstagramHandle);
   };
 
   // Simple function to add current state to history
@@ -1060,6 +1175,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setShowDescription(data.show_description ?? true);
     setShowCta(data.show_cta ?? true);
     setShowLogo(data.show_logo ?? false);
+    setShowInstagramHandle(data.show_instagram_handle ?? true);
     
     // Set color state — use template's default textColor as fallback (e.g. white for generic templates)
     const tmpl = getTemplateById(data.layout_type);
@@ -1108,6 +1224,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       showDescription: data.show_description ?? true,
       showCta: data.show_cta,
       showLogo: data.show_logo,
+      showInstagramHandle: data.show_instagram_handle ?? true,
       headerColor: data.header_color || defaultHeaderColor,
       descriptionColor: data.description_color || defaultDescColor,
       ctaTextColor: data.cta_text_color || "#FFFFFF",
@@ -1196,6 +1313,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           show_description,
           show_cta,
           show_logo,
+          show_instagram_handle,
           brand_logo_url,
           font_family,
           header_color,
@@ -1242,6 +1360,24 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           .select(baseSelect)
           .eq('id', creativeId)
           .single());
+      }
+
+      if (error && typeof error.message === 'string' && isMissingCreativesInstagramColumnError(error.message)) {
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Missing show_instagram_handle column, retrying without it:', error.message);
+        }
+        const legacySelect = extendedSelect.replace(/\s*,\s*show_instagram_handle\s*/i, '').replace(
+          /\s*show_instagram_handle\s*,/i,
+          '',
+        );
+        ({ data, error } = await supabase
+          .from('creatives')
+          .select(legacySelect)
+          .eq('id', creativeId)
+          .single());
+        if (data && data.show_instagram_handle === undefined) {
+          (data as { show_instagram_handle?: boolean }).show_instagram_handle = true;
+        }
       }
 
       if (error) throw error;
@@ -1473,32 +1609,58 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         image_offsets: Object.keys(imageCropOffsets).length > 0 ? imageCropOffsets : existingVariants.image_offsets,
       };
 
+      const heroUrlForAiMerge = usePublicRenderer
+        ? null
+        : (backgroundImageUrl ?? creative?.background_image_url ?? null);
+      const aiHtmlWithHero =
+        !usePublicRenderer &&
+        typeof creative?.ai_html === 'string' &&
+        creative.ai_html.trim() !== ''
+          ? applyHeroImageToAiHtml(creative.ai_html, heroUrlForAiMerge)
+          : undefined;
+
       // Save creative (on-image text only)
-      const { error: creativeError } = await supabase
+      const creativeUpdatePayload: Record<string, unknown> = {
+        header_text: headerText,
+        description_text: descriptionText,
+        cta_text: ctaText,
+        caption_text: socialCopyText,
+        cta_bg_color: isPublicCreative ? publicPrimary : ctaBgColor,
+        background_image_url: usePublicRenderer
+          ? (needsBeforeAfter ? (creative as any).background_image_url : (publicImage || (creative as any).background_image_url))
+          : (backgroundImageUrl ?? (creative as any).background_image_url ?? null),
+        image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
+        image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
+        background_variants: updatedVariants,
+        show_header: showHeader,
+        show_description: showDescription,
+        show_cta: showCta,
+        show_logo: showLogo,
+        show_instagram_handle: showInstagramHandle,
+        header_color: headerColor,
+        description_color: descriptionColor,
+        cta_text_color: ctaTextColor,
+        ...(aiHtmlWithHero !== undefined ? { ai_html: aiHtmlWithHero } : {}),
+        updated_at: new Date().toISOString(),
+      };
+
+      let { error: creativeError } = await supabase
         .from('creatives')
-        .update({
-          header_text: headerText,
-          description_text: descriptionText,
-          cta_text: ctaText,
-          caption_text: socialCopyText,
-          cta_bg_color: isPublicCreative ? publicPrimary : ctaBgColor,
-          background_image_url: usePublicRenderer 
-            ? (needsBeforeAfter ? (creative as any).background_image_url : (publicImage || (creative as any).background_image_url))
-            : (backgroundImageUrl ?? (creative as any).background_image_url ?? null),
-          image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
-          image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
-          background_variants: updatedVariants,
-          show_header: showHeader,
-          show_description: showDescription,
-          show_cta: showCta,
-          show_logo: showLogo,
-          header_color: headerColor,
-          description_color: descriptionColor,
-          cta_text_color: ctaTextColor,
-          updated_at: new Date().toISOString(),
-        } as any)
+        .update(creativeUpdatePayload as any)
         .eq('id', creativeId)
         .eq('campaign_id', campaign?.id);
+
+      if (creativeError && isMissingCreativesInstagramColumnError(creativeError.message)) {
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Retrying save without show_instagram_handle:', creativeError.message);
+        }
+        const { show_instagram_handle: _omitIg, ...payloadWithoutIg } = creativeUpdatePayload;
+        ({ error: creativeError } = await supabase
+          .from('creatives')
+          .update(payloadWithoutIg as any)
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id));
+      }
 
       if (creativeError) throw creativeError;
 
@@ -1508,6 +1670,20 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         try {
           const { data: { session } } = await supabase.auth.getSession();
           if (session) {
+            const idForIndexedCreative = creative?.id ?? creativeId;
+            const postIndexForAi =
+              idForIndexedCreative && campaignCreatives.length > 0
+                ? campaignCreatives.findIndex((c) => c.id === idForIndexedCreative)
+                : -1;
+            const aiPostNumber = postIndexForAi >= 0 ? postIndexForAi + 1 : 1;
+            const rowForLayout =
+              (idForIndexedCreative
+                ? campaignCreatives.find((c) => c.id === idForIndexedCreative)
+                : null) ?? creative;
+            const layoutTypeForAi =
+              typeof rowForLayout?.layout_type === 'string'
+                ? rowForLayout.layout_type.trim() || undefined
+                : undefined;
             const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
             const res = await fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
               method: 'POST',
@@ -1525,7 +1701,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   tone: brandSettings.tone ?? undefined,
                   logo_url: brandSettings.logo_url ?? undefined,
                   instagram_handle: brandSettings.instagram_handle ?? undefined,
-                  location: brandSettings.location ?? undefined,
                 },
                 campaignData: {
                   campaign_name: campaign.title,
@@ -1534,15 +1709,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   subheading: descriptionText,
                   cta_text: ctaText,
                 },
-                postNumber: 1,
+                postNumber: aiPostNumber,
                 workspaceId: currentWorkspace?.id,
+                layout_type: layoutTypeForAi,
+                creative_direction:
+                  typeof campaign?.creative_direction === 'string'
+                    ? campaign.creative_direction.trim() || undefined
+                    : undefined,
               }),
             });
             const data = await res.json();
             if (res.ok && data.success && typeof data.html === 'string') {
+              const nextAiHtml = usePublicRenderer
+                ? data.html
+                : applyHeroImageToAiHtml(data.html, heroUrlForAiMerge);
               await supabase
                 .from('creatives')
-                .update({ ai_html: data.html })
+                .update({ ai_html: nextAiHtml })
                 .eq('id', creativeId)
                 .eq('campaign_id', campaign.id);
             }
@@ -2006,6 +2189,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           show_description: initial.showDescription,
           show_cta: initial.showCta,
           show_logo: initial.showLogo,
+          show_instagram_handle: initial.showInstagramHandle,
           header_color: initial.headerColor,
           description_color: initial.descriptionColor,
           cta_text_color: initial.ctaTextColor,
@@ -2040,6 +2224,18 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         }
         delete resetPayload.airdrop_ignore_color;
         delete resetPayload.airdrop_accept_color;
+        ({ error } = await supabase
+          .from('creatives')
+          .update(resetPayload as any)
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id));
+      }
+
+      if (error && isMissingCreativesInstagramColumnError(error.message)) {
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Retrying reset without show_instagram_handle:', error.message);
+        }
+        delete resetPayload.show_instagram_handle;
         ({ error } = await supabase
           .from('creatives')
           .update(resetPayload as any)
@@ -2086,6 +2282,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           show_description: initial.showDescription,
           show_cta: initial.showCta,
           show_logo: initial.showLogo,
+          show_instagram_handle: initial.showInstagramHandle,
           header_color: initial.headerColor,
           description_color: initial.descriptionColor,
           cta_text_color: initial.ctaTextColor,
@@ -2131,6 +2328,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setShowDescription(initial.showDescription);
       setShowCta(initial.showCta);
       setShowLogo(initial.showLogo);
+      setShowInstagramHandle(initial.showInstagramHandle);
       setHeaderColor(initial.headerColor);
       setDescriptionColor(initial.descriptionColor);
       setCtaTextColor(initial.ctaTextColor);
@@ -2690,6 +2888,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     showDescription,
     showCta,
     showLogo,
+    showInstagramHandle,
   ]);
 
   const handleEnhanceText = async (fieldType: 'header' | 'social_copy') => {
@@ -2902,6 +3101,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
   const usePublicRenderer = isDraft || isPublicCreative;
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const raw = creative?.ai_html;
+    const aiHtmlFirst100 = typeof raw === 'string' ? raw.slice(0, 100) : raw;
+    const showAiHtmlPanel = !isDraft && !!creative?.ai_html && !usePublicRenderer && !!creativeId;
+    console.log('[CreativeEditor] AI creative (HTML) panel gate', {
+      aiHtmlFirst100,
+      showAiHtmlPanel,
+      gate: {
+        notDraft: !isDraft,
+        hasAiHtml: !!creative?.ai_html,
+        notPublicRenderer: !usePublicRenderer,
+        hasCreativeId: !!creativeId,
+      },
+    });
+  }, [creative?.ai_html, creative, isDraft, usePublicRenderer, creativeId]);
   
   // Safety: positioning mode is only implemented for public/SVG templates.
   // If the user navigates to a layer/JSON template, make sure we exit positioning mode.
@@ -3001,6 +3217,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         show_description: showDescription,
         show_cta: showCta,
         show_logo: showLogo,
+        show_instagram_handle: showInstagramHandle,
         header_color: headerColor,
         description_color: descriptionColor,
         cta_text_color: ctaTextColor,
@@ -3063,14 +3280,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 navigate(`/workspaces/${workspaceId}/campaigns/${campaignId}/creatives/${c.id}`);
               }
             },
-            thumbnail: publicThumb || (
+            thumbnail: publicThumb || (c.ai_html ? (
+              <div style={{ width: '1080px', height: '1350px', position: 'relative' }}>
+                <iframe
+                  srcDoc={DOMPurify.sanitize(c.ai_html, AI_HTML_SRCDOC_PURIFY_CONFIG)}
+                  title={`Creative ${idx + 1} thumbnail`}
+                  sandbox="allow-same-origin"
+                  style={{ width: '1080px', height: '1350px', border: 'none' }}
+                />
+              </div>
+            ) : (
               <UnifiedCreativeRenderer
                 creative={{ ...c, content_text: '' } as Creative}
                 brandLogoUrl={brandSettings?.logo_url}
                 campaign={campaign}
                 brandSettings={brandSettings}
               />
-            ),
+            )),
           };
         })
       : previewCreative
@@ -3080,7 +3306,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             isActive: true,
             label: "Current creative",
             onSelect: () => {},
-            thumbnail: (
+            thumbnail: previewCreative.ai_html ? (
+              <div style={{ width: '1080px', height: '1350px', position: 'relative' }}>
+                <iframe
+                  srcDoc={DOMPurify.sanitize(previewCreative.ai_html, AI_HTML_SRCDOC_PURIFY_CONFIG)}
+                  title="Current creative thumbnail"
+                  sandbox="allow-same-origin"
+                  style={{ width: '1080px', height: '1350px', border: 'none' }}
+                />
+              </div>
+            ) : (
               <UnifiedCreativeRenderer
                 creative={previewCreative}
                 brandLogoUrl={resolvedBrandLogoUrl}
@@ -3479,60 +3714,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     </div>
                   </div>
 
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm">Show Logo</Label>
-                      <Switch id="show-logo" checked={showLogo} onCheckedChange={setShowLogo} />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Logo Position</Label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {[
-                          { id: 'top-left', label: 'Top Left' },
-                          { id: 'top-right', label: 'Top Right' },
-                          { id: 'bottom-left', label: 'Bottom Left' },
-                          { id: 'bottom-right', label: 'Bottom Right' },
-                        ].map((option) => (
-                          <Button
-                            key={option.id}
-                            type="button"
-                            variant={logoPosition === option.id ? 'secondary' : 'outline'}
-                            className="justify-center"
-                            disabled={!showLogo}
-                            onClick={() => handleLogoPositionChange(option.id as any)}
-                          >
-                            {option.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Logo Size</Label>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          disabled={!showLogo || logoSize <= 0.5}
-                          onClick={() => handleLogoSizeChange(logoSize - 0.1)}
-                        >
-                          <ChevronDown className="h-4 w-4" />
-                        </Button>
-                        <div className="flex-1 text-center font-medium">{Math.round(logoSize * 100)}%</div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          disabled={!showLogo || logoSize >= 2.0}
-                          onClick={() => handleLogoSizeChange(logoSize + 0.1)}
-                        >
-                          <ChevronUp className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm">Show Logo</Label>
+                    <Switch id="show-logo" checked={showLogo} onCheckedChange={setShowLogo} />
                   </div>
+
+                  {!creative?.ai_html && (
+                    <div className="space-y-3">
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Logo Position</Label>
+                        <div className="grid grid-cols-2 gap-2">
+                          {[
+                            { id: 'top-left', label: 'Top Left' },
+                            { id: 'top-right', label: 'Top Right' },
+                            { id: 'bottom-left', label: 'Bottom Left' },
+                            { id: 'bottom-right', label: 'Bottom Right' },
+                          ].map((option) => (
+                            <Button
+                              key={option.id}
+                              type="button"
+                              variant={logoPosition === option.id ? 'secondary' : 'outline'}
+                              className="justify-center"
+                              disabled={!showLogo}
+                              onClick={() => handleLogoPositionChange(option.id as any)}
+                            >
+                              {option.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label className="text-sm font-medium">Logo Size</Label>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            disabled={!showLogo || logoSize <= 0.5}
+                            onClick={() => handleLogoSizeChange(logoSize - 0.1)}
+                          >
+                            <ChevronDown className="h-4 w-4" />
+                          </Button>
+                          <div className="flex-1 text-center font-medium">{Math.round(logoSize * 100)}%</div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            disabled={!showLogo || logoSize >= 2.0}
+                            onClick={() => handleLogoSizeChange(logoSize + 0.1)}
+                          >
+                            <ChevronUp className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {!isDraft && creative?.ai_html && !usePublicRenderer && creativeId && (
                     <>
@@ -3542,40 +3779,65 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           AI creative (HTML)
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          Requires <code className="text-[10px]">data-field=&quot;logo&quot;</code> in the HTML. Regenerate the creative if controls do nothing.
+                          Use <span className="font-semibold text-foreground">Show Logo</span> above for visibility (saved with the creative). Logo scale applies when the HTML includes{' '}
+                          <code className="text-[10px]">data-field=&quot;logo&quot;</code>. Text needs{' '}
+                          <code className="text-[10px]">headline</code>, <code className="text-[10px]">subheading</code>,{' '}
+                          <code className="text-[10px]">cta</code>, <code className="text-[10px]">instagram</code>. Regenerate if controls do nothing.
                         </p>
-                        <div className="flex items-center justify-between">
-                          <Label className="text-sm">Show logo on canvas</Label>
-                          <Switch
-                            id="ai-html-show-logo"
-                            checked={(aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS).visible}
-                            onCheckedChange={(v) => {
-                              setAiHtmlLogoPrefsByCreative((prev) => {
-                                const cur = prev[creativeId] ?? { ...DEFAULT_AI_HTML_LOGO_PREFS };
-                                return { ...prev, [creativeId]: { ...cur, visible: v } };
-                              });
-                            }}
-                          />
-                        </div>
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
-                            <Label className="text-sm">Logo size</Label>
+                            <Label className="text-sm">Logo size (AI canvas)</Label>
                             <span className="text-xs text-muted-foreground tabular-nums">
-                              {(aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS).scalePct}%
+                              {(aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT)}%
                             </span>
                           </div>
                           <Slider
                             min={50}
                             max={150}
                             step={1}
-                            value={[(aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS).scalePct]}
+                            value={[(aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT)]}
                             onValueChange={(vals) => {
-                              const scalePct = vals[0] ?? 100;
-                              setAiHtmlLogoPrefsByCreative((prev) => {
-                                const cur = prev[creativeId] ?? { ...DEFAULT_AI_HTML_LOGO_PREFS };
-                                return { ...prev, [creativeId]: { ...cur, scalePct } };
-                              });
+                              const scalePct = vals[0] ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT;
+                              setAiHtmlLogoPrefsByCreative((prev) => ({
+                                ...prev,
+                                [creativeId]: { scalePct },
+                              }));
                             }}
+                          />
+                        </div>
+                        <p className="text-xs font-medium text-muted-foreground">
+                          Text on canvas (same as Text tab)
+                        </p>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-sm">Show headline</Label>
+                          <Switch
+                            id="ai-html-show-headline"
+                            checked={showHeader}
+                            onCheckedChange={setShowHeader}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-sm">Show subheading</Label>
+                          <Switch
+                            id="ai-html-show-subheading"
+                            checked={showDescription}
+                            onCheckedChange={setShowDescription}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-sm">Show CTA</Label>
+                          <Switch
+                            id="ai-html-show-cta"
+                            checked={showCta}
+                            onCheckedChange={setShowCta}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <Label className="text-sm">Show Instagram handle</Label>
+                          <Switch
+                            id="ai-html-show-instagram"
+                            checked={showInstagramHandle}
+                            onCheckedChange={setShowInstagramHandle}
                           />
                         </div>
                       </div>
@@ -4030,7 +4292,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
               {!isDraft && creative?.ai_html ? (
                 <iframe
                   ref={aiHtmlIframeRef}
-                  srcDoc={DOMPurify.sanitize(creative.ai_html)}
+                  srcDoc={aiHtmlPreviewSrcDoc}
                   onLoad={() => {
                     iframeReady.current = true;
                     // Apply initial values via direct DOM manipulation
@@ -4043,13 +4305,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     if (headline) headline.textContent = headerText;
                     if (subheading) subheading.textContent = descriptionText;
                     if (cta) cta.textContent = ctaText;
-                    if (creativeId) {
-                      const p = aiHtmlLogoPrefsByCreative[creativeId] ?? DEFAULT_AI_HTML_LOGO_PREFS;
-                      applyAiHtmlLogoInDocument(doc, p);
-                    }
                   }}
                   title="Creative preview"
-                  sandbox="allow-same-origin"
+                  sandbox="allow-same-origin allow-scripts"
                   style={{
                     width: '1080px',
                     height: `${canvasHeight}px`,

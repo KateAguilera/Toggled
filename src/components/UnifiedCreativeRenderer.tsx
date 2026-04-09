@@ -10,11 +10,13 @@
  * - V1 templates render unchanged (backwards compatible)
  */
 
+import DOMPurify from 'dompurify';
 import { CreativeRenderer } from './CreativeRenderer/CreativeRenderer';
 import { SVGTemplateRenderer } from './SVGTemplateRenderer';
 import { getTemplateById, CreativeTemplate } from '@/config/creativeTemplates';
 import { getSVGTemplate, SVGTemplate } from '@/config/svgTemplates';
 import { applyBrandToTemplate } from '@/utils/branding';
+import { AI_HTML_SRCDOC_PURIFY_CONFIG } from '@/lib/ai-html-purify-config';
 import type { BrandSettings as BrandSettingsV2 } from '@/types/campaign';
 import type { Database } from '@/integrations/supabase/types';
 
@@ -41,6 +43,8 @@ interface Creative {
   description_font_size: number | null;
   cta_font_size: number | null;
   font_family: string | null;
+  /** Full HTML from generate-creative-ai; when set, layout_type is a prose brief only — render HTML, not SVG/json template. */
+  ai_html?: string | null;
 }
 
 type Campaign = Database['public']['Tables']['campaigns']['Row'];
@@ -127,8 +131,27 @@ export function UnifiedCreativeRenderer({
   // Check if this is a v2 campaign
   const isV2Campaign = campaign?.templates_version === 'v2';
   const brandV2 = getBrandSettingsV2();
-  
-  // Try SVG template first (new system)
+
+  const aiHtml =
+    typeof creative.ai_html === 'string' ? creative.ai_html.trim() : '';
+  if (aiHtml) {
+    return (
+      <div
+        className={`relative overflow-hidden ${className}`}
+        style={{ width: '1080px', height: '1350px' }}
+      >
+        <iframe
+          title="AI-generated creative"
+          srcDoc={DOMPurify.sanitize(aiHtml, AI_HTML_SRCDOC_PURIFY_CONFIG)}
+          sandbox="allow-same-origin"
+          className="block"
+          style={{ width: '1080px', height: '1350px', border: 'none' }}
+        />
+      </div>
+    );
+  }
+
+  // Try SVG template first (new system) — layout_type must be a registered template id
   const svgTemplate = getSVGTemplate(creative.layout_type);
   
   if (svgTemplate) {

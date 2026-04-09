@@ -7,6 +7,11 @@ import {
   validateUUID,
   errorResponse,
 } from '../_shared/auth-utils.ts';
+import { applyHeroImageToAiHtml } from '../_shared/apply-hero-to-ai-html.ts';
+import {
+  creativeRowToAiHtmlStylePrefs,
+  injectAiHtmlEditorStyles,
+} from '../_shared/inject-ai-html-editor-styles.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -34,6 +39,12 @@ Deno.serve(async (req) => {
       throw new Error('Creative has no ai_html to export. Generate the AI preview first.');
     }
 
+    const mergedHero = applyHeroImageToAiHtml(aiHtml, creative.background_image_url);
+    const htmlForExport = injectAiHtmlEditorStyles(
+      mergedHero,
+      creativeRowToAiHtmlStylePrefs(creative),
+    );
+
     const hctiUserId = Deno.env.get('HCTI_USER_ID') ?? Deno.env.get('HCTI_ID');
     const hctiApiKey = Deno.env.get('HCTI_API_KEY');
 
@@ -50,7 +61,7 @@ Deno.serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        html: aiHtml,
+        html: htmlForExport,
         viewport_width: 1080,
         viewport_height: 1350,
       }),

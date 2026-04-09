@@ -9,6 +9,13 @@ export interface CampaignDefinitionCreative {
   defaultDescription: string;
   defaultCta: string;
   defaultContent?: string;
+  /** Optional image tag order for this creative; overrides campaign-title tag ordering in generate-campaign. */
+  preferred_tags?: string[];
+  /**
+   * When set to 1 or 2, generate-campaign picks that many images from the pool without parsing `layout_type`.
+   * 1 → `background_image_url` only; 2 → `image_a_url` + `image_b_url`.
+   */
+  image_slots?: 1 | 2;
 }
 
 export interface CampaignDefinition {
@@ -20,6 +27,7 @@ export interface CampaignDefinition {
   priority: number;
   creatives: CampaignDefinitionCreative[];
   ai_prompt: string;
+  creative_direction?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -89,7 +97,7 @@ function isCampaignDefinitionActive(activeWindow: string | null, now = new Date(
 export async function fetchCampaignDefinitions(): Promise<CampaignDefinition[]> {
   const { data, error } = await supabase
     .from("campaign_definitions")
-    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, created_at, updated_at")
+    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, created_at, updated_at")
     .order("priority", { ascending: false })
     .order("title", { ascending: true });
 
@@ -103,7 +111,7 @@ export async function fetchCampaignDefinitions(): Promise<CampaignDefinition[]> 
 export async function fetchCampaignDefinitionBySlug(slug: string): Promise<CampaignDefinition | null> {
   const { data, error } = await supabase
     .from("campaign_definitions")
-    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, created_at, updated_at")
+    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, created_at, updated_at")
     .eq("id", slug)
     .maybeSingle();
 

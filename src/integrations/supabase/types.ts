@@ -317,6 +317,7 @@ export type Database = {
           category: string
           created_at: string
           creatives: Json
+          creative_direction: string | null
           description: string
           id: string
           priority: number
@@ -329,6 +330,7 @@ export type Database = {
           category: string
           created_at?: string
           creatives: Json
+          creative_direction?: string | null
           description: string
           id: string
           priority?: number
@@ -341,6 +343,7 @@ export type Database = {
           category?: string
           created_at?: string
           creatives?: Json
+          creative_direction?: string | null
           description?: string
           id?: string
           priority?: number
@@ -353,6 +356,7 @@ export type Database = {
         Row: {
           campaign_type: string | null
           created_at: string | null
+          creative_direction: string | null
           description: string | null
           id: string
           industry: string | null
@@ -367,6 +371,7 @@ export type Database = {
         Insert: {
           campaign_type?: string | null
           created_at?: string | null
+          creative_direction?: string | null
           description?: string | null
           id?: string
           industry?: string | null
@@ -381,6 +386,7 @@ export type Database = {
         Update: {
           campaign_type?: string | null
           created_at?: string | null
+          creative_direction?: string | null
           description?: string | null
           id?: string
           industry?: string | null
@@ -538,6 +544,7 @@ export type Database = {
           show_cta: boolean | null
           show_description: boolean | null
           show_header: boolean | null
+          show_instagram_handle: boolean | null
           show_logo: boolean | null
           strip_1: string | null
           strip_2: string | null
@@ -592,6 +599,7 @@ export type Database = {
           show_cta?: boolean | null
           show_description?: boolean | null
           show_header?: boolean | null
+          show_instagram_handle?: boolean | null
           show_logo?: boolean | null
           strip_1?: string | null
           strip_2?: string | null
@@ -646,6 +654,7 @@ export type Database = {
           show_cta?: boolean | null
           show_description?: boolean | null
           show_header?: boolean | null
+          show_instagram_handle?: boolean | null
           show_logo?: boolean | null
           strip_1?: string | null
           strip_2?: string | null

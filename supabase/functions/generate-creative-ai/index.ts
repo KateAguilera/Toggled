@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { selectPhotosForCampaign } from '../_shared/select-photos-for-campaign.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -14,7 +15,6 @@ interface BrandProfile {
   tone?: string;
   logo_url?: string;
   instagram_handle?: string;
-  location?: string;
 }
 
 interface CampaignData {
@@ -29,66 +29,10 @@ interface RequestBody {
   brandProfile?: BrandProfile;
   campaignData?: CampaignData;
   postNumber?: number;
+  totalPosts?: number;
   workspaceId?: string;
-}
-
-const CAMPAIGN_TAG_PREFERENCES: { keywords: string[]; tags: string[] }[] = [
-  { keywords: ['easter', 'spring', 'pastel', 'floral'], tags: ['nail_set_pastel', 'lifestyle', 'nail_set'] },
-  { keywords: ['summer', 'bright', 'bold'], tags: ['nail_set_bold', 'lifestyle', 'nail_set'] },
-  { keywords: ['christmas', 'winter', 'dark', 'festive'], tags: ['nail_set_dark', 'lifestyle', 'nail_set'] },
-  { keywords: ['salon', 'interior', 'studio', 'space'], tags: ['salon_interior', 'lifestyle'] },
-  { keywords: ['new client', 'welcome', 'first', 'intro'], tags: ['lifestyle', 'nail_set_pastel', 'nail_set'] },
-  { keywords: ['birthday', 'milestone', 'celebration', 'anniversary'], tags: ['nail_set_bold', 'lifestyle', 'nail_set'] },
-];
-
-const DEFAULT_TAG_PREFERENCE = ['nail_set', 'lifestyle', 'nail_set_pastel'];
-
-function selectPhotosForCampaign(
-  images: string[],
-  imageTags: string[] | null | undefined,
-  campaignName: string
-): string[] {
-  const nameLower = campaignName.toLowerCase();
-  const pairs: { url: string; tag: string }[] = images.map((url, i) => {
-    const tags = Array.isArray(imageTags) ? imageTags : [];
-    const tag = (tags[i] ?? 'lifestyle').toLowerCase();
-    return { url, tag };
-  }).filter((p) => p.tag !== 'logo_or_ad');
-
-  if (pairs.length === 0) return [];
-
-  const preferredTags = (() => {
-    for (const { keywords, tags } of CAMPAIGN_TAG_PREFERENCES) {
-      if (keywords.some((kw) => nameLower.includes(kw))) return tags;
-    }
-    return DEFAULT_TAG_PREFERENCE;
-  })();
-
-  const selected: string[] = [];
-  const used = new Set<string>();
-
-  for (const tag of preferredTags) {
-    for (const { url, tag: pTag } of pairs) {
-      if (selected.length >= 3) break;
-      if (used.has(url)) continue;
-      if (pTag === tag) {
-        selected.push(url);
-        used.add(url);
-      }
-    }
-  }
-
-  if (selected.length < 3) {
-    for (const { url } of pairs) {
-      if (selected.length >= 3) break;
-      if (!used.has(url)) {
-        selected.push(url);
-        used.add(url);
-      }
-    }
-  }
-
-  return selected.slice(0, 3);
+  creative_direction?: string;
+  layout_type?: string;
 }
 
 Deno.serve(async (req) => {
@@ -117,6 +61,14 @@ Deno.serve(async (req) => {
     const brandProfile = body.brandProfile ?? {};
     const campaignData = body.campaignData ?? {};
     const workspaceId = body.workspaceId ?? '';
+    const creativeDirection =
+      typeof body.creative_direction === 'string'
+        ? body.creative_direction.trim()
+        : '';
+    const layoutType =
+      typeof body.layout_type === 'string'
+        ? body.layout_type.trim()
+        : '';
 
     const brandName = brandProfile.name ?? 'Brand';
     const logoUrl = brandProfile.logo_url ?? null;
@@ -126,7 +78,6 @@ Deno.serve(async (req) => {
     const tone = (brandProfile.tone ?? brandProfile.brand_vibe ?? '').toLowerCase();
     const isLuxury = tone.includes('luxury');
     const instagramHandle = brandProfile.instagram_handle ?? '';
-    const location = brandProfile.location ?? '';
     const fontFamily = brandProfile.font_family ?? brandProfile.font_preference ?? '';
     const campaignName = campaignData.campaign_name ?? 'Campaign';
     const headline = campaignData.headline ?? 'Your Headline';
@@ -149,6 +100,11 @@ Deno.serve(async (req) => {
     }
 
     const postNumber = body.postNumber ?? 1;
+    const rawTotalPosts = body.totalPosts;
+    const totalPosts =
+      typeof rawTotalPosts === 'number' && Number.isFinite(rawTotalPosts) && rawTotalPosts >= 1
+        ? Math.floor(rawTotalPosts)
+        : 3;
 
     const hasLogo = Boolean(logoUrl && String(logoUrl).trim());
     const logoInstruction = hasLogo
@@ -160,8 +116,12 @@ Deno.serve(async (req) => {
         ? `- Photo URLs (use as full bleed or featured images): ${photoUrls.map((u, i) => `photo_urls[${i}]=${u}`).join(', ')} — Use these in layouts. If no images available, fall back to brand colour backgrounds.`
         : '- Photo URLs: none — Use brand colour backgrounds for imagery.';
 
+    const layoutInstructionLine = layoutType
+      ? `This is Post ${postNumber} of ${totalPosts} — apply the LAYOUT TYPE compositional brief in the system prompt as the primary layout for this post.`
+      : `This is Post ${postNumber} of ${totalPosts} — apply the layout for Post ${postNumber} as specified in the system prompt.`;
+
     const userMessage = `Design an Instagram post (1080x1350px) with these exact brand and campaign details.
-This is Post ${postNumber} of 3 — apply the layout for Post ${postNumber} as specified in the system prompt.
+${layoutInstructionLine}
 
 BRAND:
 - Name: ${brandName}
@@ -169,10 +129,9 @@ ${logoInstruction}
 - Primary colour: ${primaryColor} — ${isLuxury ? 'accent only (CTA, underlines, small details). NEVER as background or full-panel fill.' : 'use as the dominant background or key accent'}
 - Secondary colour: ${secondaryColor} — ${isLuxury ? 'accent only unless neutral.' : 'use for supporting elements'}
 - Brand tone: ${brandVibe}
-${fontFamily ? `- Font: ${fontFamily} — use this font family for headlines on all 3 posts. Never switch fonts between posts.` : '- Font: not specified — pick ONE Google Font that matches the brand vibe and use it consistently across all 3 posts.'}
+${fontFamily ? `- Font: ${fontFamily} — use this font family for headlines on all ${totalPosts} posts. Never switch fonts between posts.` : `- Font: not specified — pick ONE Google Font that matches the brand vibe and use it consistently across all ${totalPosts} posts.`}
 ${photoUrlsSection}
-${instagramHandle ? `- Instagram: ${instagramHandle} — include bottom right` : ''}
-${location ? `- Location: ${location} — include bottom left` : ''}
+${instagramHandle ? `- Instagram: ${instagramHandle} — bottom right; mark that element with data-field="instagram" (see system prompt).` : ''}
 
 CAMPAIGN:
 - Campaign name: ${campaignName}
@@ -224,37 +183,80 @@ TYPOGRAPHY (luxury):
 - Subtext should be minimal and understated — let headlines do the work.
 ` : '';
 
+    const creativeDirectionBlock = creativeDirection
+      ? `
+
+CAMPAIGN CREATIVE DIRECTION (composition and mood only):
+${creativeDirection}
+
+Rules for this block:
+- Apply this to composition, energy, density of graphics, and editorial mood only.
+- Do NOT change brand colours, fonts, logo rules, or hex values given in the user message.
+- Photos from photo_urls / hero imagery must remain the dominant visual; do not replace imagery with flat colour fields to achieve this mood.
+`
+      : '';
+
+    const postNumberPhotoFallbackLine = `If no photo_urls available, use ${isLuxury ? 'dark/neutral backgrounds (#000, #111, #f5f2ee) only — never brand colour as background' : 'brand colour backgrounds instead of photos'}.`;
+
+    const postNumberLayoutRules = isLuxury
+      ? `- Post 1: Full bleed photo (use photo_urls[0] if provided), dark gradient overlay from bottom, large editorial headline over image. Dark/neutral background if no photo.
+- Post 2: Full bleed photo (use photo_urls[1] if provided) covering the entire canvas. A semi-transparent overlay panel anchored to the bottom third of the image — not full width, more like a floating frosted or dark tinted card — containing the headline, subheading and CTA. The photo dominates. No solid colour blocks taking up large sections of the canvas.
+- Post 3: Full bleed photo (use photo_urls[2] or photo_urls[0] if provided) covering the entire canvas. Soft gradient overlay rising from the bottom 40% — dark/moody for premium_luxury and bold_striking vibes. Headline and CTA sit in the gradient area. Feels editorial. No circular cropped images, no split sections, no large solid colour blocks.`
+      : `- Post 1: Full bleed photo (use photo_urls[0] if provided) covering entire canvas. Dark gradient overlay from bottom 60%. Large editorial headline bottom left over gradient. Logo top left. Handle bottom right.
+- Post 2: Full bleed photo (use photo_urls[1] if provided) covering the entire canvas. A semi-transparent overlay panel anchored to the bottom third of the image — not full width, more like a floating frosted or dark tinted card — containing the headline, subheading and CTA. The photo dominates. No solid colour blocks taking up large sections of the canvas.
+- Post 3: Full bleed photo (use photo_urls[2] or photo_urls[0] if provided) covering the entire canvas. Soft gradient overlay rising from the bottom 40% — light/cream for soft_feminine and clean_minimal vibes, dark/moody for premium_luxury and bold_striking vibes. Headline and CTA sit in the gradient area. Feels editorial. No circular cropped images, no split sections, no large solid colour blocks.`;
+
+    const postNumberLayoutBlock = `LAYOUT BY POST NUMBER (apply the one matching the post number in the user message):
+${postNumberLayoutRules}
+${postNumberPhotoFallbackLine}`;
+
+    const layoutCohesionOverride = layoutType
+      ? `
+
+PER-POST LAYOUT OVERRIDE:
+When the LAYOUT TYPE brief above applies to this post, composition and structure may differ from other posts in the same campaign; still keep font family, logo treatment, and CTA button style consistent with the TYPOGRAPHY and STRICT RULES sections.
+`
+      : '';
+
+    const layoutTypePrimaryBlock = layoutType
+      ? `LAYOUT TYPE (primary compositional brief for this post):
+${layoutType}
+
+Rules for this layout brief:
+- This is the main compositional instruction for this frame (e.g. split vs full bleed, text placement, visual energy). Interpret it together with CAMPAIGN CREATIVE DIRECTION (if any) below and BRAND VIBE RULES in the user message.
+- Brand colours, fonts, logo rules, and hex values from the user message take precedence where they conflict with purely decorative choices implied by this brief.
+- Photography from photo_urls / hero imagery must remain the dominant visual; this brief directs composition only — do not replace imagery with flat colour fields to satisfy the brief.
+${layoutCohesionOverride}`
+      : '';
+
+    const layoutSection = layoutType ? layoutTypePrimaryBlock : postNumberLayoutBlock;
+
     const systemPrompt = `You are a Shoreditch creative agency designer. Your job is to generate a single self-contained HTML/CSS file that renders a pixel-perfect 1080x1350px Instagram post.
 ${luxuryBlock}
 
-LAYOUT BY POST NUMBER (apply the one matching the post number in the user message):
-${isLuxury ? `- Post 1: Full bleed photo (use photo_urls[0] if provided), dark gradient overlay from bottom, large editorial headline over image. Dark/neutral background if no photo.
-- Post 2: Full bleed photo (use photo_urls[1] if provided) covering the entire canvas. A semi-transparent overlay panel anchored to the bottom third of the image — not full width, more like a floating frosted or dark tinted card — containing the headline, subheading and CTA. The photo dominates. No solid colour blocks taking up large sections of the canvas.
-- Post 3: Full bleed photo (use photo_urls[2] or photo_urls[0] if provided) covering the entire canvas. Soft gradient overlay rising from the bottom 40% — dark/moody for premium_luxury and bold_striking vibes. Headline and CTA sit in the gradient area. Feels editorial. No circular cropped images, no split sections, no large solid colour blocks.` : `- Post 1: Full bleed photo (use photo_urls[0] if provided) covering entire canvas. Dark gradient overlay from bottom 60%. Large editorial headline bottom left over gradient. Logo top left. Handle bottom right.
-- Post 2: Full bleed photo (use photo_urls[1] if provided) covering the entire canvas. A semi-transparent overlay panel anchored to the bottom third of the image — not full width, more like a floating frosted or dark tinted card — containing the headline, subheading and CTA. The photo dominates. No solid colour blocks taking up large sections of the canvas.
-- Post 3: Full bleed photo (use photo_urls[2] or photo_urls[0] if provided) covering the entire canvas. Soft gradient overlay rising from the bottom 40% — light/cream for soft_feminine and clean_minimal vibes, dark/moody for premium_luxury and bold_striking vibes. Headline and CTA sit in the gradient area. Feels editorial. No circular cropped images, no split sections, no large solid colour blocks.`}
-If no photo_urls available, use ${isLuxury ? 'dark/neutral backgrounds (#000, #111, #f5f2ee) only — never brand colour as background' : 'brand colour backgrounds instead of photos'}.
+${layoutSection}
+${creativeDirectionBlock}
 
 GENERAL RULE: Never fill more than 20% of the canvas with a flat solid colour block. All layouts should be photo-first. Colour enters through overlays, gradients, typography and SVG accents only.
 
 TYPOGRAPHY RULES:
 FONT CONSISTENCY:
-- All 3 posts for a brand must use the same font family
+- All ${totalPosts} posts for a brand must use the same font family
 - The font_family from brandProfile is the primary font — use it for headlines on all posts
-- If font_family is not provided, pick ONE Google Font that matches the brand vibe and use it consistently across all 3 posts
+- If font_family is not provided, pick ONE Google Font that matches the brand vibe and use it consistently across all ${totalPosts} posts
 - Never switch fonts between posts
-- Headline font must be identical on Post 1, Post 2 and Post 3
+- Headline font must be identical on every post from Post 1 through Post ${totalPosts}
 - Subheading and body can use a complementary weight of the same font family (e.g. light or regular if headline is bold)
 
 - Headlines: large, bold, lowercase, strong personality
 - Use mix of heavy and light font weights
 - Generous line height and letter spacing
 - Never centre everything — vary alignment
+- READABILITY AT 1080×1350: subheading (data-field="subheading") must use inline font-size 30px (line-height ~1.3–1.4). CTA (data-field="cta") label must be 24px with comfortable button padding (e.g. 14px 28px minimum). Do not use tiny body copy for subheading or CTA.
 
 ALWAYS INCLUDE:
 - Brand name/logo top left
-- Instagram handle bottom right
-- Location bottom left
+- If brand Instagram handle is provided in the user message: show it bottom right on a single element with data-field="instagram". If no handle provided, omit the Instagram line entirely (no placeholder).
 - CTA button or underlined text near bottom
 
 LOGO RULES:
@@ -271,9 +273,11 @@ STRICT RULES:
 
 DATA-FIELD ATTRIBUTES (required for live editing):
 - Wrap the logo element in a single container with data-field="logo" — either the <img> itself or a wrapper around the text wordmark (e.g. <div data-field="logo"><img ... /></div> or <div data-field="logo"><span>...</span></div>).
+- Primary full-bleed or main featured photo: one element MUST be marked data-field="hero". Prefer a single <img data-field="hero" ...> for the main photo. If the design uses background-image on a div for that photo, put data-field="hero" on that div and use inline background-image in its style. Never put data-field="hero" on the logo.
 - Wrap the headline text element with data-field="headline" (e.g. <h1 data-field="headline">...</h1>).
 - Wrap the subheading text element with data-field="subheading" (e.g. <p data-field="subheading">...</p>).
-- Wrap the CTA button text element with data-field="cta" (e.g. <span data-field="cta">...</span> or <button data-field="cta">...</button>).`;
+- Wrap the CTA button text element with data-field="cta" (e.g. <span data-field="cta">...</span> or <button data-field="cta">...</button>).
+- Bottom-right Instagram handle (when included): wrap that text in one element with data-field="instagram" (e.g. <span data-field="instagram">@handle</span>). Do not put data-field="instagram" on the logo.`;
 
     const htmlString = await callAnthropic({
       system: systemPrompt,
@@ -286,6 +290,18 @@ DATA-FIELD ATTRIBUTES (required for live editing):
       .replace(/^```\n?/, '')
       .replace(/\n?```$/g, '')
       .trim();
+
+    // Debug: verify data-field attributes in model output (Supabase function logs)
+    console.log('[generate-creative-ai] cleaned HTML length:', cleanedHtml.length);
+    console.log('[generate-creative-ai] data-field substring checks:', {
+      headline: cleanedHtml.includes('data-field="headline"'),
+      subheading: cleanedHtml.includes('data-field="subheading"'),
+      cta: cleanedHtml.includes('data-field="cta"'),
+      logo: cleanedHtml.includes('data-field="logo"'),
+      hero: cleanedHtml.includes('data-field="hero"'),
+      instagram: cleanedHtml.includes('data-field="instagram"'),
+    });
+    console.log('[generate-creative-ai] raw HTML:', cleanedHtml);
 
     return new Response(
       JSON.stringify({ success: true, html: cleanedHtml }),

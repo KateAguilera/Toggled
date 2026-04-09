@@ -62,7 +62,6 @@ export default function BrandDNA() {
   const [industry, setIndustry] = useState('');
   const [businessName, setBusinessName] = useState('');
   const [instagramHandle, setInstagramHandle] = useState('');
-  const [location, setLocation] = useState('');
 
   // Manual setup state
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -127,7 +126,6 @@ export default function BrandDNA() {
         setIndustry(settingsData.industry || '');
         setBusinessName(settingsData.business_name || '');
         setInstagramHandle(settingsData.instagram_handle || '');
-        setLocation(settingsData.location || '');
       }
 
       // Load brand assets
@@ -288,7 +286,7 @@ export default function BrandDNA() {
           industry: industry || null,
           business_name: businessName || null,
           instagram_handle: instagramHandle || null,
-          location: location || null,
+          location: null,
         }, { onConflict: 'workspace_id' });
 
       if (settingsError) throw settingsError;
@@ -376,7 +374,6 @@ export default function BrandDNA() {
       setIndustry('');
       setBusinessName('');
       setInstagramHandle('');
-      setLocation('');
 
       if (import.meta.env.DEV) {
         console.log('Calling generate-brand-dna edge function...');
@@ -396,7 +393,7 @@ export default function BrandDNA() {
         throw error;
       }
 
-      // Log raw response for debugging (new fields: brand_vibe, business_name, instagram_handle, location, tone_of_voice, font_family)
+      // Log raw response for debugging (new fields: brand_vibe, business_name, instagram_handle, tone_of_voice, font_family)
       console.log('=== generate-brand-dna RAW RESPONSE ===', data);
 
       if (import.meta.env.DEV) {
@@ -409,7 +406,6 @@ export default function BrandDNA() {
           brand_vibe: data?.brand_vibe,
           business_name: data?.business_name,
           instagram_handle: data?.instagram_handle,
-          location: data?.location,
           tone_of_voice: data?.tone_of_voice ?? data?.tone,
           font_family: data?.font_family,
           industry: data?.industry
@@ -421,7 +417,6 @@ export default function BrandDNA() {
         if (data.brand_vibe) setBrandVibe(data.brand_vibe);
         if (data.business_name) setBusinessName(data.business_name);
         if (data.instagram_handle) setInstagramHandle(data.instagram_handle);
-        if (data.location) setLocation(data.location);
         if (data.industry) setIndustry(data.industry);
         if (data.font_family) setFontPreference(data.font_family);
         if (data.primary_colour) setPrimaryColor(data.primary_colour);
@@ -646,21 +641,6 @@ export default function BrandDNA() {
                 placeholder="@bselfish"
                 value={instagramHandle}
                 onChange={(e) => setInstagramHandle(e.target.value)}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Location */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Location</CardTitle>
-              <CardDescription>City/area for copy (e.g. East London)</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Input
-                placeholder="East London"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
               />
             </CardContent>
           </Card>

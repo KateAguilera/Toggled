@@ -830,7 +830,6 @@ Return this exact JSON shape:
 {
   "business_name": "exact trading name",
   "instagram_handle": "@handle or null",
-  "location": "specific area/city e.g. East London, Shoreditch",
   "primary_colour": "most dominant brand hex",
   "secondary_colour": "second most used hex",
   "font_family": "single most used font name only",
@@ -858,7 +857,7 @@ Analyse the above and return the JSON object with exactly the fields specified. 
     } else if (brand_description) {
       prompt = `Brand description: "${brand_description}"
 
-Based on this, return the JSON object with exactly the fields specified. Infer what you can; use null for instagram_handle and location if unknown.`;
+Based on this, return the JSON object with exactly the fields specified. Infer what you can; use null for instagram_handle if unknown.`;
     } else {
       console.error('Missing both website_url and brand_description');
       throw new Error('Either website_url or brand_description is required');
@@ -933,7 +932,6 @@ Based on this, return the JSON object with exactly the fields specified. Infer w
         brand_vibe: validBrandVibes.includes(brandData.brand_vibe) ? brandData.brand_vibe : null,
         industry: validIndustries.includes(brandData.industry) ? brandData.industry : null,
         business_name: brandData.business_name || null,
-        location: brandData.location || null,
         primary_colour: primaryColour,
         secondary_colour: secondaryColour,
         font_family: fontFamily,
@@ -1006,7 +1004,7 @@ Based on this, return the JSON object with exactly the fields specified. Infer w
         industry: brandData.industry || null,
         business_name: brandData.business_name || null,
         instagram_handle: brandData.instagram_handle || null,
-        location: brandData.location || null,
+        location: null,
         logo_url: uploadedLogoUrls[0] || null,
         tone_of_voice: brandData.tone || null,
         audience: brandData.audience || null,

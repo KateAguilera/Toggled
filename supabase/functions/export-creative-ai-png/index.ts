@@ -11,6 +11,7 @@ import {
   creativeRowToAiHtmlStylePrefs,
   injectAiHtmlEditorStyles,
 } from '../_shared/inject-ai-html-editor-styles.ts';
+import { applyAiHtmlDataFieldPlainText } from '../_shared/apply-ai-html-plain-text-fields.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -60,10 +61,20 @@ Deno.serve(async (req) => {
     }
 
     const mergedHero = applyHeroImageToAiHtml(aiHtml, creative.background_image_url);
-    const htmlForExport = injectAiHtmlEditorStyles(
+    const withEditorStyles = injectAiHtmlEditorStyles(
       mergedHero,
       creativeRowToAiHtmlStylePrefs(creative),
+      {
+        headline: creative.header_color,
+        subheading: creative.description_color,
+        cta: creative.cta_text_color,
+      },
     );
+    const htmlForExport = applyAiHtmlDataFieldPlainText(withEditorStyles, {
+      header_text: creative.header_text,
+      description_text: creative.description_text,
+      cta_text: creative.cta_text,
+    });
 
     const hctiUserId = Deno.env.get('HCTI_USER_ID') ?? Deno.env.get('HCTI_ID');
     const hctiApiKey = Deno.env.get('HCTI_API_KEY');

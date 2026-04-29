@@ -3,6 +3,8 @@
  * Used by export-creative-ai-png. Omit logoScalePct or use 100 to skip logo scaling.
  */
 
+import { sanitizeColor } from './sanitize-color.ts';
+
 export interface AiHtmlEditorStylePrefs {
   showHeadline: boolean;
   showSubheading: boolean;
@@ -13,7 +15,13 @@ export interface AiHtmlEditorStylePrefs {
   logoScalePct?: number;
 }
 
-function buildStyleInner(prefs: AiHtmlEditorStylePrefs): string {
+export type AiHtmlTextColors = {
+  headline?: string | null;
+  subheading?: string | null;
+  cta?: string | null;
+};
+
+function buildStyleInner(prefs: AiHtmlEditorStylePrefs, textColors?: AiHtmlTextColors): string {
   const lines: string[] = [];
   if (!prefs.showHeadline) {
     lines.push('[data-field="headline"] { display: none !important; }');
@@ -45,13 +53,29 @@ function buildStyleInner(prefs: AiHtmlEditorStylePrefs): string {
       font-size: 24px !important;
       line-height: 1.25 !important;
     }`);
+  if (textColors?.headline && String(textColors.headline).trim()) {
+    const c = sanitizeColor(String(textColors.headline).trim(), '#111111');
+    lines.push(`[data-field="headline"] { color: ${c} !important; }`);
+  }
+  if (textColors?.subheading && String(textColors.subheading).trim()) {
+    const c = sanitizeColor(String(textColors.subheading).trim(), '#111111');
+    lines.push(`[data-field="subheading"] { color: ${c} !important; }`);
+  }
+  if (textColors?.cta && String(textColors.cta).trim()) {
+    const c = sanitizeColor(String(textColors.cta).trim(), '#111111');
+    lines.push(`[data-field="cta"] { color: ${c} !important; }`);
+  }
   return lines.join('\n    ');
 }
 
-export function injectAiHtmlEditorStyles(aiHtml: string, prefs: AiHtmlEditorStylePrefs): string {
+export function injectAiHtmlEditorStyles(
+  aiHtml: string,
+  prefs: AiHtmlEditorStylePrefs,
+  textColors?: AiHtmlTextColors,
+): string {
   const visibilityCSS = `
   <style>
-    ${buildStyleInner(prefs)}
+    ${buildStyleInner(prefs, textColors)}
   </style>
 `;
   const lower = aiHtml.toLowerCase();

@@ -3684,6 +3684,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     subheading: isActiveRow ? descriptionColor : (c.description_color ?? '#111111'),
                     cta: isActiveRow ? ctaTextColor : (c.cta_text_color ?? '#111111'),
                   },
+                  plainTextFields: {
+                    headline: (c as { header_text?: string | null }).header_text ?? '',
+                    subheading: (c as { description_text?: string | null }).description_text ?? '',
+                    cta: (c as { cta_text?: string | null }).cta_text ?? '',
+                  },
                 });
                 return (
                   <div style={{ width: "1080px", height: "1350px", position: "relative" }}>
@@ -3749,6 +3754,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                         headline: previewCreative.header_color ?? "#111111",
                         subheading: previewCreative.description_color ?? "#111111",
                         cta: previewCreative.cta_text_color ?? "#111111",
+                      },
+                      plainTextFields: {
+                        headline: previewCreative.header_text ?? "",
+                        subheading: previewCreative.description_text ?? "",
+                        cta: previewCreative.cta_text ?? "",
                       },
                     })}
                     title="Current creative thumbnail"

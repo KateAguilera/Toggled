@@ -3,12 +3,23 @@ import { supabase } from "@/integrations/supabase/client";
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-const EDGE_FUNCTION_BASE = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null;
 const IS_DEV = import.meta.env.DEV;
+// In local development we proxy `/functions/v1/*` via Vite (see `vite.config.ts`)
+// to avoid CORS issues when calling remote edge functions from localhost.
+const EDGE_FUNCTION_BASE = IS_DEV
+  ? "/functions/v1"
+  : (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null);
 
 const ERROR_MESSAGES = {
   missingEnv: "Supabase URL is not configured. Please set VITE_SUPABASE_URL.",
   missingSession: "You must be signed in to continue.",
+};
+
+/** Response shape from `export-creative-ai-png` (includes server-fetched PNG bytes for CORS-safe download). */
+export type ExportCreativeAiPngResponse = {
+  success: boolean;
+  imageUrl: string;
+  imagePngBase64?: string;
 };
 
 async function getAccessToken() {
@@ -54,9 +65,10 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
       headers,
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch (fetchError: any) {
+  } catch (fetchError: unknown) {
     console.error('[callEdgeFunction] Fetch failed:', fetchError);
-    const failedToFetch = typeof fetchError?.message === 'string' && fetchError.message.includes('Failed to fetch');
+    const errMsg = fetchError instanceof Error ? fetchError.message : '';
+    const failedToFetch = errMsg.includes('Failed to fetch');
     const baseMessage = failedToFetch
       ? 'Failed to reach Supabase edge function. Check VITE_SUPABASE_URL, your publishable key, network access, and that edge functions are deployed.'
       : 'Failed to connect to edge function.';
@@ -65,8 +77,8 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
       hints.push(`Function: ${functionName}`);
       hints.push(`URL: ${EDGE_FUNCTION_BASE}/${functionName}`);
     }
-    if (!failedToFetch && fetchError?.message) {
-      hints.push(`Original error: ${fetchError.message}`);
+    if (!failedToFetch && errMsg) {
+      hints.push(`Original error: ${errMsg}`);
     }
     throw new Error([baseMessage, ...hints].join('\n'));
   }

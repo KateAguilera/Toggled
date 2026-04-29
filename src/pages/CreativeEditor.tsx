@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import type { CSSProperties, MouseEventHandler, ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
@@ -30,12 +30,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import DOMPurify from "dompurify";
 import { ArrowLeft, Loader2, Sparkles, Check, ChevronUp, ChevronDown, Wand2, Palette, Download, Upload, Type } from "lucide-react";
 import { getTemplateById } from "@/config/creativeTemplates";
 import { getSVGTemplate } from "@/config/svgTemplates";
 import type { Database } from "@/integrations/supabase/types";
 import { enhanceText } from "@/actions/aiGeneration";
+import { callEdgeFunction, type ExportCreativeAiPngResponse } from "@/actions/edgeFunctions";
 import { loadPublicCampaignDefinition, prefetchPublicTemplateSvgs } from "@/campaigns/publicCampaigns";
 import type { PublicCampaignDefinition } from "@/types/publicCampaign";
 import type { PublicDraftCreative } from "@/campaigns/drafts/storage";
@@ -44,11 +44,49 @@ import { generateNewClientStarter } from "@/campaigns/generation/generateNewClie
 import type { SocialCopy, Campaign as CampaignV2 } from "@/types/campaign";
 import { getSocialCopyFromCampaign } from "@/utils/socialCopyHelpers";
 import { applyHeroImageToAiHtml } from "@/lib/applyHeroImageToAiHtml";
-import { AI_HTML_SRCDOC_PURIFY_CONFIG } from "@/lib/ai-html-purify-config";
+import {
+  AI_HTML_IFRAME_SANDBOX,
+  buildAiHtmlSrcDoc,
+  DEFAULT_AI_HTML_LOGO_SCALE_PCT,
+} from "@/lib/buildAiHtmlSrcDoc";
+import { mergeLayerStyleTextColor, parseLayerStyleOverrides } from "@/lib/layerStyleOverrides";
+import { sanitizeColor } from "@/lib/utils";
+import { ctaTextColorForBackground, ensureContrastRatio } from "@/lib/colorContrast";
+import {
+  computeAutoSelection,
+  ControlledV1BuilderControls,
+  type ControlledV1Family,
+  type ControlledV1Mode,
+  type ControlledV1Template,
+} from "@/components/dev/ControlledV1BuilderControls";
 
 type Creative = Database['public']['Tables']['creatives']['Row'];
 type Campaign = Database['public']['Tables']['campaigns']['Row'];
 type BrandSettings = Database['public']['Tables']['brand_settings']['Row'];
+
+/** `creatives` string columns editable from SVG template `editableText.bind` values. */
+const CREATIVE_STRING_TEXT_BINDS = new Set<string>([
+  'header_text',
+  'description_text',
+  'cta_text',
+  'cta_message',
+  'content_text',
+  'strip_1',
+  'strip_2',
+  'strip_3',
+  'strip_4',
+  'strip_5',
+  'strip_6',
+  'strip_7',
+  'strip_8',
+  'intro_text',
+  'label_text',
+  'option_a_label',
+  'option_b_label',
+  'cta_line_1',
+  'cta_line_2',
+  'cta_line_3',
+]);
 
 type EditorSnapshot = {
   timestamp: number;
@@ -78,77 +116,6 @@ type EditorSnapshot = {
   showLogo: boolean;
   showInstagramHandle: boolean;
 };
-
-const DEFAULT_AI_HTML_LOGO_SCALE_PCT = 100 as const;
-
-/**
- * Injects editor CSS (text visibility, Instagram handle, logo visibility/scale, readability type) into AI HTML before sanitize.
- * Visibility flags mirror persisted `show_*` columns on the creative where applicable.
- */
-function injectAiHtmlEditorStyles(
-  aiHtml: string,
-  textPrefs: {
-    showHeadline: boolean;
-    showSubheading: boolean;
-    showCta: boolean;
-    showInstagram: boolean;
-  },
-  logo: { show: boolean; scalePct: number }
-): string {
-  const { showHeadline, showSubheading, showCta, showInstagram } = textPrefs;
-  const textRules = [
-    !showHeadline ? '[data-field="headline"] { display: none !important; }' : '',
-    !showSubheading ? '[data-field="subheading"] { display: none !important; }' : '',
-    !showCta ? '[data-field="cta"] { display: none !important; }' : '',
-    !showInstagram ? '[data-field="instagram"] { display: none !important; }' : '',
-  ].filter(Boolean);
-  const logoRules: string[] = [];
-  if (!logo.show) {
-    logoRules.push('[data-field="logo"] { display: none !important; }');
-  }
-  if (logo.scalePct !== 100) {
-    const f = logo.scalePct / 100;
-    logoRules.push(
-      `[data-field="logo"] { transform: scale(${f}); transform-origin: top left; }`
-    );
-  }
-  const typographyRules = `
-    [data-field="subheading"] {
-      font-size: 30px !important;
-      line-height: 1.35 !important;
-    }
-    [data-field="cta"] {
-      font-size: 24px !important;
-      line-height: 1.25 !important;
-    }`;
-  const visibilityCSS = `
-  <style>
-    ${textRules.join('\n    ')}
-    ${logoRules.join('\n    ')}
-    ${typographyRules}
-  </style>
-`;
-  const lower = aiHtml.toLowerCase();
-  const headCloseIdx = lower.indexOf('</head>');
-  if (headCloseIdx !== -1) {
-    return aiHtml.slice(0, headCloseIdx) + visibilityCSS + aiHtml.slice(headCloseIdx);
-  }
-  const bodyOpen = lower.indexOf('<body');
-  if (bodyOpen !== -1) {
-    const gt = aiHtml.indexOf('>', bodyOpen);
-    if (gt !== -1) {
-      return aiHtml.slice(0, gt + 1) + visibilityCSS + aiHtml.slice(gt + 1);
-    }
-  }
-  const htmlTag = lower.indexOf('<html');
-  if (htmlTag !== -1) {
-    const gt = aiHtml.indexOf('>', htmlTag);
-    if (gt !== -1) {
-      return aiHtml.slice(0, gt + 1) + `<head>${visibilityCSS}</head>` + aiHtml.slice(gt + 1);
-    }
-  }
-  return visibilityCSS + aiHtml;
-}
 
 /** PostgREST error when creatives.show_instagram_handle migration not applied yet. */
 function isMissingCreativesInstagramColumnError(message: string | undefined): boolean {
@@ -494,6 +461,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [descriptionColor, setDescriptionColor] = useState("#101828");
   const [ctaTextColor, setCtaTextColor] = useState("#FFFFFF");
   const [ctaBgColor, setCtaBgColor] = useState<string | null>(null);
+
+  const brandPreferredOnImageTextHex = useMemo(() => {
+    const p = brandSettings?.preferred_on_image_text_colour?.trim();
+    return p && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(p) ? p : null;
+  }, [brandSettings?.preferred_on_image_text_colour]);
+
   const handleHeaderColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
     setHeaderColor(color);
@@ -504,7 +477,21 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   };
   const handleCtaTextColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
-    setCtaTextColor(color);
+    if (ctaBgColor) {
+      setCtaTextColor(
+        ensureContrastRatio(color, sanitizeColor(ctaBgColor, "#101828"), 4.5),
+      );
+    } else {
+      setCtaTextColor(color);
+    }
+  };
+
+  const handleCtaBgColorChange = (color: string | null) => {
+    if (isDraft) void ensureDraftCreated();
+    setCtaBgColor(color);
+    if (color) {
+      setCtaTextColor((prev) => ctaTextColorForBackground(color, prev));
+    }
   };
   
   // Theme toggle state
@@ -518,10 +505,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // AI enhancement state
   const [showHeaderAI, setShowHeaderAI] = useState(false);
+  const [showDescriptionAI, setShowDescriptionAI] = useState(false);
+  const [showCtaAI, setShowCtaAI] = useState(false);
   const [showSocialCopyAI, setShowSocialCopyAI] = useState(false);
   const [headerAIPrompt, setHeaderAIPrompt] = useState('');
+  const [descriptionAIPrompt, setDescriptionAIPrompt] = useState('');
+  const [ctaAIPrompt, setCtaAIPrompt] = useState('');
   const [socialCopyAIPrompt, setSocialCopyAIPrompt] = useState('');
-  const [aiLoading, setAiLoading] = useState<'header' | 'social_copy' | null>(null);
+  const [aiLoading, setAiLoading] = useState<'header' | 'description' | 'cta' | 'social_copy' | null>(null);
   
   // Template-aware AI generation state
   const [generatingText, setGeneratingText] = useState(false);
@@ -537,6 +528,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   /** Per-creative logo scale (50–150%) for AI HTML iframe preview (in-session; visibility uses `showLogo`). */
   const [aiHtmlLogoPrefsByCreative, setAiHtmlLogoPrefsByCreative] = useState<
     Record<string, { scalePct: number }>
+  >({});
+  const [controlledV1BuilderPrefsByCreative, setControlledV1BuilderPrefsByCreative] = useState<
+    Record<
+      string,
+      {
+        mode: ControlledV1Mode;
+        manualFamily: ControlledV1Family;
+        manualTemplate: ControlledV1Template;
+      }
+    >
   >({});
 
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -584,7 +585,24 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   
   const template = creative ? getTemplateById(creative.layout_type) : null;
 
-  // Build array of all brand colors for color pickers
+  const svgTextTemplate = useMemo(
+    () => (creative?.layout_type ? getSVGTemplate(creative.layout_type) : null),
+    [creative?.layout_type],
+  );
+
+  const svgFirstIndexByBind = useMemo(() => {
+    if (!svgTextTemplate) return {} as Record<string, number>;
+    const m: Record<string, number> = {};
+    svgTextTemplate.editableText.forEach((t, i) => {
+      if (!(t.bind in m)) m[t.bind] = i;
+    });
+    return m;
+  }, [svgTextTemplate]);
+
+  const layerTextColorsMap = useMemo(
+    () => parseLayerStyleOverrides(creative?.layer_style_overrides).textColors ?? {},
+    [creative?.layer_style_overrides],
+  );
   // Note: Check both 'colors' and 'colours' (British spelling) fields
   const colorsArray = Array.isArray(brandSettings?.colors)
     ? (brandSettings?.colors as any[]).filter((v) => typeof v === 'string') as string[]
@@ -628,24 +646,27 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   const aiHtmlPreviewSrcDoc = useMemo(() => {
     const raw = creative?.ai_html;
-    if (!raw || typeof raw !== 'string') return '';
+    if (!raw || typeof raw !== "string") return "";
     const heroUrl = backgroundImageUrl ?? creative?.background_image_url ?? null;
-    const mergedHero = applyHeroImageToAiHtml(raw, heroUrl);
-    const textPrefs = {
-      showHeadline: showHeader,
-      showSubheading: showDescription,
-      showCta: showCta,
-      showInstagram: showInstagramHandle,
-    };
-    const scalePct =
-      creativeId != null && creativeId !== ''
+    const logoScalePct =
+      creativeId != null && creativeId !== ""
         ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT)
         : DEFAULT_AI_HTML_LOGO_SCALE_PCT;
-    const withEditorStyles = injectAiHtmlEditorStyles(mergedHero, textPrefs, {
-      show: showLogo,
-      scalePct,
+    return buildAiHtmlSrcDoc({
+      rawHtml: raw,
+      heroUrl,
+      showHeadline: showHeader,
+      showSubheading: showDescription,
+      showCta,
+      showInstagram: showInstagramHandle,
+      showLogo,
+      logoScalePct,
+      textColors: {
+        headline: headerColor,
+        subheading: descriptionColor,
+        cta: ctaTextColor,
+      },
     });
-    return DOMPurify.sanitize(withEditorStyles, AI_HTML_SRCDOC_PURIFY_CONFIG);
   }, [
     creative?.ai_html,
     creative?.background_image_url,
@@ -657,6 +678,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     showInstagramHandle,
     aiHtmlLogoPrefsByCreative,
     showLogo,
+    headerColor,
+    descriptionColor,
+    ctaTextColor,
   ]);
 
   // Reset iframeReady when ai_html, hero image, or injected editor CSS changes (iframe srcDoc will reload)
@@ -1181,9 +1205,25 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const tmpl = getTemplateById(data.layout_type);
     const defaultHeaderColor = tmpl?.layers.find(l => l.role === 'headline')?.textColor || '#101828';
     const defaultDescColor = tmpl?.layers.find(l => l.role === 'subheadline')?.textColor || '#101828';
-    setHeaderColor(data.header_color || defaultHeaderColor);
-    setDescriptionColor(data.description_color || defaultDescColor);
-    setCtaTextColor(data.cta_text_color || "#FFFFFF");
+    const brandPrefRaw = brandData?.preferred_on_image_text_colour?.trim();
+    const brandPrefHex =
+      brandPrefRaw && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(brandPrefRaw) ? brandPrefRaw : null;
+    const resolvedHeaderColor = data.header_color || brandPrefHex || defaultHeaderColor;
+    const resolvedDescriptionColor = data.description_color || brandPrefHex || defaultDescColor;
+    const ctaBgResolved = data.cta_bg_color;
+    const resolvedCtaTextColor =
+      ctaBgResolved
+        ? data.cta_text_color
+          ? ensureContrastRatio(
+              data.cta_text_color,
+              sanitizeColor(ctaBgResolved, '#101828'),
+              4.5,
+            )
+          : ctaTextColorForBackground(ctaBgResolved, null)
+        : data.cta_text_color || '#FFFFFF';
+    setHeaderColor(resolvedHeaderColor);
+    setDescriptionColor(resolvedDescriptionColor);
+    setCtaTextColor(resolvedCtaTextColor);
     setCtaBgColor(data.cta_bg_color || null);
 
     // Per-creative caption (preferred). Fall back to campaign-level social_copy if missing.
@@ -1225,9 +1265,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       showCta: data.show_cta,
       showLogo: data.show_logo,
       showInstagramHandle: data.show_instagram_handle ?? true,
-      headerColor: data.header_color || defaultHeaderColor,
-      descriptionColor: data.description_color || defaultDescColor,
-      ctaTextColor: data.cta_text_color || "#FFFFFF",
+      headerColor: resolvedHeaderColor,
+      descriptionColor: resolvedDescriptionColor,
+      ctaTextColor: resolvedCtaTextColor,
       airdropIgnoreColor: (data as any).airdrop_ignore_color || null,
       airdropAcceptColor: (data as any).airdrop_accept_color || null,
       ctaBgColor: data.cta_bg_color || null,
@@ -1307,8 +1347,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text,
           description_text,
           cta_text,
+          cta_message,
           caption_text,
           content_text,
+          intro_text,
+          label_text,
+          option_a_label,
+          option_b_label,
+          cta_line_1,
+          cta_line_2,
+          cta_line_3,
+          layer_style_overrides,
           show_header,
           show_description,
           show_cta,
@@ -1619,6 +1668,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           ? applyHeroImageToAiHtml(creative.ai_html, heroUrlForAiMerge)
           : undefined;
 
+      const ctaBgForSave = isPublicCreative ? publicPrimary : ctaBgColor;
+      const ctaTextForSave =
+        ctaBgForSave
+          ? ensureContrastRatio(
+              ctaTextColor,
+              sanitizeColor(String(ctaBgForSave), '#101828'),
+              4.5,
+            )
+          : ctaTextColor;
+
       // Save creative (on-image text only)
       const creativeUpdatePayload: Record<string, unknown> = {
         header_text: headerText,
@@ -1639,7 +1698,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         show_instagram_handle: showInstagramHandle,
         header_color: headerColor,
         description_color: descriptionColor,
-        cta_text_color: ctaTextColor,
+        cta_text_color: ctaTextForSave,
         ...(aiHtmlWithHero !== undefined ? { ai_html: aiHtmlWithHero } : {}),
         updated_at: new Date().toISOString(),
       };
@@ -1663,6 +1722,10 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       }
 
       if (creativeError) throw creativeError;
+
+      if (ctaTextForSave !== ctaTextColor) {
+        setCtaTextColor(ctaTextForSave);
+      }
 
       // Regenerate AI preview HTML after save (only on explicit save, not auto-save)
       const regenerateAiPreview = options?.regenerateAiPreview !== false;
@@ -1696,8 +1759,10 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   name: brandSettings.business_name ?? brandSettings.brand_name,
                   primary_color: brandSettings.primary_colour ?? undefined,
                   secondary_color: brandSettings.secondary_colour ?? undefined,
+                  accent_color: brandSettings.primary_colour ?? undefined,
                   font_preference: brandSettings.font_family ?? undefined,
-                  brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+                  brand_vibe:
+                    brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
                   tone: brandSettings.tone ?? undefined,
                   logo_url: brandSettings.logo_url ?? undefined,
                   instagram_handle: brandSettings.instagram_handle ?? undefined,
@@ -1716,10 +1781,49 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   typeof campaign?.creative_direction === 'string'
                     ? campaign.creative_direction.trim() || undefined
                     : undefined,
+                campaignPresetId: (campaign as { preset_id?: string | null })?.preset_id ?? undefined,
+                offerDetails: (campaign as { offer_details?: string | null })?.offer_details ?? undefined,
+                ...(activeBuilderPrefs.mode === "manual"
+                  ? {
+                      layout_family: activeBuilderPrefs.manualFamily,
+                      layout_template: activeBuilderPrefs.manualTemplate,
+                    }
+                  : {}),
               }),
             });
+            if (!res.ok) {
+              let bodyText = '';
+              let extractedMessage = `HTTP ${res.status} ${res.statusText}`;
+              try {
+                bodyText = await res.text();
+                if (bodyText) {
+                  const parsed = JSON.parse(bodyText) as { error?: string; message?: string };
+                  extractedMessage =
+                    typeof parsed.error === 'string'
+                      ? parsed.error
+                      : typeof parsed.message === 'string'
+                        ? parsed.message
+                        : bodyText.slice(0, 240);
+                }
+              } catch {
+                // Keep fallback HTTP message.
+              }
+              console.warn('[CreativeEditor] generate-creative-ai non-2xx after save:', {
+                status: res.status,
+                statusText: res.statusText,
+                extractedMessage,
+                bodyPreview: bodyText.slice(0, 1200),
+              });
+              toast({
+                title: "AI preview refresh failed",
+                description: extractedMessage,
+                variant: "destructive",
+              });
+              return;
+            }
+
             const data = await res.json();
-            if (res.ok && data.success && typeof data.html === 'string') {
+            if (data.success && typeof data.html === 'string') {
               const nextAiHtml = usePublicRenderer
                 ? data.html
                 : applyHeroImageToAiHtml(data.html, heroUrlForAiMerge);
@@ -1991,13 +2095,18 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const handleThemeToggle = (useBrand: boolean) => {
     setUseBrandColors(useBrand);
     if (useBrand && brandSettings?.primary_colour) {
-      // Apply brand colors
-      setCtaBgColor(brandSettings.primary_colour);
+      handleCtaBgColorChange(brandSettings.primary_colour);
     } else {
-      // Reset to null (use template defaults)
       setCtaBgColor(null);
     }
   };
+
+  const applyBrandPreferredTextColours = useCallback(() => {
+    if (!brandPreferredOnImageTextHex) return;
+    if (isDraft) void ensureDraftCreated();
+    setHeaderColor(brandPreferredOnImageTextHex);
+    setDescriptionColor(brandPreferredOnImageTextHex);
+  }, [brandPreferredOnImageTextHex, isDraft]);
 
   const handleRewriteWithBrandVoice = async () => {
     if (!creativeId || !currentWorkspace) return;
@@ -2080,6 +2189,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           },
           body: JSON.stringify({
             creativeId: creative.id,
+            fieldType: 'text',
             industry: campaign?.industry || 'general',
           }),
         }
@@ -2405,35 +2515,51 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     if (!creativeId || !creative?.ai_html) return;
     try {
       setExportingAiPng(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
-
-      const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
-      const res = await fetch(`${baseUrl}/functions/v1/export-creative-ai-png`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ creativeId }),
+      const data = await callEdgeFunction<ExportCreativeAiPngResponse>('export-creative-ai-png', {
+        creativeId,
       });
-      const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error || `Export failed: ${res.status}`);
+      if (!data.success || typeof data.imageUrl !== 'string') {
+        throw new Error('Invalid export response from server');
+      }
 
-      if (data.success && typeof data.imageUrl === 'string') {
-        setCreative((prev) => prev ? { ...prev, ai_image_url: data.imageUrl } : null);
+      setCreative((prev) => (prev ? { ...prev, ai_image_url: data.imageUrl } : null));
 
-        const imgRes = await fetch(data.imageUrl);
-        const blob = await imgRes.blob();
+      const downloadBlob = (blob: Blob) => {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = `creative-${creativeId.slice(0, 8)}.png`;
         a.click();
         URL.revokeObjectURL(url);
+      };
 
+      if (typeof data.imagePngBase64 === 'string' && data.imagePngBase64.length > 0) {
+        const binary = atob(data.imagePngBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        downloadBlob(new Blob([bytes], { type: 'image/png' }));
         toast({ title: "Exported", description: "PNG downloaded successfully" });
+        return;
+      }
+
+      try {
+        const imgRes = await fetch(data.imageUrl);
+        if (!imgRes.ok) {
+          throw new Error(`Download failed: ${imgRes.status}`);
+        }
+        const blob = await imgRes.blob();
+        downloadBlob(blob);
+        toast({ title: "Exported", description: "PNG downloaded successfully" });
+      } catch {
+        window.open(data.imageUrl, '_blank', 'noopener,noreferrer');
+        toast({
+          title: 'Exported',
+          description:
+            'Image opened in a new tab. Right-click the image and choose “Save image as…” if it did not download automatically.',
+        });
       }
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Could not export PNG";
@@ -2474,6 +2600,75 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }));
   };
 
+  const persistCreativeTextBind = async (bind: string, value: string) => {
+    if (!creative || !creativeId || !campaign?.id) return;
+    if (!CREATIVE_STRING_TEXT_BINDS.has(bind)) {
+      if (import.meta.env.DEV) {
+        console.warn('[CreativeEditor] Refused to persist unknown text bind:', bind);
+      }
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('creatives')
+        .update({
+          [bind]: value,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign.id);
+
+      if (error) throw error;
+
+      setCreative({
+        ...creative,
+        [bind]: value,
+      } as Creative);
+
+      if (bind === 'header_text') setHeaderText(value);
+      else if (bind === 'description_text') setDescriptionText(value);
+      else if (bind === 'cta_text') setCtaText(value);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to save text';
+      toast({
+        title: 'Error saving text',
+        description: message,
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const persistLayerStyleTextColorForElement = async (elementId: string, color: string) => {
+    if (!creative || !creativeId || !campaign?.id) return;
+    const safe = sanitizeColor(color, '#000000');
+    const merged = mergeLayerStyleTextColor(creative.layer_style_overrides, elementId, safe);
+    try {
+      const { error } = await supabase
+        .from('creatives')
+        .update({
+          layer_style_overrides: merged,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign.id);
+
+      if (error) throw error;
+
+      setCreative({
+        ...creative,
+        layer_style_overrides: merged as Creative['layer_style_overrides'],
+      } as Creative);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to save color';
+      toast({
+        title: 'Error saving color',
+        description: message,
+        variant: 'destructive',
+      });
+    }
+  };
+
   const handleInlineTextEdit = async (textId: string, newValue: string) => {
     if (!creative || !creativeId) return;
 
@@ -2498,6 +2693,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText(newValue);
     } else if (fieldName === 'description_text') {
       setDescriptionText(newValue);
+    } else if (fieldName === 'cta_text') {
+      setCtaText(newValue);
     }
     
     try {
@@ -2554,24 +2751,63 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 ? 'header_color'
                 : bindField === 'description_text'
                   ? 'description_color'
-                  : bindField === 'cta_text'
+                  : bindField === 'cta_text' || bindField === 'cta_message'
                     ? 'cta_text_color'
                     : null;
             })();
 
-    if (!dbField) return;
+    if (!dbField) {
+      const safe = sanitizeColor(color, '#000000');
+      const merged = mergeLayerStyleTextColor(creative.layer_style_overrides, textId, safe);
+      try {
+        const { error } = await supabase
+          .from('creatives')
+          .update({
+            layer_style_overrides: merged,
+            updated_at: new Date().toISOString(),
+          } as any)
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id);
+
+        if (error) throw error;
+
+        setCreative({
+          ...creative,
+          layer_style_overrides: merged as Creative['layer_style_overrides'],
+        } as Creative);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Failed to save color';
+        toast({
+          title: 'Error saving color',
+          description: message,
+          variant: 'destructive',
+        });
+      }
+      return;
+    }
+
+    const ctaBgForInline =
+      dbField === 'cta_text_color' ? (creative.cta_bg_color ?? ctaBgColor) : null;
+    const colorToPersist =
+      dbField === 'cta_text_color' && ctaBgForInline
+        ? ensureContrastRatio(
+            color,
+            sanitizeColor(String(ctaBgForInline), '#101828'),
+            4.5,
+          )
+        : color;
 
     // Update local state immediately for snappy preview updates
-    if (dbField === 'header_color') setHeaderColor(color);
-    if (dbField === 'description_color') setDescriptionColor(color);
-    if (dbField === 'cta_text_color') setCtaTextColor(color);
+    if (dbField === 'header_color') setHeaderColor(colorToPersist);
+    if (dbField === 'description_color') setDescriptionColor(colorToPersist);
+    if (dbField === 'cta_text_color') setCtaTextColor(colorToPersist);
     // For airdrop_ignore_color / airdrop_accept_color we rely on creative state update below.
 
     try {
       const { error } = await supabase
         .from('creatives')
         .update({
-          [dbField]: color,
+          [dbField]: colorToPersist,
           updated_at: new Date().toISOString(),
         } as any)
         .eq('id', creativeId)
@@ -2581,17 +2817,18 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
       setCreative({
         ...creative,
-        [dbField]: color,
+        [dbField]: colorToPersist,
       } as Creative);
 
       if (import.meta.env.DEV) {
-        console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, color);
+        console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, colorToPersist);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to save text color';
       console.error('Error saving text color:', error);
       toast({
         title: "Error saving color",
-        description: error.message || "Failed to save text color",
+        description: message,
         variant: "destructive",
       });
     }
@@ -2611,6 +2848,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       const svgTemplate = creative ? getSVGTemplate(creative.layout_type) : null;
       const textConfig = svgTemplate?.editableText.find(t => t.id === textId);
       const bindField = textConfig?.bind;
+      const resolvedCreativeId = creative?.id ?? creativeId;
 
       const normalized = (currentValue || '').trim();
       const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
@@ -2618,22 +2856,47 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         ? { exactWords: countWords(normalized), maxChars: normalized.length }
         : undefined;
 
-      // Treat the main header field as 'header' for more headline-specific behavior.
-      const fieldType = bindField === 'header_text' ? 'header' : 'text';
+      const fieldType =
+        bindField === 'header_text'
+          ? 'header'
+          : bindField === 'description_text'
+            ? 'description'
+            : bindField === 'cta_text'
+              ? 'cta'
+              : 'text';
+
+      const creativeContextPayload =
+        resolvedCreativeId && fieldType !== 'text'
+          ? {
+              layoutType: creative?.layout_type,
+              role: undefined as string | undefined,
+              headerText: headerText || '',
+              descriptionText: descriptionText || '',
+              ctaText: ctaText || '',
+              campaignTitle: campaign?.title,
+              campaignDescription: campaign?.description,
+              campaignCreativeDirection: campaign?.creative_direction,
+              industry: campaign?.industry,
+              instagramHandle: brandSettings?.instagram_handle ?? instagramHandle,
+            }
+          : undefined;
 
       const result = await enhanceText({
         workspaceId: currentWorkspace.id,
+        creativeId: resolvedCreativeId && fieldType !== 'text' ? resolvedCreativeId : undefined,
         currentText: normalized,
         fieldType,
-        constraints,
+        constraints: fieldType === 'header' ? constraints : undefined,
+        creativeContext: creativeContextPayload,
       });
 
       return result.text || normalized;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Inline AI rewrite error:', error);
+      const msg = error instanceof Error ? error.message : 'Please try again';
       toast({
         title: "AI rewrite failed",
-        description: error.message || "Please try again",
+        description: msg,
         variant: "destructive",
       });
       return currentValue;
@@ -2891,7 +3154,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     showInstagramHandle,
   ]);
 
-  const handleEnhanceText = async (fieldType: 'header' | 'social_copy') => {
+  const handleEnhanceText = async (fieldType: 'header' | 'social_copy' | 'description' | 'cta') => {
     if (!currentWorkspace?.id) {
       toast({
         title: "Error",
@@ -2901,11 +3164,45 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       return;
     }
 
+    const resolvedCreativeIdEarly = creative?.id ?? creativeId ?? undefined;
+    if (fieldType === 'social_copy' && !resolvedCreativeIdEarly) {
+      toast({
+        title: "Error",
+        description: "Save the creative before generating a caption.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setAiLoading(fieldType);
 
     try {
-      const currentText = fieldType === 'header' ? headerText : socialCopyText;
-      const customPrompt = fieldType === 'header' ? headerAIPrompt : socialCopyAIPrompt;
+      const resolvedCreativeId = resolvedCreativeIdEarly;
+      const usesCreativePath =
+        Boolean(resolvedCreativeId) &&
+        (fieldType === 'social_copy' ||
+          fieldType === 'header' ||
+          fieldType === 'description' ||
+          fieldType === 'cta');
+
+      const currentText =
+        fieldType === 'header'
+          ? headerText
+          : fieldType === 'social_copy'
+            ? socialCopyText
+            : fieldType === 'description'
+              ? descriptionText
+              : ctaText;
+
+      const customPrompt =
+        fieldType === 'header'
+          ? headerAIPrompt
+          : fieldType === 'social_copy'
+            ? socialCopyAIPrompt
+            : fieldType === 'description'
+              ? descriptionAIPrompt
+              : ctaAIPrompt;
+
       const templateOccasion = template?.occasion;
       const normalizedCurrentText = (currentText || '').trim();
       const countWords = (text: string) =>
@@ -2914,14 +3211,29 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           .split(/\s+/)
           .filter(Boolean).length;
 
+      const creativeContextPayload = {
+        layoutType: creative?.layout_type,
+        role: undefined as string | undefined,
+        headerText: headerText || '',
+        descriptionText: descriptionText || '',
+        ctaText: ctaText || '',
+        campaignTitle: campaign?.title,
+        campaignDescription: campaign?.description,
+        campaignCreativeDirection: campaign?.creative_direction,
+        industry: campaign?.industry,
+        instagramHandle: brandSettings?.instagram_handle ?? instagramHandle,
+      };
+
       const result = await enhanceText({
         workspaceId: currentWorkspace.id,
+        creativeId: usesCreativePath ? resolvedCreativeId : undefined,
         currentText: normalizedCurrentText,
         fieldType,
         customPrompt: customPrompt || undefined,
         templateContext: templateOccasion,
+        creativeContext: usesCreativePath ? creativeContextPayload : undefined,
         constraints:
-          fieldType === 'header' && normalizedCurrentText
+          fieldType === 'header' && normalizedCurrentText && usesCreativePath
             ? {
                 exactWords: countWords(normalizedCurrentText),
                 maxChars: normalizedCurrentText.length,
@@ -2934,10 +3246,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           setHeaderText(result.text);
           setShowHeaderAI(false);
           setHeaderAIPrompt('');
+        } else if (fieldType === 'description') {
+          setDescriptionText(result.text);
+          setShowDescriptionAI(false);
+          setDescriptionAIPrompt('');
+        } else if (fieldType === 'cta') {
+          setCtaText(result.text);
+          setShowCtaAI(false);
+          setCtaAIPrompt('');
         } else {
           setSocialCopyText(result.text);
           setShowSocialCopyAI(false);
           setSocialCopyAIPrompt('');
+        }
+
+        const updatedCreative = (result as { creative?: Creative }).creative;
+        if (updatedCreative) {
+          setCreative(updatedCreative);
         }
 
         toast({
@@ -2945,11 +3270,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           description: "Your text has been rewritten in your brand voice.",
         });
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('AI enhancement error:', error);
+      const message = error instanceof Error ? error.message : "Failed to enhance text";
       toast({
         title: "Error",
-        description: error.message || "Failed to enhance text",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -3101,6 +3427,64 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
   const usePublicRenderer = isDraft || isPublicCreative;
+  const campaignPresetId = (campaign as { preset_id?: string | null } | null)?.preset_id ?? null;
+  const builderVibeInput = useMemo(() => {
+    const items: string[] = [];
+    const rawVibe = brandSettings?.brand_vibe;
+    if (typeof rawVibe === "string" && rawVibe.trim()) items.push(rawVibe.trim());
+    if (Array.isArray(brandSettings?.keywords)) {
+      const keywordItems = brandSettings.keywords
+        .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+        .map((value) => value.trim());
+      items.push(...keywordItems);
+    }
+    return items;
+  }, [brandSettings?.brand_vibe, brandSettings?.keywords]);
+
+  const controlledV1AutoSelection = useMemo(
+    () => computeAutoSelection({ vibeInput: builderVibeInput, campaignPresetId }),
+    [builderVibeInput, campaignPresetId],
+  );
+
+  const activeBuilderPrefs = useMemo(() => {
+    if (!creativeId) {
+      return {
+        mode: "auto" as ControlledV1Mode,
+        manualFamily: controlledV1AutoSelection.family,
+        manualTemplate: controlledV1AutoSelection.template,
+      };
+    }
+    return (
+      controlledV1BuilderPrefsByCreative[creativeId] ?? {
+        mode: "auto" as ControlledV1Mode,
+        manualFamily: controlledV1AutoSelection.family,
+        manualTemplate: controlledV1AutoSelection.template,
+      }
+    );
+  }, [creativeId, controlledV1BuilderPrefsByCreative, controlledV1AutoSelection]);
+
+  const setBuilderPrefsForCurrentCreative = (updater: (current: {
+    mode: ControlledV1Mode;
+    manualFamily: ControlledV1Family;
+    manualTemplate: ControlledV1Template;
+  }) => {
+    mode: ControlledV1Mode;
+    manualFamily: ControlledV1Family;
+    manualTemplate: ControlledV1Template;
+  }) => {
+    if (!creativeId) return;
+    setControlledV1BuilderPrefsByCreative((prev) => {
+      const current = prev[creativeId] ?? {
+        mode: "auto" as ControlledV1Mode,
+        manualFamily: controlledV1AutoSelection.family,
+        manualTemplate: controlledV1AutoSelection.template,
+      };
+      return {
+        ...prev,
+        [creativeId]: updater(current),
+      };
+    });
+  };
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;
@@ -3211,6 +3595,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         header_text: showHeader ? headerText : '',
         description_text: showDescription ? descriptionText : '',
         cta_text: showCta ? ctaText : '',
+        cta_message: showCta ? String((creative as { cta_message?: string | null }).cta_message ?? '') : '',
         // Body text is intentionally not rendered/edited in the Creative Editor.
         content_text: '',
         show_header: showHeader,
@@ -3270,6 +3655,49 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const footerItems =
     campaignCreatives.length > 0
       ? campaignCreatives.map((c, idx) => {
+          const aiRaw = c.ai_html;
+          const aiHtmlThumb =
+            typeof aiRaw === "string" && aiRaw.trim() !== "" ? (
+              (() => {
+                const isActiveRow = c.id === creative?.id;
+                const logoScalePct =
+                  isActiveRow && creativeId != null && creativeId !== ""
+                    ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ??
+                        DEFAULT_AI_HTML_LOGO_SCALE_PCT)
+                    : (aiHtmlLogoPrefsByCreative[c.id]?.scalePct ??
+                        DEFAULT_AI_HTML_LOGO_SCALE_PCT);
+                const srcDoc = buildAiHtmlSrcDoc({
+                  rawHtml: aiRaw,
+                  heroUrl: isActiveRow
+                    ? (backgroundImageUrl ?? c.background_image_url ?? null)
+                    : (c.background_image_url ?? null),
+                  showHeadline: isActiveRow ? showHeader : (c.show_header ?? true),
+                  showSubheading: isActiveRow ? showDescription : (c.show_description ?? true),
+                  showCta: isActiveRow ? showCta : (c.show_cta ?? true),
+                  showInstagram: isActiveRow
+                    ? showInstagramHandle
+                    : (c.show_instagram_handle ?? true),
+                  showLogo: isActiveRow ? showLogo : (c.show_logo ?? true),
+                  logoScalePct,
+                  textColors: {
+                    headline: isActiveRow ? headerColor : (c.header_color ?? '#111111'),
+                    subheading: isActiveRow ? descriptionColor : (c.description_color ?? '#111111'),
+                    cta: isActiveRow ? ctaTextColor : (c.cta_text_color ?? '#111111'),
+                  },
+                });
+                return (
+                  <div style={{ width: "1080px", height: "1350px", position: "relative" }}>
+                    <iframe
+                      srcDoc={srcDoc}
+                      title={`Creative ${idx + 1} thumbnail`}
+                      sandbox={AI_HTML_IFRAME_SANDBOX}
+                      style={{ width: "1080px", height: "1350px", border: "none" }}
+                    />
+                  </div>
+                );
+              })()
+            ) : null;
+
           const publicThumb = renderPublicThumbnail(c);
           return {
             id: c.id,
@@ -3280,23 +3708,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 navigate(`/workspaces/${workspaceId}/campaigns/${campaignId}/creatives/${c.id}`);
               }
             },
-            thumbnail: publicThumb || (c.ai_html ? (
-              <div style={{ width: '1080px', height: '1350px', position: 'relative' }}>
-                <iframe
-                  srcDoc={DOMPurify.sanitize(c.ai_html, AI_HTML_SRCDOC_PURIFY_CONFIG)}
-                  title={`Creative ${idx + 1} thumbnail`}
-                  sandbox="allow-same-origin"
-                  style={{ width: '1080px', height: '1350px', border: 'none' }}
+            thumbnail:
+              aiHtmlThumb ??
+              publicThumb ?? (
+                <UnifiedCreativeRenderer
+                  creative={{ ...c, content_text: "" } as Creative}
+                  brandLogoUrl={brandSettings?.logo_url}
+                  campaign={campaign}
+                  brandSettings={brandSettings}
                 />
-              </div>
-            ) : (
-              <UnifiedCreativeRenderer
-                creative={{ ...c, content_text: '' } as Creative}
-                brandLogoUrl={brandSettings?.logo_url}
-                campaign={campaign}
-                brandSettings={brandSettings}
-              />
-            )),
+              ),
           };
         })
       : previewCreative
@@ -3306,23 +3727,43 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             isActive: true,
             label: "Current creative",
             onSelect: () => {},
-            thumbnail: previewCreative.ai_html ? (
-              <div style={{ width: '1080px', height: '1350px', position: 'relative' }}>
-                <iframe
-                  srcDoc={DOMPurify.sanitize(previewCreative.ai_html, AI_HTML_SRCDOC_PURIFY_CONFIG)}
-                  title="Current creative thumbnail"
-                  sandbox="allow-same-origin"
-                  style={{ width: '1080px', height: '1350px', border: 'none' }}
+            thumbnail:
+              typeof previewCreative.ai_html === "string" &&
+              previewCreative.ai_html.trim() !== "" ? (
+                <div style={{ width: "1080px", height: "1350px", position: "relative" }}>
+                  <iframe
+                    srcDoc={buildAiHtmlSrcDoc({
+                      rawHtml: previewCreative.ai_html,
+                      heroUrl: previewCreative.background_image_url ?? null,
+                      showHeadline: previewCreative.show_header ?? true,
+                      showSubheading: previewCreative.show_description ?? true,
+                      showCta: previewCreative.show_cta ?? true,
+                      showInstagram: previewCreative.show_instagram_handle ?? true,
+                      showLogo: previewCreative.show_logo ?? true,
+                      logoScalePct:
+                        creativeId != null && creativeId !== ""
+                          ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ??
+                              DEFAULT_AI_HTML_LOGO_SCALE_PCT)
+                          : DEFAULT_AI_HTML_LOGO_SCALE_PCT,
+                      textColors: {
+                        headline: previewCreative.header_color ?? "#111111",
+                        subheading: previewCreative.description_color ?? "#111111",
+                        cta: previewCreative.cta_text_color ?? "#111111",
+                      },
+                    })}
+                    title="Current creative thumbnail"
+                    sandbox={AI_HTML_IFRAME_SANDBOX}
+                    style={{ width: "1080px", height: "1350px", border: "none" }}
+                  />
+                </div>
+              ) : (
+                <UnifiedCreativeRenderer
+                  creative={previewCreative}
+                  brandLogoUrl={resolvedBrandLogoUrl}
+                  campaign={campaign}
+                  brandSettings={brandSettings}
                 />
-              </div>
-            ) : (
-              <UnifiedCreativeRenderer
-                creative={previewCreative}
-                brandLogoUrl={resolvedBrandLogoUrl}
-                campaign={campaign}
-                brandSettings={brandSettings}
-              />
-            ),
+              ),
           },
         ]
       : [];
@@ -3644,7 +4085,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           type="button"
                           onClick={() => {
                             setUseBrandColors(true);
-                            setCtaBgColor(brandSettings.primary_colour);
+                            handleCtaBgColorChange(brandSettings.primary_colour);
                             if (usePublicRenderer) setPublicPrimary(brandSettings.primary_colour);
                           }}
                           className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
@@ -3663,7 +4104,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           type="button"
                           onClick={() => {
                             setUseBrandColors(true);
-                            setCtaBgColor(brandSettings.secondary_colour);
+                            handleCtaBgColorChange(brandSettings.secondary_colour);
                             if (usePublicRenderer) setPublicPrimary(brandSettings.secondary_colour);
                           }}
                           className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
@@ -3685,7 +4126,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                             type="button"
                             onClick={() => {
                               setUseBrandColors(true);
-                              setCtaBgColor(color);
+                              handleCtaBgColorChange(color);
                               if (usePublicRenderer) setPublicPrimary(color);
                             }}
                             className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
@@ -3703,7 +4144,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           value={ctaBgColor || '#EC4899'}
                           onChange={(e) => {
                             setUseBrandColors(true);
-                            setCtaBgColor(e.target.value);
+                            handleCtaBgColorChange(e.target.value);
                             if (usePublicRenderer) setPublicPrimary(e.target.value);
                           }}
                           className="w-8 h-8 p-0 border-0 rounded-full cursor-pointer"
@@ -3784,6 +4225,33 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           <code className="text-[10px]">headline</code>, <code className="text-[10px]">subheading</code>,{' '}
                           <code className="text-[10px]">cta</code>, <code className="text-[10px]">instagram</code>. Regenerate if controls do nothing.
                         </p>
+                        {import.meta.env.DEV && !usePublicRenderer && (
+                          <ControlledV1BuilderControls
+                            vibeInput={builderVibeInput}
+                            campaignPresetId={campaignPresetId}
+                            mode={activeBuilderPrefs.mode}
+                            manualFamily={activeBuilderPrefs.manualFamily}
+                            manualTemplate={activeBuilderPrefs.manualTemplate}
+                            onModeChange={(mode) =>
+                              setBuilderPrefsForCurrentCreative((current) => ({
+                                ...current,
+                                mode,
+                              }))
+                            }
+                            onManualFamilyChange={(manualFamily) =>
+                              setBuilderPrefsForCurrentCreative((current) => ({
+                                ...current,
+                                manualFamily,
+                              }))
+                            }
+                            onManualTemplateChange={(manualTemplate) =>
+                              setBuilderPrefsForCurrentCreative((current) => ({
+                                ...current,
+                                manualTemplate,
+                              }))
+                            }
+                          />
+                        )}
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">
                             <Label className="text-sm">Logo size (AI canvas)</Label>
@@ -3981,6 +4449,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  {brandPreferredOnImageTextHex && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={applyBrandPreferredTextColours}>
+                        Apply brand text colour
+                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        Sets headline and subheading to your Brand DNA preference.
+                      </span>
+                    </div>
+                  )}
                   {usePublicRenderer ? (
                     <>
                       <div className="space-y-3">
@@ -3999,8 +4477,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                               onChange={handleHeaderColorChange}
                               brandColors={uniqueBrandColors}
                             />
+                            {creative && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setShowHeaderAI(!showHeaderAI)}
+                                className="h-7 px-2"
+                              >
+                                <Wand2 className="h-3.5 w-3.5 mr-1" />
+                                AI
+                              </Button>
+                            )}
                           </div>
                         </div>
+                        {creative && showHeaderAI && (
+                          <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
+                            <Input
+                              placeholder="Optional: Add custom instructions..."
+                              value={headerAIPrompt}
+                              onChange={(e) => setHeaderAIPrompt(e.target.value)}
+                              className="text-sm"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void handleEnhanceText('header')}
+                                disabled={aiLoading === 'header'}
+                                className="flex-1"
+                              >
+                                {aiLoading === 'header' ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                    Generating...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                    {headerAIPrompt ? 'Regenerate' : 'Regenerate headline'}
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setShowHeaderAI(false);
+                                  setHeaderAIPrompt('');
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                         <Textarea rows={2} value={headerText} onChange={(e) => {
                           if (isDraft) void ensureDraftCreated();
                           setHeaderText(e.target.value);
@@ -4030,8 +4562,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                               onChange={handleDescriptionColorChange}
                               brandColors={uniqueBrandColors}
                             />
+                            {creative && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setShowDescriptionAI(!showDescriptionAI)}
+                                className="h-7 px-2"
+                              >
+                                <Wand2 className="h-3.5 w-3.5 mr-1" />
+                                AI
+                              </Button>
+                            )}
                           </div>
                         </div>
+                        {creative && showDescriptionAI && (
+                          <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
+                            <Input
+                              placeholder="Optional: Add custom instructions..."
+                              value={descriptionAIPrompt}
+                              onChange={(e) => setDescriptionAIPrompt(e.target.value)}
+                              className="text-sm"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void handleEnhanceText('description')}
+                                disabled={aiLoading === 'description'}
+                                className="flex-1"
+                              >
+                                {aiLoading === 'description' ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                    Generating...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                    {descriptionAIPrompt ? 'Regenerate' : 'Regenerate subheading'}
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setShowDescriptionAI(false);
+                                  setDescriptionAIPrompt('');
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                         <Textarea rows={2} value={descriptionText} onChange={(e) => {
                           if (isDraft) void ensureDraftCreated();
                           setDescriptionText(e.target.value);
@@ -4061,8 +4647,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                               onChange={handleCtaTextColorChange}
                               brandColors={uniqueBrandColors}
                             />
+                            {creative && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setShowCtaAI(!showCtaAI)}
+                                className="h-7 px-2"
+                              >
+                                <Wand2 className="h-3.5 w-3.5 mr-1" />
+                                AI
+                              </Button>
+                            )}
                           </div>
                         </div>
+                        {creative && showCtaAI && (
+                          <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
+                            <Input
+                              placeholder="Optional: Add custom instructions..."
+                              value={ctaAIPrompt}
+                              onChange={(e) => setCtaAIPrompt(e.target.value)}
+                              className="text-sm"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void handleEnhanceText('cta')}
+                                disabled={aiLoading === 'cta'}
+                                className="flex-1"
+                              >
+                                {aiLoading === 'cta' ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                    Generating...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                    {ctaAIPrompt ? 'Regenerate' : 'Regenerate CTA'}
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setShowCtaAI(false);
+                                  setCtaAIPrompt('');
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                         <Input value={ctaText} onChange={(e) => {
                           if (isDraft) void ensureDraftCreated();
                           setCtaText(e.target.value);
@@ -4076,6 +4716,125 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                         </div>
                       </div>
                     </>
+                  ) : svgTextTemplate && creative ? (
+                    <div className="space-y-4">
+                      <p className="text-xs text-muted-foreground">
+                        Edit all text that appears on this SVG. Use the palette for colours; extra lines use per-block colours saved on the creative.
+                      </p>
+                      <div className="flex flex-wrap gap-4 pb-3 border-b border-border/60">
+                        {svgTextTemplate.editableText.some((t) => t.bind === 'header_text') && (
+                          <div className="flex items-center gap-2">
+                            <Label className="text-xs whitespace-nowrap">Show headline</Label>
+                            <Switch
+                              checked={showHeader}
+                              onCheckedChange={(v) => {
+                                if (isDraft) void ensureDraftCreated();
+                                setShowHeader(v);
+                              }}
+                            />
+                          </div>
+                        )}
+                        {svgTextTemplate.editableText.some((t) => t.bind === 'description_text') && (
+                          <div className="flex items-center gap-2">
+                            <Label className="text-xs whitespace-nowrap">Show subheading</Label>
+                            <Switch
+                              checked={showDescription}
+                              onCheckedChange={(v) => {
+                                if (isDraft) void ensureDraftCreated();
+                                setShowDescription(v);
+                              }}
+                            />
+                          </div>
+                        )}
+                        {svgTextTemplate.editableText.some((t) => t.bind === 'cta_text' || t.bind === 'cta_message') && (
+                          <div className="flex items-center gap-2">
+                            <Label className="text-xs whitespace-nowrap">Show CTA</Label>
+                            <Switch
+                              checked={showCta}
+                              onCheckedChange={(v) => {
+                                if (isDraft) void ensureDraftCreated();
+                                setShowCta(v);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                      {svgTextTemplate.editableText.map((entry, idx) => {
+                        if (entry.bind === 'content_text') return null;
+                        const rawVal = (creative as Record<string, unknown>)[entry.bind];
+                        const textValue =
+                          rawVal === undefined || rawVal === null ? entry.defaultValue : String(rawVal);
+                        const showColPicker =
+                          (entry.bind === 'header_text' && svgFirstIndexByBind.header_text === idx) ||
+                          (entry.bind === 'description_text' && svgFirstIndexByBind.description_text === idx) ||
+                          (entry.bind === 'cta_text' && svgFirstIndexByBind.cta_text === idx) ||
+                          (entry.bind === 'cta_message' && svgFirstIndexByBind.cta_message === idx);
+                        const showLayerPicker = !showColPicker;
+                        const enhanceField =
+                          entry.bind === 'header_text'
+                            ? ('header' as const)
+                            : entry.bind === 'description_text'
+                              ? ('description' as const)
+                              : entry.bind === 'cta_text' || entry.bind === 'cta_message'
+                                ? ('cta' as const)
+                                : null;
+                        return (
+                          <div key={entry.id} className="space-y-2 border-b border-border/40 pb-3 last:border-0">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <Label className="text-sm font-medium">{entry.label}</Label>
+                              <div className="flex items-center gap-2">
+                                {showColPicker && entry.bind === 'header_text' && (
+                                  <TextColorPicker
+                                    value={headerColor}
+                                    onChange={handleHeaderColorChange}
+                                    brandColors={uniqueBrandColors}
+                                  />
+                                )}
+                                {showColPicker && entry.bind === 'description_text' && (
+                                  <TextColorPicker
+                                    value={descriptionColor}
+                                    onChange={handleDescriptionColorChange}
+                                    brandColors={uniqueBrandColors}
+                                  />
+                                )}
+                                {showColPicker && (entry.bind === 'cta_text' || entry.bind === 'cta_message') && (
+                                  <TextColorPicker
+                                    value={ctaTextColor}
+                                    onChange={handleCtaTextColorChange}
+                                    brandColors={uniqueBrandColors}
+                                  />
+                                )}
+                                {showLayerPicker && (
+                                  <TextColorPicker
+                                    value={sanitizeColor(layerTextColorsMap[entry.id] || '#374151', '#374151')}
+                                    onChange={(c) => void persistLayerStyleTextColorForElement(entry.id, c)}
+                                    brandColors={uniqueBrandColors}
+                                  />
+                                )}
+                                {creative && enhanceField && entry.bind !== 'cta_message' && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-7 px-2"
+                                    onClick={() => void handleEnhanceText(enhanceField)}
+                                    disabled={aiLoading === enhanceField}
+                                  >
+                                    <Wand2 className="h-3.5 w-3.5 mr-1" />
+                                    AI
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                            <Textarea
+                              rows={2}
+                              value={textValue}
+                              onChange={(e) => void persistCreativeTextBind(entry.bind, e.target.value)}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
                   ) : (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
@@ -4093,8 +4852,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                             onChange={handleHeaderColorChange}
                             brandColors={uniqueBrandColors}
                           />
+                          {creative && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setShowHeaderAI(!showHeaderAI)}
+                              className="h-7 px-2"
+                            >
+                              <Wand2 className="h-3.5 w-3.5 mr-1" />
+                              AI
+                            </Button>
+                          )}
                         </div>
                       </div>
+                      {creative && showHeaderAI && (
+                        <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
+                          <Input
+                            placeholder="Optional: Add custom instructions..."
+                            value={headerAIPrompt}
+                            onChange={(e) => setHeaderAIPrompt(e.target.value)}
+                            className="text-sm"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleEnhanceText('header')}
+                              disabled={aiLoading === 'header'}
+                              className="flex-1"
+                            >
+                              {aiLoading === 'header' ? (
+                                <>
+                                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                  Generating...
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                  {headerAIPrompt ? 'Regenerate' : 'Regenerate headline'}
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setShowHeaderAI(false);
+                                setHeaderAIPrompt('');
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <Textarea rows={2} value={headerText} onChange={(e) => {
                         if (isDraft) void ensureDraftCreated();
                         setHeaderText(e.target.value);
@@ -4115,8 +4928,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                             onChange={handleDescriptionColorChange}
                             brandColors={uniqueBrandColors}
                           />
+                          {creative && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setShowDescriptionAI(!showDescriptionAI)}
+                              className="h-7 px-2"
+                            >
+                              <Wand2 className="h-3.5 w-3.5 mr-1" />
+                              AI
+                            </Button>
+                          )}
                         </div>
                       </div>
+                      {creative && showDescriptionAI && (
+                        <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
+                          <Input
+                            placeholder="Optional: Add custom instructions..."
+                            value={descriptionAIPrompt}
+                            onChange={(e) => setDescriptionAIPrompt(e.target.value)}
+                            className="text-sm"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleEnhanceText('description')}
+                              disabled={aiLoading === 'description'}
+                              className="flex-1"
+                            >
+                              {aiLoading === 'description' ? (
+                                <>
+                                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                  Generating...
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                  {descriptionAIPrompt ? 'Regenerate' : 'Regenerate subheading'}
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setShowDescriptionAI(false);
+                                setDescriptionAIPrompt('');
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <Textarea rows={2} value={descriptionText} onChange={(e) => {
                         if (isDraft) void ensureDraftCreated();
                         setDescriptionText(e.target.value);
@@ -4137,8 +5004,62 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                             onChange={handleCtaTextColorChange}
                             brandColors={uniqueBrandColors}
                           />
+                          {creative && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setShowCtaAI(!showCtaAI)}
+                              className="h-7 px-2"
+                            >
+                              <Wand2 className="h-3.5 w-3.5 mr-1" />
+                              AI
+                            </Button>
+                          )}
                         </div>
                       </div>
+                      {creative && showCtaAI && (
+                        <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
+                          <Input
+                            placeholder="Optional: Add custom instructions..."
+                            value={ctaAIPrompt}
+                            onChange={(e) => setCtaAIPrompt(e.target.value)}
+                            className="text-sm"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleEnhanceText('cta')}
+                              disabled={aiLoading === 'cta'}
+                              className="flex-1"
+                            >
+                              {aiLoading === 'cta' ? (
+                                <>
+                                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                                  Generating...
+                                </>
+                              ) : (
+                                <>
+                                  <Sparkles className="h-3.5 w-3.5 mr-1" />
+                                  {ctaAIPrompt ? 'Regenerate' : 'Regenerate CTA'}
+                                </>
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setShowCtaAI(false);
+                                setCtaAIPrompt('');
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       <Input value={ctaText} onChange={(e) => {
                         if (isDraft) void ensureDraftCreated();
                         setCtaText(e.target.value);
@@ -4307,7 +5228,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     if (cta) cta.textContent = ctaText;
                   }}
                   title="Creative preview"
-                  sandbox="allow-same-origin allow-scripts"
+                  sandbox={AI_HTML_IFRAME_SANDBOX}
                   style={{
                     width: '1080px',
                     height: `${canvasHeight}px`,

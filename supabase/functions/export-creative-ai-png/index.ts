@@ -1,4 +1,3 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import {
   requireAuth,
@@ -14,6 +13,27 @@ import {
 } from '../_shared/inject-ai-html-editor-styles.ts';
 
 const corsHeaders = getCorsHeaders();
+
+/** Binary-safe base64 for large PNGs (chunked to avoid max call stack / arg limits). */
+function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const chunk = 8192;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const slice = bytes.subarray(i, Math.min(i + chunk, bytes.length));
+    binary += String.fromCharCode.apply(null, slice as unknown as number[]);
+  }
+  return btoa(binary);
+}
+
+function isAllowedHctiImageUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return false;
+    return u.hostname === 'hcti.io' || u.hostname.endsWith('.hcti.io');
+  } catch {
+    return false;
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -76,9 +96,22 @@ Deno.serve(async (req) => {
     const hctiData = await hctiResponse.json();
     const imageUrl = hctiData.url;
 
-    if (!imageUrl) {
+    if (!imageUrl || typeof imageUrl !== 'string') {
       throw new Error('No image URL returned from HCTI');
     }
+
+    if (!isAllowedHctiImageUrl(imageUrl)) {
+      throw new Error('Unexpected image URL host from export service');
+    }
+
+    const pngRes = await fetch(imageUrl);
+    if (!pngRes.ok) {
+      const t = await pngRes.text();
+      console.error('HCTI image fetch error:', pngRes.status, t.slice(0, 500));
+      throw new Error(`Failed to download rendered PNG (${pngRes.status})`);
+    }
+    const pngBytes = new Uint8Array(await pngRes.arrayBuffer());
+    const imagePngBase64 = uint8ArrayToBase64(pngBytes);
 
     const { error: updateError } = await supabase
       .from('creatives')
@@ -91,7 +124,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ success: true, imageUrl }),
+      JSON.stringify({ success: true, imageUrl, imagePngBase64 }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (err: unknown) {

@@ -5,7 +5,19 @@
  * - In production WITHOUT APP_URL, uses a non-matching placeholder that will
  *   cause CORS failures, surfacing the misconfiguration immediately.
  * - Falls back to '*' only in local development (no DENO_DEPLOYMENT_ID).
+ *
+ * APP_URL is normalized to a bare origin (scheme + host + port) so a trailing
+ * slash or accidental path does not break the exact match browsers require for
+ * Access-Control-Allow-Origin vs the request Origin header.
  */
+function normalizeCorsAllowOrigin(appUrl: string): string {
+  const trimmed = appUrl.trim();
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/+$/, '');
+  }
+}
 
 export function getCorsHeaders(): Record<string, string> {
   const appUrl = Deno.env.get('APP_URL');
@@ -13,7 +25,7 @@ export function getCorsHeaders(): Record<string, string> {
 
   let origin: string;
   if (appUrl) {
-    origin = appUrl;
+    origin = normalizeCorsAllowOrigin(appUrl);
   } else if (isProduction) {
     // SECURITY: Fail closed in production. A non-matching origin causes the
     // browser to block the response, making the misconfiguration obvious.

@@ -11,8 +11,11 @@ import {
   selectPhotosForCampaign,
   type CampaignImagePickState,
 } from '../_shared/select-photos-for-campaign.ts';
+import { ctaTextColorForBackground } from '../_shared/color-contrast.ts';
 
 const corsHeaders = getCorsHeaders();
+
+const SAFE_ON_IMAGE_HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 function renderPromptTemplate(template: string, view: Record<string, unknown>): string {
   const mustacheAny = Mustache as unknown as {
@@ -634,6 +637,44 @@ Deno.serve(async (req) => {
 
     console.log('[generate-campaign] Brand settings loaded:', brandSettings.brand_name);
 
+    const { data: brandVoiceRow } = await supabase
+      .from('brand_voice')
+      .select('tone, audience')
+      .eq('workspace_id', workspaceId)
+      .maybeSingle();
+
+    const coalesceCampaignText = (...vals: unknown[]) => {
+      for (const v of vals) {
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      return '';
+    };
+
+    const campaignToneOfVoice =
+      coalesceCampaignText(
+        brandSettings.tone_of_voice,
+        brandSettings.brand_vibe,
+        brandVoiceRow?.tone,
+        brandSettings.tone,
+      ) || 'professional and friendly';
+
+    const campaignAudience =
+      coalesceCampaignText(brandSettings.audience, brandVoiceRow?.audience) || 'general audience';
+
+    const campaignContentExamples = Array.isArray((brandSettings as { content_examples?: unknown }).content_examples)
+      ? ((brandSettings as { content_examples: unknown[] }).content_examples).filter(
+        (x: unknown) => typeof x === 'string' && String(x).trim(),
+      ) as string[]
+      : [];
+    const campaignExamplesSection =
+      campaignContentExamples.length > 0
+        ? `\n\nExamples of the brand's best content:\n${campaignContentExamples
+            .map((ex, i) => `${i + 1}. "${ex}"`)
+            .join('\n')}`
+        : '';
+
+    const campaignBrandVoiceAppendix = `\n\nAuthoritative brand context (always follow for on-image copy):\nTone of voice: ${campaignToneOfVoice}\nTarget audience: ${campaignAudience}\nBrand summary: ${String(brandSettings.summary || 'N/A').trim()}${campaignExamplesSection}`;
+
     // Fetch brand assets (scraped website images) as an additional image source
     const { data: brandAssets, error: brandAssetsError } = await supabase
       .from('brand_assets')
@@ -845,7 +886,7 @@ Deno.serve(async (req) => {
       urlToTagForCampaign = buildUrlToTagForPool(normalizedAssetImages, alignedAssetTags, brandImages);
       imagePool = [...new Set(brandImages)].filter((u) => {
         const t = (urlToTagForCampaign.get(u) ?? 'lifestyle').toLowerCase();
-        return t !== 'logo_or_ad';
+        return t !== 'logo_or_ad' && t !== 'style_reference';
       });
       campaignImagePickState = createCampaignImagePickState();
       console.log(
@@ -882,23 +923,28 @@ Deno.serve(async (req) => {
     }
 
     // Optionally generate AI copy for themed campaigns (using DB ai_prompt when available)
-    let aiCopyResults: { header: string; description: string }[] | null = null;
+    let aiCopyResults: { header?: string; description?: string; cta?: string }[] | null = null;
     if (isThemedPreset && promptTemplate) {
-      const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
-      if (anthropicKey) {
+      const openaiKey = Deno.env.get('OPENAI_API_KEY');
+      if (openaiKey) {
         try {
-          const filledPrompt = renderPromptTemplate(promptTemplate, {
-            brand_name: brandSettings.brand_name || 'Brand',
-            tone_of_voice: brandSettings.tone_of_voice || 'professional and friendly',
-            audience: brandSettings.audience || 'general audience',
-            offer_details: offerDetails || '',
-          });
+          const filledPrompt =
+            renderPromptTemplate(promptTemplate, {
+              brand_name: brandSettings.brand_name || 'Brand',
+              tone_of_voice: campaignToneOfVoice,
+              audience: campaignAudience,
+              offer_details: offerDetails || '',
+            }) + campaignBrandVoiceAppendix;
 
-          console.log('[generate-campaign] Calling Anthropic for themed copy...');
+          const themedMaxTokens = preset.creatives.length >= 4 ? 900 : 500;
+
+          console.log('[generate-campaign] Calling OpenAI for themed copy...');
           const rawText = await callAnthropic({
             userMessage: filledPrompt,
+            apiKey: openaiKey,
+            model: 'gpt-4o',
             temperature: 0.8,
-            maxTokens: 500,
+            maxTokens: themedMaxTokens,
           });
 
           if (rawText) {
@@ -910,7 +956,7 @@ Deno.serve(async (req) => {
               console.log('[generate-campaign] AI copy generated successfully');
             }
           } else {
-            console.warn('[generate-campaign] Anthropic request failed, using defaults');
+            console.warn('[generate-campaign] AI request failed, using defaults');
           }
         } catch (aiErr: unknown) {
           const msg = aiErr instanceof Error ? aiErr.message : 'Unknown AI error';
@@ -955,8 +1001,16 @@ Deno.serve(async (req) => {
       if (isThemedPreset) {
         // Override text with AI copy if available
         if (aiCopyResults && aiCopyResults[i]) {
-          headerText = aiCopyResults[i].header || headerText;
-          descriptionText = aiCopyResults[i].description || descriptionText;
+          const row = aiCopyResults[i];
+          if (typeof row.header === 'string' && row.header.trim()) {
+            headerText = row.header.trim();
+          }
+          if (typeof row.description === 'string' && row.description.trim()) {
+            descriptionText = row.description.trim();
+          }
+          if (typeof row.cta === 'string' && row.cta.trim()) {
+            ctaText = row.cta.trim();
+          }
         }
 
         // Set Instagram handle as @brandname
@@ -1042,11 +1096,22 @@ Deno.serve(async (req) => {
         (typeof brandSettings.secondary_colour === 'string' ? brandSettings.secondary_colour : null) ||
         (coloursArray[1] || null);
 
+      const preferredRaw =
+        typeof brandSettings.preferred_on_image_text_colour === 'string'
+          ? brandSettings.preferred_on_image_text_colour.trim()
+          : '';
+      const preferredOnImageText =
+        preferredRaw && SAFE_ON_IMAGE_HEX.test(preferredRaw) ? preferredRaw : null;
+
       // Default: apply workspace brand colors on creation
-      let creativeHeaderColor = brandSecondary;
+      let creativeHeaderColor = preferredOnImageText ?? brandSecondary;
       let creativeCTABgColor = brandPrimary;
-      let creativeCTATextColor = null;
-      let creativeDescriptionColor = null;
+      let creativeDescriptionColor = preferredOnImageText;
+      const ctaBgHex =
+        typeof creativeCTABgColor === 'string' && creativeCTABgColor.trim()
+          ? creativeCTABgColor.trim()
+          : '#101828';
+      let creativeCTATextColor = ctaTextColorForBackground(ctaBgHex, null);
 
       const insertPayload: Record<string, any> = {
         campaign_id: campaign.id,
@@ -1091,7 +1156,7 @@ Deno.serve(async (req) => {
     // -----------------------------------------------------------------
     // Per-creative captions (stored on creatives.caption_text)
     // -----------------------------------------------------------------
-    const anthropicKeyForCaptions = Deno.env.get('ANTHROPIC_API_KEY') || null;
+    const openaiKeyForCaptions = Deno.env.get('OPENAI_API_KEY') || null;
     let captionResults: string[] | null = null;
 
     const buildFallbackCaption = (d: (typeof creativeDrafts)[number]) => {
@@ -1105,12 +1170,13 @@ Deno.serve(async (req) => {
       return (preset.description || campaign.description || '').toString().trim();
     };
 
-    if (anthropicKeyForCaptions) {
+    if (openaiKeyForCaptions) {
       try {
         const captionPrompt = `
 You are a social media copywriter for ${brandSettings.brand_name || 'this brand'}.
-Tone of voice: ${brandSettings.tone_of_voice || 'professional and friendly'}.
-Target audience: ${brandSettings.audience || 'general audience'}.
+Tone of voice: ${campaignToneOfVoice}.
+Target audience: ${campaignAudience}.
+${creativeDirection ? `Creative direction: ${creativeDirection}.` : ''}${campaignExamplesSection}
 ${offerDetails ? `Offer details: ${offerDetails}.` : ''}
 
 Write ONE Instagram caption per creative.
@@ -1130,9 +1196,11 @@ ${creativeDrafts
 
 Return ONLY a JSON array of strings with length ${creativeDrafts.length}.`.trim();
 
-        console.log('[generate-campaign] Calling Anthropic for per-creative captions...');
+        console.log('[generate-campaign] Calling OpenAI for per-creative captions...');
         const rawText = await callAnthropic({
           userMessage: captionPrompt,
+          apiKey: openaiKeyForCaptions,
+          model: 'gpt-4o-mini',
           temperature: 0.8,
           maxTokens: 700,
         });
@@ -1150,7 +1218,7 @@ Return ONLY a JSON array of strings with length ${creativeDrafts.length}.`.trim(
             console.warn('[generate-campaign] Caption response not an array, using fallbacks');
           }
         } else {
-          console.warn('[generate-campaign] Anthropic caption request failed, using fallbacks');
+          console.warn('[generate-campaign] AI caption request failed, using fallbacks');
         }
       } catch (capErr: unknown) {
         const msg = capErr instanceof Error ? capErr.message : 'Unknown caption AI error';

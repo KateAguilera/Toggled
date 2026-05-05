@@ -4,7 +4,8 @@ export type CampaignDefinitionCategory = "seasonal" | "evergreen" | "promotional
 
 export interface CampaignDefinitionCreative {
   layout_type: string;
-  role: "teaser" | "offer" | "reminder" | "hero" | "closer";
+  /** Preset-defined role label (stored in DB JSON; not limited to a fixed union). */
+  role: string;
   defaultHeader: string;
   defaultDescription: string;
   defaultCta: string;

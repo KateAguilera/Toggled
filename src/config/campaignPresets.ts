@@ -21,6 +21,8 @@ export interface CampaignPreset {
   category: string;
   creatives: PresetCreative[];
   templatesVersion?: 'v1' | 'v2'; // Optional template version flag
+  /** When set, the edge function uses the themed flow: brand DNA images + AI copy */
+  themeId?: string;
 }
 
 export const CAMPAIGN_PRESETS: Record<string, CampaignPreset> = {
@@ -164,7 +166,46 @@ export const CAMPAIGN_PRESETS: Record<string, CampaignPreset> = {
       },
     ],
     templatesVersion: 'v2',
-  }
+  },
+
+  // ===================================================================
+  // THEMED CAMPAIGN: Business Essentials
+  // Uses generic reusable layouts + brand DNA images.
+  // The edge function reads the themeId to activate the themed flow.
+  // ===================================================================
+  'business_essentials': {
+    id: 'business_essentials',
+    title: "Business Essentials",
+    description: "A versatile 3-post campaign that showcases your brand using your own website images.",
+    category: "evergreen",
+    themeId: 'business_essentials',
+    creatives: [
+      {
+        layout_type: 'generic_single_image',
+        role: 'teaser',
+        defaultHeader: "Welcome to Our World",
+        defaultDescription: "Discover what makes us different.",
+        defaultCta: "",
+        defaultContent: "",
+      },
+      {
+        layout_type: 'generic_side_by_side',
+        role: 'offer',
+        defaultHeader: "See What We Offer",
+        defaultDescription: "Quality you can trust, every time.",
+        defaultCta: "",
+        defaultContent: "",
+      },
+      {
+        layout_type: 'bold_text_only',
+        role: 'reminder',
+        defaultHeader: "Let's Connect",
+        defaultDescription: "Follow us for more inspiration.",
+        defaultCta: "",
+        defaultContent: "",
+      },
+    ],
+  },
 };
 
 /**

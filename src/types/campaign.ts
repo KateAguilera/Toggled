@@ -30,8 +30,8 @@ export type BrandSettings = {
 
 export type SocialCopy = {
   id: string;
-  platform: 'instagram' | 'facebook' | 'linkedin';
-  variant: 'short' | 'long' | 'story' | 'carousel';
+  platform: 'instagram' | 'facebook';
+  variant: 'short' | 'long' | 'story' | 'carousel' | 'standard';
   text: string;
 };
 

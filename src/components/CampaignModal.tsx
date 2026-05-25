@@ -95,14 +95,14 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
       <DialogContent className="max-w-[90vw] w-full h-[90vh] p-0 gap-0 overflow-hidden">
         <div className="flex h-full">
           {/* Left side - Preview with carousel */}
-          <div className="flex-1 bg-gray-50 flex flex-col">
+          <div className="flex-1 bg-muted flex flex-col">
             {/* Close button */}
             <div className="absolute top-4 right-4 z-50">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={onClose}
-                className="rounded-full bg-white/80 backdrop-blur-sm hover:bg-white"
+                className="rounded-full bg-card/80 backdrop-blur-sm hover:bg-card"
               >
                 <X className="h-4 w-4" />
               </Button>
@@ -112,7 +112,7 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
             <div className="flex-1 flex items-center justify-center p-8 relative">
               {currentTemplate && (
                 <div
-                  className="relative overflow-hidden bg-white shadow-2xl rounded-lg flex"
+                  className="relative overflow-hidden bg-card shadow-2xl rounded-lg flex"
                   style={{
                     // Stabilize aspect ratio to prevent layout oscillation
                     aspectRatio: currentTemplate.format === 'story' ? '9 / 16' : '4 / 5',
@@ -141,7 +141,7 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
                     variant="ghost"
                     size="icon"
                     onClick={handlePrev}
-                    className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-white/80 backdrop-blur-sm hover:bg-white shadow-lg"
+                    className="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-card/80 backdrop-blur-sm hover:bg-card shadow-lg"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </Button>
@@ -149,7 +149,7 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
                     variant="ghost"
                     size="icon"
                     onClick={handleNext}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-white/80 backdrop-blur-sm hover:bg-white shadow-lg"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-card/80 backdrop-blur-sm hover:bg-card shadow-lg"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </Button>
@@ -166,8 +166,8 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
                     onClick={() => setCurrentIndex(idx)}
                     className={`w-2 h-2 rounded-full transition-all ${
                       idx === currentIndex
-                        ? 'bg-primary w-6'
-                        : 'bg-gray-300 hover:bg-gray-400'
+                        ? 'bg-accent w-6'
+                        : 'bg-muted-foreground/30 hover:bg-muted-foreground/50'
                     }`}
                     aria-label={`Go to slide ${idx + 1}`}
                   />
@@ -177,27 +177,27 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
           </div>
 
           {/* Right side - Campaign info */}
-          <div className="w-[400px] bg-white p-8 overflow-y-auto flex flex-col">
+          <div className="w-[400px] bg-card p-8 overflow-y-auto flex flex-col">
             <div className="flex-1">
               {/* Template info */}
-              <div className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-2">
+              <div className="text-xs text-muted-foreground font-medium uppercase tracking-wide mb-2">
                 {currentTemplate?.format === 'story' ? 'Instagram Story' : 'Instagram Post'} • {currentTemplate?.size}
               </div>
 
               <h2 className="text-2xl font-bold mb-4">{campaign.name}</h2>
 
               {campaign.description && (
-                <p className="text-gray-700 mb-6">{campaign.description}</p>
+                <p className="text-muted-foreground mb-6">{campaign.description}</p>
               )}
 
               {/* Use cases */}
               {campaign.useCases && campaign.useCases.length > 0 && (
                 <div className="mb-6">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-2">Use Cases</h3>
+                  <h3 className="text-sm font-semibold text-foreground mb-2">Use Cases</h3>
                   <ul className="space-y-1">
                     {campaign.useCases.map((useCase, idx) => (
-                      <li key={idx} className="text-sm text-gray-600 flex items-start gap-2">
-                        <span className="text-primary mt-0.5">•</span>
+                      <li key={idx} className="text-sm text-muted-foreground flex items-start gap-2">
+                        <span className="text-accent mt-0.5">•</span>
                         <span>{useCase}</span>
                       </li>
                     ))}
@@ -208,14 +208,14 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
               {/* Best for */}
               {campaign.bestFor && (
                 <div className="mb-6">
-                  <h3 className="text-sm font-semibold text-gray-900 mb-2">Best For</h3>
-                  <p className="text-sm text-gray-600">{campaign.bestFor}</p>
+                  <h3 className="text-sm font-semibold text-foreground mb-2">Best For</h3>
+                  <p className="text-sm text-muted-foreground">{campaign.bestFor}</p>
                 </div>
               )}
 
               {/* Industry selector */}
               <div className="mb-6">
-                <h3 className="text-sm font-semibold text-gray-900 mb-2">Industry</h3>
+                <h3 className="text-sm font-semibold text-foreground mb-2">Industry</h3>
                 <Select value={selectedIndustry} onValueChange={setSelectedIndustry}>
                   <SelectTrigger>
                     <SelectValue />
@@ -231,7 +231,7 @@ export function CampaignModal({ campaign, open, onClose, onUseTemplate }: Campai
               </div>
 
               {/* Template count */}
-              <div className="text-xs text-gray-500 mb-6">
+              <div className="text-xs text-muted-foreground mb-6">
                 {templates.length} template{templates.length !== 1 ? 's' : ''} included
               </div>
             </div>

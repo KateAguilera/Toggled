@@ -3,12 +3,23 @@ import { supabase } from "@/integrations/supabase/client";
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-const EDGE_FUNCTION_BASE = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null;
 const IS_DEV = import.meta.env.DEV;
+// In local development we proxy `/functions/v1/*` via Vite (see `vite.config.ts`)
+// to avoid CORS issues when calling remote edge functions from localhost.
+const EDGE_FUNCTION_BASE = IS_DEV
+  ? "/functions/v1"
+  : (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null);
 
 const ERROR_MESSAGES = {
   missingEnv: "Supabase URL is not configured. Please set VITE_SUPABASE_URL.",
   missingSession: "You must be signed in to continue.",
+};
+
+/** Response shape from `export-creative-ai-png` (includes server-fetched PNG bytes for CORS-safe download). */
+export type ExportCreativeAiPngResponse = {
+  success: boolean;
+  imageUrl: string;
+  imagePngBase64?: string;
 };
 
 async function getAccessToken() {
@@ -28,7 +39,9 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
 
   const accessToken = await getAccessToken();
 
-  console.log(`[callEdgeFunction] Calling ${functionName} with body:`, body);
+  if (import.meta.env.DEV) {
+    console.log(`[callEdgeFunction] Calling ${functionName}`);
+  }
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
@@ -41,8 +54,9 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
     headers.apikey = SUPABASE_ANON_KEY;
   }
 
-  console.log('[callEdgeFunction] Request URL:', `${EDGE_FUNCTION_BASE}/${functionName}`);
-  console.log('[callEdgeFunction] Request headers:', { ...headers, Authorization: 'Bearer ***' });
+  if (import.meta.env.DEV) {
+    console.log('[callEdgeFunction] Request URL:', `${EDGE_FUNCTION_BASE}/${functionName}`);
+  }
 
   let response;
   try {
@@ -51,9 +65,10 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
       headers,
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch (fetchError: any) {
+  } catch (fetchError: unknown) {
     console.error('[callEdgeFunction] Fetch failed:', fetchError);
-    const failedToFetch = typeof fetchError?.message === 'string' && fetchError.message.includes('Failed to fetch');
+    const errMsg = fetchError instanceof Error ? fetchError.message : '';
+    const failedToFetch = errMsg.includes('Failed to fetch');
     const baseMessage = failedToFetch
       ? 'Failed to reach Supabase edge function. Check VITE_SUPABASE_URL, your publishable key, network access, and that edge functions are deployed.'
       : 'Failed to connect to edge function.';
@@ -62,27 +77,24 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
       hints.push(`Function: ${functionName}`);
       hints.push(`URL: ${EDGE_FUNCTION_BASE}/${functionName}`);
     }
-    if (!failedToFetch && fetchError?.message) {
-      hints.push(`Original error: ${fetchError.message}`);
+    if (!failedToFetch && errMsg) {
+      hints.push(`Original error: ${errMsg}`);
     }
     throw new Error([baseMessage, ...hints].join('\n'));
   }
 
-  console.log(`[callEdgeFunction] ${functionName} response status:`, response.status, response.statusText);
-
   const rawText = await response.text();
-  console.log(`[callEdgeFunction] ${functionName} raw response:`, rawText.substring(0, 500));
 
   let parsed: TResponse & { error?: string } | null = null;
 
   if (rawText) {
     try {
       parsed = JSON.parse(rawText);
-      console.log(`[callEdgeFunction] ${functionName} parsed response:`, parsed);
     } catch (parseError) {
-      console.error(`[callEdgeFunction] Failed to parse response from ${functionName}:`, parseError);
-      console.error(`[callEdgeFunction] Raw text was:`, rawText);
-      throw new Error(`Failed to parse response from ${functionName}: ${rawText.substring(0, 100)}`);
+      if (import.meta.env.DEV) {
+        console.error(`[callEdgeFunction] Failed to parse response from ${functionName}`);
+      }
+      throw new Error(`Failed to parse response from ${functionName}`);
     }
   }
 
@@ -91,16 +103,22 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
     if (IS_DEV && EDGE_FUNCTION_BASE) {
       message += ` [URL: ${EDGE_FUNCTION_BASE}/${functionName}]`;
     }
-    console.error(`[callEdgeFunction] ${functionName} returned error:`, message);
     throw new Error(message);
   }
 
   if (parsed?.error) {
-    console.error(`[callEdgeFunction] ${functionName} has error in response:`, parsed.error);
     throw new Error(parsed.error);
   }
 
   return parsed as TResponse;
+}
+
+export async function createCheckoutSession(): Promise<{ url: string }> {
+  return callEdgeFunction<{ url: string }>("create-checkout-session", {});
+}
+
+export async function createBillingPortalSession(): Promise<{ url: string }> {
+  return callEdgeFunction<{ url: string }>("create-billing-portal-session", {});
 }
 
 export async function testEdgeFunctionConnection(functionName: string) {
@@ -117,8 +135,8 @@ export async function testEdgeFunctionConnection(functionName: string) {
       statusText: response.statusText,
       url,
     };
-  } catch (error: any) {
-    const detail = error?.message ? ` ${error.message}` : '';
+  } catch (error: unknown) {
+    const detail = error instanceof Error ? ` ${error.message}` : '';
     throw new Error(`Failed to reach Supabase edge function OPTIONS endpoint.${detail} URL: ${url}`);
   }
 }

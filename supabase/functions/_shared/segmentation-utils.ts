@@ -1,9 +1,11 @@
 /**
  * Image Segmentation Utilities
- * 
+ *
  * This module provides AI-powered image segmentation to extract editable layers
  * from generated images using Remove.bg and Segment Anything Model 2 (SAM2).
  */
+
+import { validateExternalUrl } from './auth-utils.ts';
 
 export interface SegmentedLayer {
   id: string;
@@ -27,6 +29,9 @@ export async function removeBackground(
   supabaseClient: any,
   workspaceId: string
 ): Promise<{ foregroundUrl: string; backgroundUrl: string }> {
+  // Validate URL to prevent SSRF
+  validateExternalUrl(imageUrl);
+
   console.log('[removeBackground] Starting background removal...');
   console.log('[removeBackground] Image URL:', imageUrl.substring(0, 100));
 
@@ -93,8 +98,11 @@ export async function segmentMultipleObjects(
   supabaseClient: any,
   workspaceId: string
 ): Promise<SegmentedLayer[]> {
+  // Validate URL to prevent SSRF
+  validateExternalUrl(imageUrl);
+
   console.log('[segmentMultipleObjects] Starting SAM2 segmentation...');
-  
+
   try {
     const response = await fetch(
       'https://api.replicate.com/v1/models/meta/sam-2/predictions',
@@ -165,7 +173,10 @@ export async function segmentMultipleObjects(
 
     for (let i = 0; i < masks.length && i < 5; i++) { // Limit to 5 objects max
       const maskUrl = masks[i];
-      
+
+      // Validate mask URL from Replicate response to prevent SSRF
+      validateExternalUrl(maskUrl);
+
       // Download the mask and upload to our storage
       const maskResponse = await fetch(maskUrl);
       const maskBlob = await maskResponse.arrayBuffer();
@@ -221,6 +232,9 @@ export async function intelligentSegmentation(
 ): Promise<SegmentedLayer[]> {
   const { removeBgApiKey, replicateToken, supabaseClient, workspaceId, strategy } = options;
   const layers: SegmentedLayer[] = [];
+
+  // Validate URL to prevent SSRF
+  validateExternalUrl(imageUrl);
 
   try {
     console.log('[intelligentSegmentation] Starting segmentation...');

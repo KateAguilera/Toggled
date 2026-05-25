@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useRef, CSSProperties } from 'react';
-import { cn } from '@/lib/utils';
+import { cn, sanitizeColor } from '@/lib/utils';
 import { imageMappings, textMappings, type TemplateId, type FieldName } from '@/campaigns/newClientStarter/mappings';
 import { injectImages } from '@/utils/svgImageSlots';
 import { ENABLE_PUBLIC_SVG_IMAGE_INJECTION } from '@/config/featureFlags';
@@ -151,7 +151,9 @@ function replaceImagePathWithImage(svg: string, svgId: string, href: string, box
   const idIndex = svg.indexOf(idStr);
   
   if (idIndex === -1) {
-    console.warn(`[PublicCampaignRenderer] ID "${svgId}" not found in SVG`);
+    if (import.meta.env.DEV) {
+      console.warn(`[PublicCampaignRenderer] ID "${svgId}" not found in SVG`);
+    }
     return svg;
   }
   
@@ -262,19 +264,30 @@ export function PublicCampaignRenderer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dragStartRef = useRef<{ pointerId: number; x: number; y: number; offsetX: number; offsetY: number } | null>(null);
 
-  const url = useMemo(() => `/Campaigns/${campaignId}/${templateFile}`, [campaignId, templateFile]);
+  const url = useMemo(() => {
+    // Defense-in-depth: reject path traversal or absolute paths in template file.
+    if (templateFile.includes('..') || templateFile.startsWith('/')) {
+      console.error('[PublicCampaignRenderer] Blocked unsafe templateFile:', templateFile);
+      return '';
+    }
+    return `/Campaigns/${campaignId}/${templateFile}`;
+  }, [campaignId, templateFile]);
 
   useEffect(() => {
     let cancelled = false;
     setError(null);
     setIsFetchingTemplate(true);
 
-    console.log('[PublicCampaignRenderer] Loading SVG from:', url);
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] Loading SVG from:', url);
+    }
 
     loadPublicTemplateSvg(url)
       .then((text) => {
         if (!cancelled) {
-          console.log('[PublicCampaignRenderer] SVG loaded successfully, length:', text.length);
+          if (import.meta.env.DEV) {
+            console.log('[PublicCampaignRenderer] SVG loaded successfully, length:', text.length);
+          }
           setRawSvg(text);
           setLoadedTemplateId(templateId);
         }
@@ -297,7 +310,9 @@ export function PublicCampaignRenderer({
     if (!rawSvg) return '';
     let svg = rawSvg;
 
-    console.log('[PublicCampaignRenderer] Processing SVG for template:', displayTemplateId);
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] Processing SVG for template:', displayTemplateId);
+    }
 
     // Ensure SVG has proper viewBox and remove fixed width/height for scaling
     // Extract viewBox if present, or create one from width/height
@@ -328,8 +343,8 @@ export function PublicCampaignRenderer({
       svg = svg.replace('<svg', '<svg width="100%" height="100%"');
     }
 
-    // Primary
-    svg = injectPrimary(svg, primary);
+    // Primary (sanitize color to prevent SVG attribute injection)
+    svg = injectPrimary(svg, sanitizeColor(primary));
 
     // Text
     const tmap = textMappings[displayTemplateId];
@@ -347,15 +362,16 @@ export function PublicCampaignRenderer({
       }
     });
 
-    // Apply per-field text colors
+    // Apply per-field text colors (sanitize to prevent SVG attribute injection)
     if (fieldColors) {
       Object.entries(fieldColors).forEach(([key, color]) => {
         if (!color) return;
+        const safeColor = sanitizeColor(color);
         const target = (tmap as any)[key];
         if (!target) return;
         const ids = target.kind === 'single' ? [target.svgId] : target.svgIds;
         ids.forEach((svgId: string) => {
-          svg = applyTextFill(svg, svgId, color);
+          svg = applyTextFill(svg, svgId, safeColor);
         });
       });
     }
@@ -522,8 +538,9 @@ export function PublicCampaignRenderer({
 
   if (!processed) {
     return (
-      <div className={cn('flex items-center justify-center p-3 text-sm text-gray-400', className)}>
-        Loading...
+      <div className={cn('flex items-center justify-center gap-2 p-3 text-sm text-muted-foreground', className)}>
+        <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+        Loading…
       </div>
     );
   }
@@ -565,9 +582,13 @@ export function PublicCampaignRenderer({
 
   // Handle drag events on the overlay
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    console.log('[PublicCampaignRenderer] handlePointerDown called', { positioningSlot, hasOnPositionChange: !!onPositionChange });
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] handlePointerDown called', { positioningSlot, hasOnPositionChange: !!onPositionChange });
+    }
     if (!positioningSlot || !onPositionChange) {
-      console.log('[PublicCampaignRenderer] handlePointerDown - early return, missing slot or callback');
+      if (import.meta.env.DEV) {
+        console.log('[PublicCampaignRenderer] handlePointerDown - early return, missing slot or callback');
+      }
       return;
     }
     e.preventDefault();
@@ -582,7 +603,9 @@ export function PublicCampaignRenderer({
       offsetX: currentOffset.offsetX,
       offsetY: currentOffset.offsetY,
     };
-    console.log('[PublicCampaignRenderer] Drag started', { currentOffset, clientX: e.clientX, clientY: e.clientY });
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] Drag started', { currentOffset, clientX: e.clientX, clientY: e.clientY });
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -602,26 +625,34 @@ export function PublicCampaignRenderer({
     const newOffsetX = Math.max(-50, Math.min(50, dragStartRef.current.offsetX + percentX));
     const newOffsetY = Math.max(-50, Math.min(50, dragStartRef.current.offsetY + percentY));
 
-    console.log('[PublicCampaignRenderer] Dragging', { deltaX, deltaY, newOffsetX, newOffsetY });
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] Dragging', { deltaX, deltaY, newOffsetX, newOffsetY });
+    }
     onPositionChange(positioningSlot, { offsetX: newOffsetX, offsetY: newOffsetY });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    console.log('[PublicCampaignRenderer] handlePointerUp called', { hasDragStart: !!dragStartRef.current });
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] handlePointerUp called', { hasDragStart: !!dragStartRef.current });
+    }
     if (!dragStartRef.current) return;
     e.preventDefault();
     e.stopPropagation();
     (e.target as HTMLDivElement).releasePointerCapture(e.pointerId);
     dragStartRef.current = null;
-    console.log('[PublicCampaignRenderer] Drag ended');
+    if (import.meta.env.DEV) {
+      console.log('[PublicCampaignRenderer] Drag ended');
+    }
   };
 
   // Debug: Log when overlay should render
-  console.log('[PublicCampaignRenderer] Render state:', { 
-    positioningSlot, 
-    hasOnPositionChange: !!onPositionChange,
-    shouldShowOverlay: !!(positioningSlot && onPositionChange)
-  });
+  if (import.meta.env.DEV) {
+    console.log('[PublicCampaignRenderer] Render state:', {
+      positioningSlot,
+      hasOnPositionChange: !!onPositionChange,
+      shouldShowOverlay: !!(positioningSlot && onPositionChange)
+    });
+  }
 
   return (
     <div ref={containerRef} className={cn('relative w-full h-full', className)}>
@@ -631,9 +662,9 @@ export function PublicCampaignRenderer({
       />
 
       {isFetchingTemplate && (
-        <div className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-xs text-muted-foreground shadow">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
-          Loading template...
+        <div className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow border border-border">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+          Loading template…
         </div>
       )}
 

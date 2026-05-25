@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { BrandSettings } from "@/types/brandDNA";
 
@@ -50,6 +51,13 @@ const normalizeBrandSettings = (data: any): BrandSettings => {
     updated_at: data?.updated_at,
     content_examples: data?.content_examples ?? null,
     example_images: data?.example_images ?? null,
+    font_family: data?.font_family ?? null,
+    brand_vibe: data?.brand_vibe ?? null,
+    industry: data?.industry ?? null,
+    business_name: data?.business_name ?? null,
+    instagram_handle: data?.instagram_handle ?? null,
+    location: data?.location ?? null,
+    layout_family: data?.layout_family ?? null,
   };
 };
 
@@ -59,6 +67,7 @@ interface Workspace {
   name: string;
   website_url?: string | null;
   created_at: string;
+  onboarding_completed: boolean;
 }
 
 interface WorkspaceContextType {
@@ -74,11 +83,13 @@ interface WorkspaceContextType {
 const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefined);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
   const [currentWorkspace, setCurrentWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
+  const fetchingWorkspacesRef = useRef(false);
 
   const createDefaultWorkspace = async (userId: string) => {
     try {
@@ -99,7 +110,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           { 
             name: 'My Workspace',
             owner_id: userId,
-            website_url: null
+            website_url: null,
+            onboarding_completed: false,
           }
         ])
         .select()
@@ -143,9 +155,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchWorkspaces = async () => {
+    if (fetchingWorkspacesRef.current) return;
+    fetchingWorkspacesRef.current = true;
     try {
-      const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
+        setCurrentWorkspace(null);
+        setWorkspaces([]);
+        setBrandSettings(null);
         setLoading(false);
         return;
       }
@@ -168,17 +184,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setWorkspaces(workspaceList);
-      
+      const normalizedList: Workspace[] = workspaceList.map((w) => {
+        const raw = w as Workspace & { onboarding_completed?: boolean };
+        return {
+          ...w,
+          // Only explicit DB true = completed. Anything else (false, null, missing) = needs onboarding.
+          // Matches selectWorkspace() so new workspaces are never mistaken for completed.
+          onboarding_completed: raw.onboarding_completed === true,
+        };
+      });
+
+      setWorkspaces(normalizedList);
+
       // Select first workspace if none selected
-      if (!currentWorkspace && workspaceList.length > 0) {
-        const savedWorkspaceId = localStorage.getItem('currentWorkspaceId');
-        const saved = workspaceList.find(w => w.id === savedWorkspaceId);
-        const nextWorkspace = saved || workspaceList[0];
-        
+      if (!currentWorkspace && normalizedList.length > 0) {
+        const savedWorkspaceId = localStorage.getItem("currentWorkspaceId");
+        const saved = normalizedList.find((w) => w.id === savedWorkspaceId);
+        const nextWorkspace = saved || normalizedList[0];
+
         setCurrentWorkspace(nextWorkspace);
         if (!saved) {
-          localStorage.setItem('currentWorkspaceId', nextWorkspace.id);
+          localStorage.setItem("currentWorkspaceId", nextWorkspace.id);
+        }
+      } else if (currentWorkspace) {
+        const fresh = normalizedList.find((w) => w.id === currentWorkspace.id);
+        if (fresh) {
+          setCurrentWorkspace(fresh);
         }
       }
     } catch (error) {
@@ -190,6 +221,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       });
     } finally {
       setLoading(false);
+      fetchingWorkspacesRef.current = false;
     }
   };
 
@@ -213,7 +245,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const newSettings = await createDefaultBrandSettings(currentWorkspace);
         setBrandSettings(newSettings ?? null);
       } else {
-        setBrandSettings(normalizeBrandSettings(data));
+        let merged = normalizeBrandSettings(data);
+        const { data: assetsRow, error: assetsError } = await supabase
+          .from('brand_assets')
+          .select('colours')
+          .eq('workspace_id', currentWorkspace.id)
+          .maybeSingle();
+        if (!assetsError && assetsRow?.colours != null) {
+          const fromAssets = normalizeStringArray(assetsRow.colours);
+          if (fromAssets.length > 0) {
+            merged = { ...merged, colours: fromAssets };
+          }
+        }
+        setBrandSettings(merged);
       }
     } catch (error) {
       console.error('Error fetching brand settings:', error);
@@ -222,18 +266,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     fetchWorkspaces();
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     fetchBrandSettings();
   }, [currentWorkspace]);
 
   const selectWorkspace = (workspace: Workspace) => {
-    setCurrentWorkspace(workspace);
-    localStorage.setItem('currentWorkspaceId', workspace.id);
+    // Only explicit true means onboarding is done (new workspaces / API payloads may omit the field).
+    const normalized: Workspace = {
+      ...workspace,
+      onboarding_completed: workspace.onboarding_completed === true,
+    };
+    setCurrentWorkspace(normalized);
+    localStorage.setItem('currentWorkspaceId', normalized.id);
+    setWorkspaces((prev) => {
+      const idx = prev.findIndex((w) => w.id === normalized.id);
+      if (idx === -1) {
+        return [normalized, ...prev];
+      }
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...normalized };
+      return next;
+    });
   };
 
   const refreshWorkspaces = async () => {
+    fetchingWorkspacesRef.current = false;
     await fetchWorkspaces();
   };
 

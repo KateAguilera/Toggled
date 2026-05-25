@@ -17,6 +17,14 @@ export interface BrandSettings {
   // Additional fields (may be stored in DB or computed)
   content_examples?: string[] | null;
   example_images?: string[] | null;
+  font_family?: string | null;
+  brand_vibe?: string | null;
+  industry?: string | null;
+  business_name?: string | null;
+  instagram_handle?: string | null;
+  location?: string | null;
+  /** V1 template family: cool-girl | editorial-minimal | bold-promo */
+  layout_family?: string | null;
 }
 
 // Legacy type alias for backwards compatibility
@@ -25,7 +33,7 @@ export type BrandDNA = BrandSettings;
 export interface AIGenerationRequest {
   brandSettings: BrandSettings;
   prompt: string;
-  type: 'content' | 'image' | 'suggestions' | 'enhancement' | 'template';
+  type: 'content' | 'image' | 'enhancement' | 'template';
   templateId?: string;
   contentType?: string;
   workspaceId?: string;

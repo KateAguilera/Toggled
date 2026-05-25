@@ -1,8 +1,10 @@
 /**
  * Personalize Preset Text Helper
- * 
- * Uses OpenAI to rewrite preset campaign text to match brand DNA
+ *
+ * Uses Anthropic Claude to rewrite preset campaign text to match brand DNA
  */
+
+import { callAnthropic } from './anthropic-utils.ts';
 
 interface PersonalizeTextInput {
   header: string;
@@ -20,10 +22,8 @@ interface BrandSettings {
 
 export async function personalizePresetText(
   templateText: PersonalizeTextInput,
-  brandSettings: BrandSettings,
-  openaiKey: string
+  brandSettings: BrandSettings
 ): Promise<PersonalizeTextInput> {
-  
   const brandContext = `
 Brand: ${brandSettings.brand_name}
 Tone: ${brandSettings.tone_of_voice || 'professional'}
@@ -31,7 +31,7 @@ Audience: ${brandSettings.audience || 'general consumers'}
 Summary: ${brandSettings.summary || 'N/A'}
 `.trim();
 
-  const prompt = `You are rewriting Valentine's Day campaign text for a brand. 
+  const prompt = `You are rewriting Valentine's Day campaign text for a brand.
 
 ${brandContext}
 
@@ -55,52 +55,22 @@ Respond ONLY with valid JSON in this exact format:
 }`;
 
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${openaiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        temperature: 0.7,
-        messages: [
-          {
-            role: 'system',
-            content: 'You are an expert copywriter specializing in brand-aligned marketing content. Respond only with valid JSON.'
-          },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ]
-      })
+    const content = await callAnthropic({
+      system: 'You are an expert copywriter specializing in brand-aligned marketing content. Respond only with valid JSON.',
+      userMessage: prompt,
+      maxTokens: 500,
     });
 
-    if (!response.ok) {
-      throw new Error(`OpenAI API error: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content || '';
-    
-    // Remove markdown code fences if present
     const cleaned = content.replace(/```json/g, '').replace(/```/g, '').trim();
-    
     const parsed = JSON.parse(cleaned);
-    
+
     return {
       header: parsed.header || templateText.header,
       description: parsed.description || templateText.description,
       cta: parsed.cta || templateText.cta,
     };
-    
   } catch (error) {
     console.error('Error personalizing preset text:', error);
-    // Fallback to original text if personalization fails
     return templateText;
   }
 }
-
-
-

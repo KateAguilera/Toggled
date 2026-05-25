@@ -66,7 +66,8 @@ export function InteractiveCreativePanel({
           description_text: descriptionText,
           cta_text: ctaText,
         })
-        .eq('id', creative.id);
+        .eq('id', creative.id)
+        .eq('campaign_id', campaign.id);
 
       if (error) throw error;
 

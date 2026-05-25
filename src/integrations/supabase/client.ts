@@ -5,6 +5,32 @@ import type { Database } from './types';
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
+if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+  throw new Error(
+    'Missing Supabase environment variables. ' +
+    'Ensure VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY are set in your .env file.'
+  );
+}
+
+/**
+ * In development, rewrite Supabase edge-function URLs to relative paths so they
+ * go through Vite's dev-server proxy (configured in vite.config.ts).  This
+ * avoids all CORS issues for /functions/v1/* calls while leaving auth, REST,
+ * storage, and realtime requests untouched (they go directly to Supabase).
+ */
+const devProxyFetch: typeof fetch = (input, init) => {
+  if (typeof input === 'string' && input.includes('/functions/v1/')) {
+    try {
+      const url = new URL(input);
+      // Strip origin, keep path + query → hits Vite proxy instead
+      return fetch(url.pathname + url.search, init);
+    } catch {
+      // not a valid absolute URL — pass through unchanged
+    }
+  }
+  return fetch(input, init);
+};
+
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
@@ -13,5 +39,9 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     storage: localStorage,
     persistSession: true,
     autoRefreshToken: true,
-  }
+  },
+  global: {
+    // In dev mode, route edge-function calls through the Vite proxy
+    fetch: import.meta.env.DEV ? devProxyFetch : undefined,
+  },
 });

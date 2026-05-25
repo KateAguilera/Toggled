@@ -1,4 +1,4 @@
-import { callEdgeFunction } from "@/actions/edgeFunctions";
+import { supabase } from "@/integrations/supabase/client";
 import { BrandSettings } from "@/types/brandDNA";
 
 export interface WorkspaceRecord {
@@ -7,11 +7,14 @@ export interface WorkspaceRecord {
   owner_id: string;
   website_url?: string | null;
   created_at?: string;
+  /** Present on full workspace rows; omitted in some API shapes — treat missing as not completed. */
+  onboarding_completed?: boolean;
 }
 
 export interface CreateWorkspacePayload {
   name: string;
-  website_url: string;
+  /** When omitted or empty, workspace is created without scraping (onboarding will collect brand details). */
+  website_url?: string;
 }
 
 export interface CreateWorkspaceResponse {
@@ -28,17 +31,24 @@ export async function createWorkspaceWithScrape(
   payload: CreateWorkspacePayload
 ): Promise<CreateWorkspaceResponse> {
   try {
-    console.log("[createWorkspaceWithScrape] Calling edge function with:", payload);
-    
-    const result = await callEdgeFunction<CreateWorkspaceResponse>(
+    const { data, error } = await supabase.functions.invoke(
       "create-workspace-with-scrape",
-      payload
+      { body: payload }
     );
 
-    console.log("[createWorkspaceWithScrape] Received result:", result);
+    if (error) {
+      return {
+        success: false,
+        message: error.message || "Edge function call failed",
+        workspace: null,
+        brandSettings: null,
+        warnings: [],
+      };
+    }
 
-    // Ensure we always return the expected structure
-    const response = {
+    const result = data as CreateWorkspaceResponse | null;
+
+    return {
       success: result?.success ?? false,
       message: result?.message ?? "Unknown response from server",
       workspace: result?.workspace ?? null,
@@ -47,22 +57,14 @@ export async function createWorkspaceWithScrape(
       scraped_images: result?.scraped_images ?? [],
       potential_logos: result?.potential_logos ?? [],
     };
-
-    console.log("[createWorkspaceWithScrape] Returning normalized response:", response);
-    console.log("[createWorkspaceWithScrape] Images count:", response.scraped_images?.length);
-    return response;
-  } catch (error: any) {
-    // If the edge function throws or returns an error, wrap it in the expected structure
-    console.error("[createWorkspaceWithScrape] Caught error:", error);
-    const errorResponse = {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to create workspace";
+    return {
       success: false,
-      message: error.message || "Failed to create workspace",
+      message,
       workspace: null,
       brandSettings: null,
       warnings: [],
     };
-    console.log("[createWorkspaceWithScrape] Returning error response:", errorResponse);
-    return errorResponse;
   }
 }
-

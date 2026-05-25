@@ -1,14 +1,13 @@
 import type { AIGenerationRequest, AIGenerationResponse, BrandSettings } from "@/types/brandDNA";
 import {
   generateBrandPost,
-  generatePostSuggestions,
   enhanceVideo,
   renderTemplate
 } from "@/actions/aiGeneration";
 
 /**
  * Unified AI Generation Service
- * 
+ *
  * This service handles all AI generation requests by:
  * 1. Taking Brand DNA + user input + generation type
  * 2. Formatting them into a structured request
@@ -36,42 +35,26 @@ export async function generateWithAI(
     }
 
     // Route to appropriate edge function based on type
-    let response: AIGenerationResponse;
-
     switch (request.type) {
       case 'content':
-        response = await generateContent(request);
-        break;
-      
-      case 'suggestions':
-        response = await generateSuggestions(request);
-        break;
-      
+        return await generateContent(request);
       case 'enhancement':
-        response = await generateEnhancement(request);
-        break;
-      
+        return await generateEnhancement(request);
       case 'template':
-        response = await generateTemplate(request);
-        break;
-      
+        return await generateTemplate(request);
       case 'image':
-        response = await generateImage(request);
-        break;
-      
+        return await generateImage(request);
       default:
         return {
           success: false,
           error: `Unknown generation type: ${request.type}`
         };
     }
-
-    return response;
-  } catch (error: any) {
-    console.error('AI Generation error:', error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "An unexpected error occurred during AI generation";
     return {
       success: false,
-      error: error.message || "An unexpected error occurred during AI generation"
+      error: message,
     };
   }
 }
@@ -94,34 +77,9 @@ async function generateContent(request: AIGenerationRequest): Promise<AIGenerati
       contentId: data?.contentId,
       imageUrl: data?.finalImageUrl || data?.imageUrl
     };
-  } catch (error: any) {
-    return {
-      success: false,
-      error: error.message || "Content generation failed"
-    };
-  }
-}
-
-/**
- * Generate post suggestions
- */
-async function generateSuggestions(request: AIGenerationRequest): Promise<AIGenerationResponse> {
-  try {
-    const data = await generatePostSuggestions({
-      brand_id: request.workspaceId || '',
-      count: request.additionalContext?.count || 5
-    });
-
-    return {
-      success: true,
-      data: data,
-      suggestions: data?.suggestions || []
-    };
-  } catch (error: any) {
-    return {
-      success: false,
-      error: error.message || "Suggestions generation failed"
-    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Content generation failed";
+    return { success: false, error: message };
   }
 }
 
@@ -141,11 +99,9 @@ async function generateEnhancement(request: AIGenerationRequest): Promise<AIGene
       data: data,
       videoContentId: data?.videoContentId
     };
-  } catch (error: any) {
-    return {
-      success: false,
-      error: error.message || "Video enhancement failed"
-    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Video enhancement failed";
+    return { success: false, error: message };
   }
 }
 
@@ -169,41 +125,18 @@ async function generateTemplate(request: AIGenerationRequest): Promise<AIGenerat
       contentId: data?.contentId,
       imageUrl: data?.finalImageUrl || data?.rendered
     };
-  } catch (error: any) {
-    return {
-      success: false,
-      error: error.message || "Template generation failed"
-    };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Template generation failed";
+    return { success: false, error: message };
   }
 }
 
 /**
  * Generate image only
  */
-async function generateImage(request: AIGenerationRequest): Promise<AIGenerationResponse> {
-  // For now, image generation is handled within content/template generation
-  // This can be expanded if standalone image generation is needed
+async function generateImage(_request: AIGenerationRequest): Promise<AIGenerationResponse> {
   return {
     success: false,
     error: "Standalone image generation not yet implemented"
-  };
-}
-
-/**
- * Format Brand Settings for API request
- * Converts Brand Settings object to format expected by edge functions
- */
-function formatBrandSettingsForRequest(brandSettings: BrandSettings) {
-  return {
-    brandName: brandSettings.brand_name,
-    tone: brandSettings.tone_of_voice,
-    keywords: brandSettings.values,
-    audience: brandSettings.audience,
-    colors: brandSettings.colours,
-    logoUrl: brandSettings.logo_url,
-    copyExamples: brandSettings.content_examples,
-    // Map missing fields to safe defaults or nulls if edge functions require them
-    images: [], 
-    bio: brandSettings.summary
   };
 }

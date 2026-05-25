@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,7 @@ export default function MyRequests() {
           created_at,
           brands (brand_name)
         `)
+        .eq("user_id", user!.id)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -67,9 +69,7 @@ export default function MyRequests() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }
@@ -115,8 +115,12 @@ export default function MyRequests() {
                       .from("generated_content")
                       .select("id")
                       .eq("content_request_id", request.id)
-                      .single()
-                      .then(({ data }) => {
+                      .maybeSingle()
+                      .then(({ data, error }) => {
+                        if (error) {
+                          toast.error("Failed to load content");
+                          return;
+                        }
                         if (data) {
                           navigate(`/content/${data.id}`);
                         }

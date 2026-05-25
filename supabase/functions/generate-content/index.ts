@@ -1,27 +1,52 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { requireActiveSubscription } from '../_shared/auth-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   let contentRequestId: string | undefined;
-  
+  let userId: string | undefined;
+
   try {
+    // Verify auth
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: 'Missing authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     const requestBody = await req.json();
     contentRequestId = requestBody.contentRequestId;
-    const { brandId, requestText, contentType, userId } = requestBody;
-    console.log('Generating content for request:', contentRequestId);
+    const { brandId } = requestBody;
+    const safeRequestText = typeof requestBody.requestText === 'string' ? requestBody.requestText.trim().slice(0, 5000) : '';
+    const safeContentType = typeof requestBody.contentType === 'string' ? requestBody.contentType.trim().slice(0, 50) : 'post';
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
+
+    // Verify user token
+    const token = authHeader.replace('Bearer ', '');
+    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+    if (authError || !user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    userId = user.id;
+
+    await requireActiveSubscription(supabase, user.id);
 
     // Fetch brand with kit
     const { data: brand, error: brandError } = await supabase
@@ -34,15 +59,23 @@ Deno.serve(async (req) => {
       throw new Error('Brand not found');
     }
 
-    // Update request status to processing
-    await supabase
-      .from('content_requests')
-      .update({ status: 'processing' })
-      .eq('id', contentRequestId);
+    // Verify user owns this brand
+    if (brand.user_id !== user.id) {
+      throw new Error('Brand not found or access denied');
+    }
 
-    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
-    if (!lovableApiKey) {
-      throw new Error('LOVABLE_API_KEY is not configured');
+    // Update request status to processing (scoped to user to prevent IDOR)
+    if (contentRequestId) {
+      await supabase
+        .from('content_requests')
+        .update({ status: 'processing' })
+        .eq('id', contentRequestId)
+        .eq('user_id', user.id);
+    }
+
+    const openaiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiKey) {
+      throw new Error('OPENAI_API_KEY is not configured (required for image generation)');
     }
 
     // Parse brand kit JSON to extract brand info
@@ -91,43 +124,18 @@ Return ONLY a JSON object with this exact structure:
   "recommendedTemplate": "modern"
 }`;
 
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${lovableApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
-        messages: [
-          { 
-            role: 'system', 
-            content: 'You are an expert social media content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.' 
-          },
-          { role: 'user', content: prompt }
-        ],
-      }),
+    const messageContent = await callAnthropic({
+      system: 'You are an expert social media content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.',
+      userMessage: prompt,
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('OpenAI API error:', response.status, errorText);
-      throw new Error(`OpenAI API error: ${response.status} - ${errorText}`);
+    if (!messageContent) {
+      throw new Error('Invalid response from AI API');
     }
-
-    const data = await response.json();
-    console.log('OpenAI response received:', JSON.stringify(data));
-    
-    if (!data.choices || !data.choices[0] || !data.choices[0].message || !data.choices[0].message.content) {
-      console.error('Invalid OpenAI response structure:', data);
-      throw new Error('Invalid response from OpenAI API');
-    }
-
-    const messageContent = data.choices[0].message.content;
     console.log('Message content:', messageContent);
     
     if (!messageContent || messageContent.trim() === '') {
-      throw new Error('Empty content from OpenAI API');
+      throw new Error('Empty content from AI API');
     }
 
     // Strip markdown code fences if present (Gemini sometimes wraps JSON in ```json...```)
@@ -160,28 +168,24 @@ Return ONLY a JSON object with this exact structure:
     if (contentType !== 'video') {
       try {
         console.log('Generating image with prompt:', contentJson.imagePrompt);
-        const imageResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+        const imageResponse = await fetch('https://api.openai.com/v1/images/generations', {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${lovableApiKey}`,
+            'Authorization': `Bearer ${openaiKey}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'google/gemini-2.5-flash-image-preview',
-            messages: [
-              {
-                role: 'user',
-                content: contentJson.imagePrompt
-              }
-            ],
-            modalities: ['image', 'text']
+            model: 'gpt-image-1-mini',
+            prompt: contentJson.imagePrompt,
+            n: 1,
+            size: '1024x1024',
           }),
         });
 
         if (imageResponse.ok) {
           const imageData = await imageResponse.json();
-          if (imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url) {
-            generatedImageUrl = imageData.choices[0].message.images[0].image_url.url;
+          if (imageData.data?.[0]?.url) {
+            generatedImageUrl = imageData.data[0].url;
             console.log('Image generated successfully');
           }
         } else {
@@ -197,7 +201,7 @@ Return ONLY a JSON object with this exact structure:
     const { data: savedContent, error: saveError } = await supabase
       .from('generated_content')
       .insert({
-        user_id: userId,
+        user_id: user.id,
         brand_id: brandId,
         content_request_id: contentRequestId,
         headline: contentJson.headline || '',
@@ -218,27 +222,39 @@ Return ONLY a JSON object with this exact structure:
       throw saveError;
     }
 
-    // Update request status to completed
-    await supabase
-      .from('content_requests')
-      .update({ status: 'completed' })
-      .eq('id', contentRequestId);
+    // Update request status to completed (scoped to user)
+    if (contentRequestId) {
+      await supabase
+        .from('content_requests')
+        .update({ status: 'completed' })
+        .eq('id', contentRequestId)
+        .eq('user_id', user.id);
+    }
 
     console.log('Successfully generated and saved content');
 
+    // SECURITY: Only extract known safe fields from AI-parsed JSON to prevent
+    // prototype pollution or unexpected properties from being spread into the response.
+    const safeResponse = {
+      headline: typeof contentJson.headline === 'string' ? contentJson.headline : '',
+      subheadline: typeof contentJson.subheadline === 'string' ? contentJson.subheadline : '',
+      caption: typeof contentJson.caption === 'string' ? contentJson.caption : '',
+      hashtags: typeof contentJson.hashtags === 'string' ? contentJson.hashtags : '',
+      cta: typeof contentJson.cta === 'string' ? contentJson.cta : '',
+      imagePrompt: typeof contentJson.imagePrompt === 'string' ? contentJson.imagePrompt : '',
+      contentId: savedContent.id,
+      recommendedTemplate: typeof contentJson.recommendedTemplate === 'string' ? contentJson.recommendedTemplate : 'modern',
+    };
+
     return new Response(
-      JSON.stringify({ 
-        ...contentJson, 
-        contentId: savedContent.id,
-        recommendedTemplate: contentJson.recommendedTemplate 
-      }),
+      JSON.stringify(safeResponse),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     console.error('Error in generate-content:', error);
     
-    // Update request status to failed if we have the ID
-    if (contentRequestId) {
+    // Update request status to failed if we have the ID and authenticated user
+    if (contentRequestId && userId) {
       try {
         const supabase = createClient(
           Deno.env.get('SUPABASE_URL') ?? '',
@@ -247,14 +263,29 @@ Return ONLY a JSON object with this exact structure:
         await supabase
           .from('content_requests')
           .update({ status: 'failed' })
-          .eq('id', contentRequestId);
+          .eq('id', contentRequestId)
+          .eq('user_id', userId);
       } catch (e) {
         console.error('Failed to update request status:', e);
       }
     }
 
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Unauthorized',
+      'Brand not found',
+      'Brand not found or access denied',
+      'OPENAI_API_KEY is not configured',
+      'Content generation failed. Please try again.',
+      'Invalid response from OpenAI API',
+      'Empty content from OpenAI API',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }),
+      JSON.stringify({ error: errorMessage }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

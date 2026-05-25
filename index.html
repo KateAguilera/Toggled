@@ -3,31 +3,91 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Toggled - AI-Powered Content Creation for Small Businesses</title>
-    <meta name="description" content="Create tailored brand content with Toggled.">
-    <meta name="author" content="Toggled" />
+    <!--
+      Content Security Policy notes:
+      - img-src uses 'https:' (any HTTPS source) rather than an enumerable domain list because the app
+        scrapes brand websites and displays images directly from their original URLs — these can come from
+        any CDN or hosting provider and cannot be predicted at build time.
+        Known external image sources include:
+          • https://*.supabase.co / https://*.supabase.in  (Supabase storage — uploads, AI-generated backgrounds)
+          • https://media.istockphoto.com                  (hardcoded placeholder in svgTemplates.ts)
+          • Any domain from scraped brand websites          (CreateWorkspaceModal, BrandDNA page)
+        Using 'https:' still blocks HTTP (mixed content), javascript:, and data: sources on remote URLs.
+      - script-src 'self' is intentionally strict; Vite bundles everything into self-hosted chunks.
+      - connect-src covers Supabase REST/Realtime and the Supabase Edge Function hosts.
+      - frame-src allows nested iframes for the campaign editor AI HTML preview (srcdoc/blob); 'none' blocked the main canvas in some browsers while smaller thumbnails could still appear.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co https://*.supabase.in wss://*.supabase.co; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self';" />
+    <title>toggled. — AI content for small businesses</title>
+    <meta name="description" content="Create tailored brand content with toggled.">
+    <meta name="author" content="toggled." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Boot splash — visible before React mounts -->
+    <style>
+      @font-face {
+        font-family: "Britanica";
+        src: url("/fonts/Britanica-Regular_Regular.ttf") format("truetype");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+      #root.boot-splash {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1.25rem;
+        background: #dddcdd;
+        color: #1c1b21;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      #root.boot-splash .boot-wordmark {
+        font-family: "Britanica", sans-serif;
+        font-size: 2rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1;
+      }
+      #root.boot-splash .boot-wordmark span {
+        color: #a6a3b1;
+      }
+      #root.boot-splash .boot-spinner {
+        width: 2rem;
+        height: 2rem;
+        border: 3px solid #cac8ce;
+        border-top-color: #c8f53c;
+        border-radius: 50%;
+        animation: boot-spin 0.8s linear infinite;
+      }
+      @keyframes boot-spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
     
     <!-- Modern Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-
-    
-    
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="preload" href="/fonts/Britanica-Regular_Regular.ttf" as="font" type="font/ttf" crossorigin />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
+    <meta property="og:image" content="/favicon.svg" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:site" content="@Toggled" />
-    <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
-    <meta property="og:title" content="Toggled - AI-Powered Content Creation for Small Businesses">
-  <meta name="twitter:title" content="Toggled - AI-Powered Content Creation for Small Businesses">
-  <meta property="og:description" content="Create tailored brand content with Toggled.">
-  <meta name="twitter:description" content="Create tailored brand content with Toggled.">
+    <meta name="twitter:site" content="@toggled" />
+    <meta name="twitter:image" content="/favicon.svg" />
+    <meta property="og:title" content="toggled. — AI content for small businesses">
+  <meta name="twitter:title" content="toggled. — AI content for small businesses">
+  <meta property="og:description" content="Create tailored brand content with toggled.">
+  <meta name="twitter:description" content="Create tailored brand content with toggled.">
 </head>
 
   <body>
-    <div id="root"></div>
+    <div id="root" class="boot-splash">
+      <div class="boot-wordmark" aria-hidden="true">toggled<span>.</span></div>
+      <div class="boot-spinner" role="status" aria-label="Loading"></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

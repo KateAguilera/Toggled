@@ -1,0 +1,57 @@
+/**
+ * Demo URLs and copy for Toggled template previews (onboarding, FeedPreview).
+ * Not backend layout_template values.
+ */
+export type ToggledDemoLayoutType = "hero" | "split" | "type" | "grid" | "promo" | "quote";
+
+export type ToggledDemoLayout = {
+  title: string;
+  subtitle: string;
+  type: ToggledDemoLayoutType;
+  image: string;
+};
+
+export const TOGGLED_DEMO_LAYOUTS: ToggledDemoLayout[] = [
+  {
+    title: "Hero Campaign",
+    subtitle: "seasonal campaign launch",
+    type: "hero",
+    image: "https://d3p3fw3rutb1if.cloudfront.net/photos/8577659d-88cf-4cbe-95fa-0102bf14ecd2",
+  },
+  {
+    title: "Editorial Split",
+    subtitle: "luxury beauty storytelling",
+    type: "split",
+    image: "https://d3p3fw3rutb1if.cloudfront.net/photos/0c15b49f-3eff-4b26-9897-a409c982df19",
+  },
+  {
+    title: "Typography Post",
+    subtitle: "minimal quote graphics",
+    type: "type",
+    image: "https://d3p3fw3rutb1if.cloudfront.net/photos/02df7b8d-3c97-4037-ace7-fc2b614d6bb3",
+  },
+  {
+    title: "Moodboard Grid",
+    subtitle: "collage aesthetic layouts",
+    type: "grid",
+    image: "https://d3p3fw3rutb1if.cloudfront.net/photos/ac43593e-b455-4c10-9596-2d98fd7c6d59",
+  },
+  {
+    title: "Promo Card",
+    subtitle: "new client offer posts",
+    type: "promo",
+    image: "https://d3p3fw3rutb1if.cloudfront.net/photos/432e80ac-f608-42cb-9f7f-37781ad79d85",
+  },
+  {
+    title: "Quote Post",
+    subtitle: "editorial text moments",
+    type: "quote",
+    image: "https://d3p3fw3rutb1if.cloudfront.net/photos/bc718af3-65e2-4ea9-9d10-236011de1905",
+  },
+];
+
+export const TOGGLED_DEMO_GRID_IMAGES = [
+  "https://d3p3fw3rutb1if.cloudfront.net/photos/ac43593e-b455-4c10-9596-2d98fd7c6d59",
+  "https://d3p3fw3rutb1if.cloudfront.net/photos/8577659d-88cf-4cbe-95fa-0102bf14ecd2",
+  "https://d3p3fw3rutb1if.cloudfront.net/photos/02df7b8d-3c97-4037-ace7-fc2b614d6bb3",
+] as const;

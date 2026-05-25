@@ -1,11 +1,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
-const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
+const corsHeaders = getCorsHeaders();
 
 /**
  * Generate CTA button text options
@@ -16,22 +14,9 @@ async function generateCtaOptions(
   brandDNA: any,
   count: number
 ): Promise<string[]> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a marketing copywriter specializing in call-to-action buttons. Generate concise, action-oriented CTAs.',
-        },
-        {
-          role: 'user',
-          content: `Generate ${count} CTA options for this creative:
+  const content = await callAnthropic({
+    system: 'You are a marketing copywriter specializing in call-to-action buttons. Generate concise, action-oriented CTAs.',
+    userMessage: `Generate ${count} CTA options for this creative:
 
 Campaign: ${campaign.prompt}
 Header: ${creative.header_text || 'N/A'}
@@ -48,23 +33,12 @@ Examples: Shop Now, Learn More, Get Started, Join Today, Try Free, Book Now, Sig
 
 Return valid JSON only as an array of strings:
 ["CTA 1", "CTA 2", "CTA 3", "CTA 4", "CTA 5"]`,
-        },
-      ],
-      temperature: 0.8,
-    }),
   });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI API error: ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices[0].message.content;
   
   // Extract JSON from markdown code blocks if present
   const jsonMatch = content.match(/```(?:json)?\s*(\[[\s\S]*\])\s*```/) || content.match(/(\[[\s\S]*\])/);
   if (!jsonMatch) {
-    throw new Error('Failed to parse CTA options from OpenAI response');
+    throw new Error('Failed to parse CTA options from AI response');
   }
 
   return JSON.parse(jsonMatch[1]);
@@ -72,7 +46,7 @@ Return valid JSON only as an array of strings:
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -94,11 +68,14 @@ Deno.serve(async (req) => {
     );
 
     const body = await req.json();
-    const { creativeId, count = 5 } = body;
+    const { creativeId } = body;
+    // SECURITY: Clamp count to prevent abuse (expensive AI calls)
+    const count = Math.min(Math.max(Number(body.count) || 5, 1), 10);
 
     if (!creativeId) {
       throw new Error('Missing required field: creativeId');
     }
+    validateUUID(creativeId, 'creativeId');
 
     console.log('Generating CTA options for creative:', creativeId);
 
@@ -110,6 +87,18 @@ Deno.serve(async (req) => {
       .single();
 
     if (creativeError) throw new Error(`Failed to fetch creative: ${creativeError.message}`);
+
+    // Verify user owns the workspace
+    const workspaceId = creative.campaign?.workspace_id;
+    const { data: workspace, error: wsError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsError || !workspace || workspace.owner_id !== user.id) {
+      throw new Error('Access denied: you do not own this workspace');
+    }
 
     // Fetch Brand DNA
     const { data: brandSettings, error: brandError } = await supabase
@@ -136,10 +125,21 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('Error generating CTA options:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Missing required field: creativeId',
+      'Invalid creativeId format',
+      'Access denied: you do not own this workspace',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
       JSON.stringify({
-        error: error.message,
-        details: error.stack,
+        error: errorMessage,
       }),
       {
         status: 500,

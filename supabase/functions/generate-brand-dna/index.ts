@@ -1,10 +1,16 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { validateUUID, AuthError, validateExternalUrl } from '../_shared/auth-utils.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { classifyImageTag } from '../_shared/classify-image-tag.ts';
+import { pickLogo } from '../_shared/logo-detection.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
+
+const PRIORITY_PATHS = ['/gallery', '/portfolio', '/work', '/about', '/services', '/menu', '/shop'];
+const CRAWL_MAX_PAGES = 10;
+const FETCH_TIMEOUT_MS = 5000;
 
 interface ScrapedData {
   title: string;
@@ -15,6 +21,7 @@ interface ScrapedData {
   textContent: string;
   colors: string[];
   fonts: string[];
+  instagramHandle: string | null;
 }
 
 // Helper function to convert RGB to hex
@@ -27,25 +34,106 @@ function rgbToHex(rgb: string): string {
   return '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-// Helper function to check if image is likely a logo
-function isLikelyLogo(src: string, alt: string, className: string, width?: number, height?: number): boolean {
+// Helper to check if hex is near-white or near-black (exclude from brand palette)
+function isNearWhiteOrBlack(hex: string): boolean {
+  let h = hex.toUpperCase();
+  if (h.match(/^#[0-9A-F]{3}$/)) {
+    h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+  }
+  const nearWhite = ['#FFFFFF', '#FAFAFA', '#F5F5F5', '#EEEEEE', '#E0E0E0', '#F0F0F0'];
+  const nearBlack = ['#000000', '#111111', '#222222', '#333333'];
+  return nearWhite.includes(h) || nearBlack.includes(h);
+}
+
+// Skip URLs containing these keywords (content images only; logos use pickLogo with separate rules)
+function shouldSkipImageUrl(src: string): boolean {
   const srcLower = src.toLowerCase();
-  const altLower = alt.toLowerCase();
-  const classLower = className.toLowerCase();
-  
-  // Keyword filtering
-  const logoKeywords = ['logo', 'favicon', 'icon', 'brandmark', 'symbol', 'mark', 'sprite'];
-  const hasLogoKeyword = logoKeywords.some(keyword => 
-    srcLower.includes(keyword) || altLower.includes(keyword) || classLower.includes(keyword)
-  );
-  
-  // SVG logos (unless clearly content)
-  const isSvgLogo = srcLower.endsWith('.svg') && hasLogoKeyword;
-  
-  // Dimension check (favicon-sized)
-  const isTooSmall = !!(width && height && width < 80 && height < 80);
-  
-  return hasLogoKeyword || isSvgLogo || isTooSmall;
+  return ['icon', 'flag', 'sprite', 'avatar', 'placeholder', 'blank', 'pixel', 'tracking', 'badge', 'star', 'rating', 'favicon'].some((kw) => srcLower.includes(kw));
+}
+
+// Canonical key for image deduplication: strip query params and CDN size variants
+function getImageCanonicalKey(url: string): string {
+  try {
+    const u = new URL(url);
+    let path = u.pathname;
+    path = path.replace(/[-_.]\d+x\d+(?=[-_.]|\.\w+$|$)/gi, '');
+    path = path.replace(/[-_.]w\d+h\d+(?=[-_.]|\.\w+$|$)/gi, '');
+    return u.origin + path;
+  } catch {
+    return url;
+  }
+}
+
+// Extract internal links (same domain only)
+function extractInternalLinks(doc: Document, baseUrl: string): string[] {
+  const base = new URL(baseUrl);
+  const seen = new Set<string>();
+  const links = doc.querySelectorAll('a[href]');
+  links.forEach((a) => {
+    const href = (a as any).getAttribute?.('href')?.trim();
+    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return;
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.origin !== base.origin) return;
+      const path = resolved.pathname.replace(/\/$/, '') || '/';
+      const url = resolved.origin + path;
+      if (!seen.has(url)) seen.add(url);
+    } catch {
+      // Invalid URL
+    }
+  });
+  return Array.from(seen);
+}
+
+// Prioritise URLs by path (gallery, portfolio, work, about, services, menu, shop first)
+function prioritiseUrls(urls: string[], baseUrl: string): string[] {
+  const base = new URL(baseUrl);
+  const home = base.origin + (base.pathname.replace(/\/$/, '') || '/');
+  const withScore = urls.map((u) => {
+    const path = new URL(u).pathname.toLowerCase().replace(/\/$/, '') || '/';
+    const idx = PRIORITY_PATHS.findIndex((p) => path === p || path.startsWith(p + '/'));
+    return { url: u, score: idx >= 0 ? idx : 999 };
+  });
+  withScore.sort((a, b) => a.score - b.score || a.url.localeCompare(b.url));
+  return withScore.map((x) => x.url);
+}
+
+// Fetch with timeout
+async function fetchWithTimeout(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    validateExternalUrl(url);
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; BrandDNA/1.0)' },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } catch (e) {
+    clearTimeout(timeout);
+    throw e;
+  }
+}
+
+// Deduplicate similar hex values (channel diff ≤ 15)
+function deduplicateSimilarHex(hexes: string[]): string[] {
+  const toRgb = (h: string): [number, number, number] => {
+    const m = h.replace('#', '').match(/.{2}/g);
+    if (!m) return [0, 0, 0];
+    return m.map((x) => parseInt(x, 16)) as [number, number, number];
+  };
+  const result: string[] = [];
+  for (const hex of hexes) {
+    const [r, g, b] = toRgb(hex);
+    const similar = result.some((existing) => {
+      const [er, eg, eb] = toRgb(existing);
+      return Math.abs(r - er) <= 15 && Math.abs(g - eg) <= 15 && Math.abs(b - eb) <= 15;
+    });
+    if (!similar) result.push(hex);
+  }
+  return result;
 }
 
 interface ImageData {
@@ -55,367 +143,436 @@ interface ImageData {
   src: string;
   alt: string;
   className: string;
+  id?: string;
+  parentClassOrId?: string;
+}
+
+interface PageExtract {
+  images: ImageData[];
+  rawColors: string[];
+  fonts: string[];
+  textParts: string[];
+  ogImageUrl: string | null;
+  twitterImageUrl: string | null;
+  appleTouchIconUrl: string | null;
+  faviconUrl: string | null;
+  homeLinkLogoUrl: string | null;
+  instagramHandle: string | null;
+  title: string;
+  description: string;
+}
+
+function extractFromPage(doc: Document, baseUrl: string): PageExtract {
+  const styleTags = doc.querySelectorAll('style');
+  const allImages: ImageData[] = [];
+
+  // og:image and twitter:image (include even without dimensions)
+  let ogImageUrl: string | null = null;
+  let twitterImageUrl: string | null = null;
+  const ogImage = doc.querySelector('meta[property="og:image"], meta[name="og:image"]');
+  const twitterImage = doc.querySelector('meta[property="twitter:image"], meta[name="twitter:image"]');
+  if (ogImage) {
+    const content = (ogImage as any).getAttribute?.('content');
+    if (content) {
+      try {
+        const resolved = new URL(content, baseUrl).href;
+        ogImageUrl = resolved;
+        if (!shouldSkipImageUrl(content)) {
+          allImages.push({ url: resolved, src: content, alt: '', className: '' });
+        }
+      } catch {
+        // Invalid URL
+      }
+    }
+  }
+  if (twitterImage) {
+    const content = (twitterImage as any).getAttribute?.('content');
+    if (content) {
+      try {
+        const resolved = new URL(content, baseUrl).href;
+        twitterImageUrl = resolved;
+        if (!shouldSkipImageUrl(content)) {
+          allImages.push({ url: resolved, src: content, alt: '', className: '' });
+        }
+      } catch {
+        // Invalid URL
+      }
+    }
+  }
+
+  // img tags: src, data-src (lazy), srcset
+  doc.querySelectorAll('img').forEach((img) => {
+    const src = (img as any).getAttribute?.('data-src') || (img as any).getAttribute?.('src');
+    const srcset = (img as any).getAttribute?.('srcset');
+    const alt = (img as any).getAttribute?.('alt') || '';
+    const className = (img as any).getAttribute?.('class') || '';
+    const id = (img as any).getAttribute?.('id') || '';
+    const width = parseInt((img as any).getAttribute?.('width') || '0');
+    const height = parseInt((img as any).getAttribute?.('height') || '0');
+    const parts: string[] = [className, id].filter(Boolean);
+    let ancestor: Element | null = (img as any).parentElement;
+    for (let i = 0; i < 5 && ancestor; i++) {
+      const ac = ancestor.getAttribute?.('class') || '';
+      const aid = ancestor.getAttribute?.('id') || '';
+      if (ac) parts.push(ac);
+      if (aid) parts.push(aid);
+      ancestor = ancestor.parentElement;
+    }
+    const parentClassOrId = parts.join(' ');
+    const imgMeta = { width: width || undefined, height: height || undefined, src, alt, className, id, parentClassOrId };
+    if (src && !shouldSkipImageUrl(src)) {
+      try {
+        allImages.push({ url: new URL(src, baseUrl).href, ...imgMeta });
+      } catch {
+        // Invalid URL
+      }
+    }
+    if (srcset) {
+      srcset.split(',').map((s: string) => s.trim().split(' ')[0]).filter(Boolean).forEach((s: string) => {
+        if (!shouldSkipImageUrl(s)) {
+          try {
+            allImages.push({ url: new URL(s, baseUrl).href, ...imgMeta });
+          } catch {
+            // Invalid URL
+          }
+        }
+      });
+    }
+  });
+
+  doc.querySelectorAll('picture source, source').forEach((source) => {
+    const srcset = (source as any).getAttribute?.('srcset');
+    if (srcset) {
+      srcset.split(',').map((s: string) => s.trim().split(' ')[0]).filter(Boolean).forEach((src: string) => {
+        if (!shouldSkipImageUrl(src)) {
+          try {
+            allImages.push({ url: new URL(src, baseUrl).href, src, alt: '', className: '' });
+          } catch {
+            // Invalid URL
+          }
+        }
+      });
+    }
+  });
+
+  doc.querySelectorAll('[style*="background"]').forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    for (const match of style.matchAll(/url\(['"]?([^'")]+)['"]?\)/g)) {
+      if (!shouldSkipImageUrl(match[1])) {
+        try {
+          allImages.push({ url: new URL(match[1], baseUrl).href, src: match[1], alt: '', className: (el as any).getAttribute?.('class') || '' });
+        } catch {
+          // Invalid URL
+        }
+      }
+    }
+  });
+
+  styleTags.forEach((styleTag) => {
+    const cssText = styleTag.textContent || '';
+    for (const match of cssText.matchAll(/background(?:-image)?:\s*url\(['"]?([^'")]+)['"]?\)/g)) {
+      if (!shouldSkipImageUrl(match[1])) {
+        try {
+          allImages.push({ url: new URL(match[1], baseUrl).href, src: match[1], alt: '', className: '' });
+        } catch {
+          // Invalid URL
+        }
+      }
+    }
+  });
+
+  const rawColors: string[] = [];
+  const themeColorEl = doc.querySelector('meta[name="theme-color"]');
+  const themeColor = themeColorEl ? (themeColorEl as any).getAttribute('content') : null;
+  if (themeColor) rawColors.push(themeColor);
+
+  styleTags.forEach((styleTag) => {
+    const cssText = styleTag.textContent || '';
+    for (const m of cssText.matchAll(/--(?:color|brand|primary|secondary|accent|theme)[^:]*:\s*([^;]+);/gi)) {
+      const v = m[1].trim();
+      if (v.startsWith('#') || v.startsWith('rgb') || v.startsWith('hsl')) rawColors.push(v);
+    }
+    for (const m of cssText.matchAll(/--[^:]*:\s*([^;]+);/gi)) {
+      const v = m[1].trim();
+      if (v.startsWith('#') || v.startsWith('rgb') || v.startsWith('hsl')) rawColors.push(v);
+    }
+    for (const m of cssText.matchAll(/(background-color|color|border-color|fill|stroke):\s*([^;{}]+)/gi)) {
+      const v = m[2].trim();
+      if (v.startsWith('#') || v.startsWith('rgb') || v.startsWith('hsl')) rawColors.push(v);
+    }
+  });
+
+  const keySelectors = 'header, nav, button, [role="button"], h1, h2, h3, h4, h5, h6, footer, [class*="btn"], [class*="button"]';
+  doc.querySelectorAll(keySelectors).forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const matches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)|hsl\([^)]+\)/gi);
+    if (matches) rawColors.push(...matches);
+  });
+
+  let ec = 0;
+  doc.querySelectorAll('*').forEach((el) => {
+    if (ec++ > 500) return;
+    const style = (el as any).getAttribute('style') || '';
+    const matches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)|hsl\([^)]+\)/gi);
+    if (matches) rawColors.push(...matches);
+  });
+
+  const extractedFonts = new Set<string>();
+  doc.querySelectorAll('link[href*="fonts.googleapis.com"]').forEach((link) => {
+    const href = (link as any).getAttribute('href') || '';
+    for (const m of href.matchAll(/family=([^:&]+)/g)) {
+      extractedFonts.add(decodeURIComponent(m[1]).replace(/\+/g, ' '));
+    }
+  });
+  styleTags.forEach((styleTag) => {
+    const cssText = styleTag.textContent || '';
+    for (const m of cssText.matchAll(/font-family:\s*([^;{}]+)/g)) {
+      m[1].split(',').forEach((f: string) => {
+        const cleaned = f.trim().replace(/['"]/g, '');
+        if (cleaned && !cleaned.match(/sans-serif|serif|monospace|system-ui|inherit|initial/i)) extractedFonts.add(cleaned);
+      });
+    }
+  });
+  doc.querySelectorAll('body, h1, h2, h3, h4, h5, h6, p, nav, button, [style*="font"]').forEach((el) => {
+    const style = (el as any).getAttribute('style') || '';
+    const fm = style.match(/font-family:\s*([^;]+)/);
+    if (fm) {
+      fm[1].split(',').forEach((f: string) => {
+        const cleaned = f.trim().replace(/['"]/g, '');
+        if (cleaned && !cleaned.match(/sans-serif|serif|monospace|system-ui|inherit|initial/i)) extractedFonts.add(cleaned);
+      });
+    }
+  });
+
+  const textParts: string[] = [];
+  const bodyEl = doc.querySelector('body');
+  const mainEl = doc.querySelector('main');
+  if (mainEl?.textContent) textParts.push(mainEl.textContent.trim());
+  if (bodyEl?.textContent) textParts.push(bodyEl.textContent.trim());
+  ['[class*="about" i]', '[id*="about" i]', '[class*="story" i]', '[class*="bio" i]', '[class*="mission" i]', 'section', 'article', '[role="main"]'].forEach((sel) => {
+    try {
+      doc.querySelectorAll(sel).forEach((el) => {
+        const t = (el as any).textContent?.trim();
+        if (t && t.length > 50) textParts.push(t);
+      });
+    } catch {
+      // Invalid selector
+    }
+  });
+  const footer = doc.querySelector('footer');
+  if (footer?.textContent) textParts.push(footer.textContent.trim());
+
+  const appleTouchIcon = doc.querySelector('link[rel="apple-touch-icon"]');
+  const appleTouchIconHref = appleTouchIcon ? (appleTouchIcon as any).getAttribute?.('href') : null;
+  const appleTouchIconUrl = appleTouchIconHref ? (() => { try { return new URL(appleTouchIconHref, baseUrl).href; } catch { return null; } })() : null;
+  const favicon = doc.querySelector('link[rel="icon"], link[rel="shortcut icon"]');
+  const faviconHref = favicon ? (favicon as any).getAttribute?.('href') : null;
+  const faviconUrl = faviconHref ? (() => { try { return new URL(faviconHref, baseUrl).href; } catch { return null; } })() : null;
+
+  // Home link logo: img inside header/nav link to homepage
+  let homeLinkLogoUrl: string | null = null;
+  const isHomeLink = (href: string): boolean => {
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.origin !== new URL(baseUrl).origin) return false;
+      const path = resolved.pathname.replace(/\/$/, '') || '/';
+      return path === '/' || path === '/index' || path === '/index.html';
+    } catch {
+      return false;
+    }
+  };
+  const anchors = doc.querySelectorAll('header a[href], nav a[href]');
+  for (let i = 0; i < anchors.length; i++) {
+    const a = anchors[i];
+    const href = (a as any).getAttribute?.('href');
+    if (!href || !isHomeLink(href)) continue;
+    const imgs = a.querySelectorAll?.('img') ?? [];
+    if (imgs.length !== 1) continue;
+    const img = imgs[0];
+    const src = (img as any).getAttribute?.('data-src') || (img as any).getAttribute?.('src');
+    if (!src || src.startsWith('data:')) continue;
+    try {
+      homeLinkLogoUrl = new URL(src, baseUrl).href;
+      break;
+    } catch {
+      // Invalid URL
+    }
+  }
+
+  const instagramCandidates = new Set<string>();
+  doc.querySelectorAll('a[href*="instagram.com"]').forEach((a) => {
+    const href = (a as any).getAttribute?.('href') || '';
+    try {
+      const path = new URL(href).pathname.replace(/^\//, '').split('/')[0];
+      if (path && !path.match(/^(p|reel|reels|stories|explore|accounts|about|legal)/i)) {
+        instagramCandidates.add(path.startsWith('@') ? path : `@${path}`);
+      }
+    } catch {
+      // Invalid URL
+    }
+  });
+  doc.querySelectorAll('meta[content*="instagram"], meta[property*="instagram"], link[href*="instagram"]').forEach((el) => {
+    const content = (el as any).getAttribute?.('content') || (el as any).getAttribute?.('href') || '';
+    const m = content.match(/instagram\.com\/([a-zA-Z0-9_.]+)/);
+    if (m && !m[1].match(/^(p|reel|reels|stories|explore|accounts|about|legal)/i)) {
+      instagramCandidates.add(m[1].startsWith('@') ? m[1] : `@${m[1]}`);
+    }
+  });
+  const bodyText = doc.body?.textContent || '';
+  for (const m of bodyText.matchAll(/@([a-zA-Z0-9_.]{1,30})\b/g)) {
+    if (m[1].length >= 2 && !m[1].match(/^(p|reel|reels|stories|explore|accounts|about|legal)/i)) {
+      instagramCandidates.add(`@${m[1]}`);
+    }
+  }
+
+  return {
+    images: allImages,
+    rawColors,
+    fonts: Array.from(extractedFonts),
+    textParts,
+    ogImageUrl,
+    twitterImageUrl,
+    appleTouchIconUrl,
+    faviconUrl,
+    homeLinkLogoUrl,
+    instagramHandle: instagramCandidates.size > 0 ? Array.from(instagramCandidates)[0] : null,
+    title: doc.querySelector('title')?.textContent || '',
+    description: (doc.querySelector('meta[name="description"]') as any)?.getAttribute?.('content') || '',
+  };
 }
 
 async function scrapeWebsite(url: string): Promise<ScrapedData> {
-  console.log('=== DEEP WEBSITE CRAWL STARTED ===');
-  console.log('Target URL:', url);
-  
-  // Ensure URL has protocol
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    url = 'https://' + url;
+  console.log('=== MULTI-PAGE WEBSITE CRAWL STARTED ===');
+  if (!url.startsWith('http://') && !url.startsWith('https://')) url = 'https://' + url;
+  validateExternalUrl(url);
+
+  const homepageHtml = await fetchWithTimeout(url);
+  const homeDoc = new DOMParser().parseFromString(homepageHtml, 'text/html');
+  if (!homeDoc) throw new Error('Failed to parse homepage');
+
+  const homeHref = new URL(url).href.replace(/\/$/, '') || new URL(url).href;
+  const internalLinks = extractInternalLinks(homeDoc, url);
+  const prioritised = prioritiseUrls(internalLinks.filter((u) => new URL(u).href.replace(/\/$/, '') !== homeHref), url);
+  const additionalUrls = prioritised.slice(0, CRAWL_MAX_PAGES - 1);
+  console.log(`Crawling ${1 + additionalUrls.length} pages (homepage + ${additionalUrls.length} internal)`);
+
+  const additionalResults = await Promise.allSettled(additionalUrls.map((u) => fetchWithTimeout(u)));
+  const htmlByUrl: { url: string; html: string }[] = [{ url, html: homepageHtml }];
+  additionalUrls.forEach((u, i) => {
+    if (additionalResults[i].status === 'fulfilled') {
+      htmlByUrl.push({ url: u, html: (additionalResults[i] as PromiseFulfilledResult<string>).value });
+    }
+  });
+
+  const allImagesMap = new Map<string, ImageData>();
+  const allRawColors: string[] = [];
+  const allFonts = new Set<string>();
+  const textSeen = new Set<string>();
+  const allTextParts: string[] = [];
+  let ogImageUrl: string | null = null;
+  let twitterImageUrl: string | null = null;
+  let appleTouchIconUrl: string | null = null;
+  let faviconUrl: string | null = null;
+  let homeLinkLogoUrl: string | null = null;
+  let instagramHandle: string | null = null;
+  let title = '';
+  let description = '';
+
+  for (const { url: pageUrl, html } of htmlByUrl) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (!doc) continue;
+    const ext = extractFromPage(doc, pageUrl);
+    ext.images.forEach((img) => allImagesMap.set(img.url, img));
+    allRawColors.push(...ext.rawColors);
+    ext.fonts.forEach((f) => allFonts.add(f));
+    ext.textParts.forEach((p) => {
+      const key = p.slice(0, 200);
+      if (!textSeen.has(key)) {
+        textSeen.add(key);
+        allTextParts.push(p);
+      }
+    });
+    if (ext.ogImageUrl) ogImageUrl = ext.ogImageUrl;
+    if (ext.twitterImageUrl) twitterImageUrl = ext.twitterImageUrl;
+    if (ext.appleTouchIconUrl) appleTouchIconUrl = ext.appleTouchIconUrl;
+    if (ext.faviconUrl) faviconUrl = ext.faviconUrl;
+    if (ext.homeLinkLogoUrl) homeLinkLogoUrl = ext.homeLinkLogoUrl;
+    if (ext.instagramHandle) instagramHandle = ext.instagramHandle;
+    if (ext.title) title = ext.title;
+    if (ext.description) description = ext.description;
   }
 
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; BrandDNA/1.0)',
-    },
-  });
+  const uniqueImages = Array.from(allImagesMap.values());
+  console.log(`Total unique images across pages (before dedup): ${uniqueImages.length}`);
 
-  if (!response.ok) {
-    throw new Error(`Failed to fetch website: ${response.status}`);
+  // Deduplicate by canonical key (strip query params, CDN size variants like -300x200)
+  const dedupedByCanonical = new Map<string, ImageData>();
+  for (const img of uniqueImages) {
+    const key = getImageCanonicalKey(img.url);
+    const existing = dedupedByCanonical.get(key);
+    const keepNew =
+      !existing ||
+      (img.width != null && img.height != null && existing.width != null && existing.height != null &&
+        img.width * (img.height || 0) > (existing.width || 0) * (existing.height || 0));
+    if (keepNew) dedupedByCanonical.set(key, img);
   }
+  const dedupedImages = Array.from(dedupedByCanonical.values());
+  console.log(`Unique images after canonical dedup: ${dedupedImages.length}`);
 
-  const html = await response.text();
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  
-  if (!doc) {
-    throw new Error('Failed to parse HTML');
-  }
+  const logoUrl = pickLogo({ homeLinkLogoUrl, appleTouchIconUrl, faviconUrl });
+  const logoUrls = logoUrl ? [logoUrl] : [];
+  console.log('Logo (priority order):', logoUrl || 'none');
 
-  console.log('HTML parsed, starting full DOM extraction...');
-
-  // === PHASE 1: BASIC METADATA ===
-  const title = doc.querySelector('title')?.textContent || '';
-  const metaDesc = doc.querySelector('meta[name="description"]');
-  const description = metaDesc ? (metaDesc as any).getAttribute('content') || '' : '';
-  
-  console.log('Metadata extracted:', { title, descriptionLength: description.length });
-
-  // === PHASE 2: COMPREHENSIVE IMAGE EXTRACTION ===
-  console.log('Starting comprehensive image extraction...');
-  const allImages: ImageData[] = [];
-  
-  // 2.1: Extract from <img> tags
-  const imgElements = doc.querySelectorAll('img');
-  console.log(`Found ${imgElements.length} <img> elements`);
-  
-  imgElements.forEach((img) => {
-    const src = (img as any).getAttribute?.('src') || (img as any).getAttribute?.('data-src');
-    const alt = (img as any).getAttribute?.('alt') || '';
-    const className = (img as any).getAttribute?.('class') || '';
-    const width = parseInt((img as any).getAttribute?.('width') || '0');
-    const height = parseInt((img as any).getAttribute?.('height') || '0');
-    
-    if (src) {
-      try {
-        const absoluteUrl = new URL(src, url).href;
-        allImages.push({
-          url: absoluteUrl,
-          width: width || undefined,
-          height: height || undefined,
-          src,
-          alt,
-          className
-        });
-      } catch (e) {
-        // Invalid URL
-      }
-    }
-  });
-
-  // 2.2: Extract from <picture> and <source> elements
-  const pictureElements = doc.querySelectorAll('picture source, source');
-  console.log(`Found ${pictureElements.length} <picture>/<source> elements`);
-  
-  pictureElements.forEach((source) => {
-    const srcset = (source as any).getAttribute?.('srcset');
-    if (srcset) {
-      const urls = srcset.split(',').map((s: string) => s.trim().split(' ')[0]);
-      urls.forEach((src: string) => {
-        try {
-          const absoluteUrl = new URL(src, url).href;
-          allImages.push({
-            url: absoluteUrl,
-            src,
-            alt: '',
-            className: ''
-          });
-        } catch (e) {
-          // Invalid URL
-        }
-      });
-    }
-  });
-
-  // 2.3: Extract from inline background-image styles
-  const elementsWithStyle = doc.querySelectorAll('[style*="background"]');
-  console.log(`Found ${elementsWithStyle.length} elements with background styles`);
-  
-  elementsWithStyle.forEach((el) => {
-    const style = (el as any).getAttribute('style') || '';
-    const bgMatches = style.matchAll(/url\(['"]?([^'")]+)['"]?\)/g);
-    for (const match of bgMatches) {
-      try {
-        const absoluteUrl = new URL(match[1], url).href;
-        allImages.push({
-          url: absoluteUrl,
-          src: match[1],
-          alt: '',
-          className: (el as any).getAttribute?.('class') || ''
-        });
-      } catch (e) {
-        // Invalid URL
-      }
-    }
-  });
-
-  // 2.4: Extract from CSS <style> tags
-  const styleTags = doc.querySelectorAll('style');
-  console.log(`Found ${styleTags.length} <style> tags`);
-  
-  styleTags.forEach((styleTag) => {
-    const cssText = styleTag.textContent || '';
-    const bgMatches = cssText.matchAll(/background(?:-image)?:\s*url\(['"]?([^'")]+)['"]?\)/g);
-    for (const match of bgMatches) {
-      try {
-        const absoluteUrl = new URL(match[1], url).href;
-        allImages.push({
-          url: absoluteUrl,
-          src: match[1],
-          alt: '',
-          className: ''
-        });
-      } catch (e) {
-        // Invalid URL
-      }
-    }
-  });
-
-  // Remove duplicates
-  const uniqueImages = Array.from(new Map(allImages.map(img => [img.url, img])).values());
-  console.log(`Total unique images found: ${uniqueImages.length}`);
-
-  // === PHASE 3: LOGO DETECTION ===
-  console.log('Starting logo detection...');
-  const logoImages: ImageData[] = [];
-  
-  // Find images in header/nav
-  const headerLogos = doc.querySelectorAll('header img, nav img, [class*="header" i] img, [class*="navbar" i] img');
-  headerLogos.forEach((img) => {
-    const src = (img as any).getAttribute?.('src');
-    if (src) {
-      try {
-        const absoluteUrl = new URL(src, url).href;
-        const matchingImage = uniqueImages.find(i => i.url === absoluteUrl);
-        if (matchingImage && !logoImages.find(l => l.url === absoluteUrl)) {
-          logoImages.push(matchingImage);
-        }
-      } catch (e) {
-        // Invalid URL
-      }
-    }
-  });
-
-  // Find images with logo-related attributes
-  uniqueImages.forEach((img) => {
-    if (isLikelyLogo(img.src, img.alt, img.className, img.width, img.height)) {
-      if (!logoImages.find(l => l.url === img.url)) {
-        logoImages.push(img);
-      }
-    }
-  });
-
-  const logoUrls = logoImages.slice(0, 5).map(img => img.url);
-  console.log(`Logos detected: ${logoUrls.length}`);
-  console.log('Logo URLs:', logoUrls);
-
-  // === PHASE 4: CONTENT IMAGE FILTERING ===
-  console.log('Filtering content images...');
   const logoUrlSet = new Set(logoUrls);
-  let contentImages = uniqueImages.filter(img => {
-    // Exclude logos
+  const logoCanonicalSet = new Set(logoUrls.map(getImageCanonicalKey));
+  let contentImages = dedupedImages.filter((img) => {
     if (logoUrlSet.has(img.url)) return false;
-    
-    // Exclude based on logo detection rules
-    if (isLikelyLogo(img.src, img.alt, img.className, img.width, img.height)) return false;
-    
-    // Prefer landscape/wide images (width > 300px if available)
-    if (img.width && img.width < 300) return false;
-    
+    if (logoCanonicalSet.has(getImageCanonicalKey(img.url))) return false;
+    if (img.width != null && img.height != null && (img.width < 300 || img.height < 300)) return false;
     return true;
   });
 
-  console.log(`Content images after filtering: ${contentImages.length}`);
-  
-  // Sort by size (prefer larger images)
   contentImages.sort((a, b) => {
-    const sizeA = (a.width || 0) * (a.height || 0);
-    const sizeB = (b.width || 0) * (b.height || 0);
-    return sizeB - sizeA;
+    const wa = a.width || 0, wb = b.width || 0;
+    if (wa >= 300 && wb < 300) return -1;
+    if (wa < 300 && wb >= 300) return 1;
+    return (wb * (b.height || 0)) - (wa * (a.height || 0));
   });
+  const finalContentImages = contentImages.slice(0, 35).map((img) => img.url);
+  console.log(`Content images selected: ${finalContentImages.length}`);
 
-  const finalContentImages = contentImages.slice(0, 10).map(img => img.url);
-  console.log(`Final content images selected: ${finalContentImages.length}`);
-
-  // === PHASE 5: ENHANCED COLOR EXTRACTION ===
-  console.log('Starting enhanced color extraction...');
-  const rawColors: string[] = [];
-
-  // 5.1: Theme color
-  const themeColorEl = doc.querySelector('meta[name="theme-color"]');
-  const themeColor = themeColorEl ? (themeColorEl as any).getAttribute('content') : null;
-  if (themeColor) {
-    rawColors.push(themeColor);
-    console.log('Theme color found:', themeColor);
-  }
-
-  // 5.2: ALL CSS variables from style tags (broader search)
-  styleTags.forEach((styleTag) => {
-    const cssText = styleTag.textContent || '';
-    // Look for ANY CSS variable with a color value
-    const varMatches = cssText.matchAll(/--[^:]*:\s*([^;]+);/gi);
-    for (const match of varMatches) {
-      const colorValue = match[1].trim();
-      if (colorValue.startsWith('#') || colorValue.startsWith('rgb') || colorValue.startsWith('hsl')) {
-        rawColors.push(colorValue);
-      }
-    }
-    
-    // Also extract any hex/rgb colors from CSS rules
-    const colorMatches = cssText.matchAll(/(background-color|color|border-color|fill|stroke):\s*([^;{}]+)/gi);
-    for (const match of colorMatches) {
-      const colorValue = match[2].trim();
-      if (colorValue.startsWith('#') || colorValue.startsWith('rgb') || colorValue.startsWith('hsl')) {
-        rawColors.push(colorValue);
-      }
-    }
-  });
-
-  // 5.3: Inline styles from ALL elements (more comprehensive)
-  const allElements = doc.querySelectorAll('*');
-  let elementCount = 0;
-  allElements.forEach((el) => {
-    if (elementCount > 500) return; // Limit to first 500 elements for performance
-    elementCount++;
-    
-    const style = (el as any).getAttribute('style') || '';
-    const colorMatches = style.match(/#[0-9A-Fa-f]{6}|#[0-9A-Fa-f]{3}|rgb\([^)]+\)|rgba\([^)]+\)|hsl\([^)]+\)/gi);
-    if (colorMatches) {
-      rawColors.push(...colorMatches);
-    }
-  });
-
-  console.log(`Raw colors extracted: ${rawColors.length}`);
-
-  // 5.4: Convert all to hex and deduplicate
   const hexColors = new Set<string>();
-  rawColors.forEach(color => {
-    let hex = color;
-    if (color.startsWith('rgb')) {
-      hex = rgbToHex(color);
-    }
-    // Note: Skip hsl conversion for now as it's complex, AI will handle it
-    if (hex.match(/^#[0-9A-Fa-f]{6}$/)) {
-      hexColors.add(hex.toUpperCase());
-    } else if (hex.match(/^#[0-9A-Fa-f]{3}$/)) {
-      // Expand 3-digit hex
-      const expanded = '#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3];
-      hexColors.add(expanded.toUpperCase());
-    }
+  allRawColors.forEach((color) => {
+    let hex = color.startsWith('rgb') ? rgbToHex(color) : color;
+    if (hex.match(/^#[0-9A-Fa-f]{6}$/)) hexColors.add(hex.toUpperCase());
+    else if (hex.match(/^#[0-9A-Fa-f]{3}$/)) hexColors.add(('#' + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3]).toUpperCase());
   });
+  const filteredHex = Array.from(hexColors).filter((c) => !isNearWhiteOrBlack(c));
+  const extractedColors = deduplicateSimilarHex(filteredHex).slice(0, 8);
+  console.log('Color palette:', extractedColors);
 
-  // Filter out pure white, pure black, and very light grays (likely backgrounds)
-  const filteredColors = Array.from(hexColors).filter(color => {
-    return color !== '#FFFFFF' && color !== '#000000' && 
-           color !== '#FAFAFA' && color !== '#F5F5F5' &&
-           color !== '#EEEEEE' && color !== '#E0E0E0';
-  });
+  const textContent = allTextParts.join('\n\n').slice(0, 8000);
+  const finalFonts = Array.from(allFonts).slice(0, 3);
 
-  const extractedColors = filteredColors;
-  console.log(`Unique hex colors: ${extractedColors.length}`);
-  console.log('Color palette preview:', extractedColors.slice(0, 15));
-
-  // === PHASE 6: FONT EXTRACTION ===
-  console.log('Starting font extraction...');
-  const extractedFonts = new Set<string>();
-
-  // 6.1: Google Fonts from link tags
-  const fontLinks = doc.querySelectorAll('link[href*="fonts.googleapis.com"]');
-  fontLinks.forEach((link) => {
-    const href = (link as any).getAttribute('href') || '';
-    const familyMatches = href.matchAll(/family=([^:&]+)/g);
-    for (const match of familyMatches) {
-      const fontName = decodeURIComponent(match[1]).replace(/\+/g, ' ');
-      extractedFonts.add(fontName);
-    }
-  });
-
-  // 6.2: Fonts from style tags
-  styleTags.forEach((styleTag) => {
-    const cssText = styleTag.textContent || '';
-    const fontMatches = cssText.matchAll(/font-family:\s*([^;{}]+)/g);
-    for (const match of fontMatches) {
-      const fonts = match[1].split(',');
-      fonts.forEach((font) => {
-        const cleaned = font.trim().replace(/['"]/g, '');
-        if (cleaned && !cleaned.match(/sans-serif|serif|monospace|system-ui|inherit|initial/i)) {
-          extractedFonts.add(cleaned);
-        }
-      });
-    }
-  });
-
-  // 6.3: Fonts from inline styles on major elements
-  const elementsWithFonts = doc.querySelectorAll('body, h1, h2, h3, h4, h5, h6, p, nav, button, [style*="font"]');
-  elementsWithFonts.forEach((el) => {
-    const style = (el as any).getAttribute('style') || '';
-    const fontMatch = style.match(/font-family:\s*([^;]+)/);
-    if (fontMatch) {
-      const fonts = fontMatch[1].split(',');
-      fonts.forEach((font: string) => {
-        const cleaned = font.trim().replace(/['"]/g, '');
-        if (cleaned && !cleaned.match(/sans-serif|serif|monospace|system-ui|inherit|initial/i)) {
-          extractedFonts.add(cleaned);
-        }
-      });
-    }
-  });
-
-  const finalFonts = Array.from(extractedFonts).slice(0, 3);
-  console.log(`Fonts detected: ${finalFonts.length}`, finalFonts);
-
-  // === PHASE 7: TEXT CONTENT EXTRACTION ===
-  const mainContent = doc.querySelector('main')?.textContent || 
-                      doc.querySelector('body')?.textContent || '';
-  const textContent = mainContent.slice(0, 5000);
-  console.log(`Text content extracted: ${textContent.length} characters`);
-
-  // === FINAL SUMMARY ===
   console.log('=== EXTRACTION COMPLETE ===');
-  console.log('Summary:', {
-    totalImagesFound: uniqueImages.length,
-    logosDetected: logoUrls.length,
-    contentImagesSelected: finalContentImages.length,
-    colorsExtracted: extractedColors.length,
-    fontsDetected: finalFonts.length,
-    textContentLength: textContent.length
-  });
-
   return {
     title,
     description,
     images: finalContentImages,
-    logoUrl: logoUrls[0] || null,
+    logoUrl,
     logoUrls,
     textContent,
     colors: extractedColors,
     fonts: finalFonts,
+    instagramHandle,
   };
 }
 
-async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_id: string, filename: string): Promise<string | null> {
+async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_id: string, user_id: string, filename: string): Promise<string | null> {
   try {
+    // SECURITY: Validate image URL to prevent SSRF via attacker-controlled scraped HTML
+    const { validateExternalUrl } = await import('../_shared/auth-utils.ts');
+    validateExternalUrl(imageUrl);
     console.log('Downloading image:', imageUrl);
     const imageResponse = await fetch(imageUrl);
     if (!imageResponse.ok) return null;
@@ -424,7 +581,11 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
     const arrayBuffer = await blob.arrayBuffer();
     const uint8Array = new Uint8Array(arrayBuffer);
 
-    const path = `${workspace_id}/${filename}`;
+    // SECURITY: Use user_id as the top-level folder to match storage RLS policies
+    // Storage policies check auth.uid()::text = (storage.foldername(name))[1]
+    // Since we use the service role here (bypasses RLS), we still align the path
+    // with the policy so that the user can later access these files via the client.
+    const path = `${user_id}/${workspace_id}/${filename}`;
     
     console.log('Uploading to storage:', path);
     const { data, error } = await supabase.storage
@@ -455,12 +616,47 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
-    const { workspace_id, website_url, brand_description } = await req.json();
-    
+    const body = await req.json();
+    const workspace_id = body?.workspace_id;
+    let website_url: string | null =
+      typeof body?.website_url === 'string' && body.website_url.trim().length > 0
+        ? body.website_url.trim()
+        : null;
+    if (website_url && !/^https?:\/\//i.test(website_url)) {
+      website_url = `https://${website_url}`;
+    }
+    const brand_description: string | null =
+      typeof body?.brand_description === 'string' && body.brand_description.trim().length > 0
+        ? body.brand_description.trim()
+        : null;
+
+    // Verify auth
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: 'Missing authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const supabaseAuth = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser();
+    if (userError || !user) {
+      return new Response(
+        JSON.stringify({ error: 'Not authenticated' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     console.log('=== Brand DNA Generation Started ===');
     console.log('Workspace ID:', workspace_id);
     console.log('Website URL:', website_url);
@@ -470,11 +666,30 @@ Deno.serve(async (req) => {
       console.error('Missing workspace_id');
       throw new Error('workspace_id is required');
     }
+    validateUUID(workspace_id, 'workspace_id');
 
-    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
-    if (!lovableApiKey) {
-      console.error('LOVABLE_API_KEY not configured');
-      throw new Error('LOVABLE_API_KEY is not configured');
+    // Verify user owns this workspace
+    const { data: workspace, error: wsError } = await supabaseAuth
+      .from('workspaces')
+      .select('id, owner_id, name')
+      .eq('id', workspace_id)
+      .eq('owner_id', user.id)
+      .maybeSingle();
+
+    if (wsError || !workspace) {
+      return new Response(
+        JSON.stringify({ error: 'Workspace not found or access denied' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiApiKey) {
+      console.error('OPENAI_API_KEY not configured');
+      return new Response(
+        JSON.stringify({ error: 'AI generation service is not configured. Set the OPENAI_API_KEY secret on your Supabase project.' }),
+        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
     }
 
     const supabase = createClient(
@@ -519,13 +734,15 @@ Deno.serve(async (req) => {
         workspace_id,
         logo_url: null,
         images: [],
+        image_tags: [],
+        image_tags_v2: [],
         colours: [],
         fonts: []
       });
     
     if (insertAssetsError) {
       console.error('Error creating blank brand_assets:', insertAssetsError);
-      throw new Error(`Failed to create blank brand_assets: ${insertAssetsError.message}`);
+      throw new Error('Failed to initialize brand assets');
     } else {
       console.log('✓ Created blank brand_assets row');
     }
@@ -544,7 +761,7 @@ Deno.serve(async (req) => {
     
     if (insertVoiceError) {
       console.error('Error creating blank brand_voice:', insertVoiceError);
-      throw new Error(`Failed to create blank brand_voice: ${insertVoiceError.message}`);
+      throw new Error('Failed to initialize brand voice');
     } else {
       console.log('✓ Created blank brand_voice row');
     }
@@ -556,6 +773,8 @@ Deno.serve(async (req) => {
     let scrapedData: ScrapedData | null = null;
     let uploadedLogoUrls: string[] = [];
     let uploadedImageUrls: string[] = [];
+    let uploadedImageTags: string[] = [];
+    let uploadedImageTagsV2: string[][] = [];
 
     // Scrape website if URL provided
     if (website_url) {
@@ -582,20 +801,33 @@ Deno.serve(async (req) => {
             supabase,
             scrapedData.logoUrls[i],
             workspace_id,
+            user.id,
             `logo-${i + 1}.png`
           );
           if (uploadedUrl) uploadedLogoUrls.push(uploadedUrl);
         }
 
-        // Upload 10 content images
-        for (let i = 0; i < Math.min(10, scrapedData.images.length); i++) {
+        // Upload up to 35 content images (classify each with Vision before saving)
+        for (let i = 0; i < Math.min(35, scrapedData.images.length); i++) {
+          const sourceUrl = scrapedData.images[i];
           const uploadedUrl = await uploadImageToStorage(
             supabase,
-            scrapedData.images[i],
+            sourceUrl,
             workspace_id,
+            user.id,
             `image-${i + 1}.png`
           );
-          if (uploadedUrl) uploadedImageUrls.push(uploadedUrl);
+          if (uploadedUrl) {
+            let tags: string[] = ['hand_lifestyle', 'minimal'];
+            try {
+              tags = await classifyImageTag(uploadedUrl, openaiApiKey);
+            } catch {
+              // classifier applies URL heuristics internally on failure
+            }
+            uploadedImageUrls.push(uploadedUrl);
+            uploadedImageTags.push(tags[0] ?? 'hand_lifestyle');
+            uploadedImageTagsV2.push(tags);
+          }
         }
 
         console.log('Assets uploaded:', { logoCount: uploadedLogoUrls.length, imageCount: uploadedImageUrls.length });
@@ -607,141 +839,67 @@ Deno.serve(async (req) => {
 
     // Create prompt based on what user provided
     let prompt = '';
+    const systemPrompt = `You are a brand strategist and creative director. Analyse this website content and return ONLY a raw JSON object. No markdown, no code fences, no explanation.
+
+Return this exact JSON shape:
+{
+  "business_name": "exact trading name",
+  "instagram_handle": "@handle or null",
+  "primary_colour": "most dominant brand hex",
+  "secondary_colour": "second most used hex",
+  "font_family": "single most used font name only",
+  "brand_vibe": "exactly one of: clean_minimal, bold_striking, soft_feminine, fun_playful, premium_luxury",
+  "industry": "exactly one of: nail_tech, lash_tech, brow_artist, hair_stylist, aesthetician, pmu_artist, other",
+  "brand_bio": "2 sentences max. Punchy, specific, in their tone of voice. Not generic.",
+  "tone_of_voice": "3 words only e.g. bold, warm, direct",
+  "keywords": ["5 brand keywords max"],
+  "target_audience": "one sentence, specific"
+}`;
+
     if (website_url && scrapedData) {
-      // Extract domain for better AI context
-      const domain = website_url.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
-      
-      prompt = `Analyze this brand based on their website data and extract comprehensive brand DNA in JSON format:
-
-Website: ${website_url} (${domain})
+      prompt = `Website: ${website_url}
 Title: ${scrapedData.title}
-Description: ${scrapedData.description}
-Content Sample: ${scrapedData.textContent.slice(0, 3000)}
+Meta description: ${scrapedData.description}
+${scrapedData.instagramHandle ? `DETECTED INSTAGRAM HANDLE: ${scrapedData.instagramHandle}` : ''}
 
-EXTRACTED DATA FROM WEBSITE:
-${scrapedData.colors.length > 0 
-  ? `Colors Found: ${scrapedData.colors.slice(0, 15).join(', ')}`
-  : `Colors Found: None detected - you must infer appropriate colors from ${domain}'s brand`
-}
-${scrapedData.fonts.length > 0
-  ? `Fonts Found: ${scrapedData.fonts.filter(f => f !== 'unset').join(', ')}`
-  : `Fonts Found: None detected - you must suggest appropriate fonts for ${domain}`
-}
+WEBSITE CONTENT (from crawled pages):
+${scrapedData.textContent}
 
-Extract the following in JSON format:
-{
-  "colours": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5"],
-  "fonts": ["Font Name 1", "Font Name 2", "Font Name 3"],
-  "tone": "description",
-  "bio": "description",
-  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
-  "audience": "description",
-  "values": "description",
-  "mission": "description"
-}
+${scrapedData.colors.length > 0 ? `DETECTED COLOURS (use as reference): ${scrapedData.colors.join(', ')}` : ''}
+${scrapedData.fonts.length > 0 ? `DETECTED FONTS (pick the single most dominant): ${scrapedData.fonts.filter((f: string) => f !== 'unset').join(', ')}` : ''}
 
-REQUIREMENTS for ${domain}:
+Analyse the above and return the JSON object with exactly the fields specified. Be specific to THIS brand — no generic filler. Use the detected Instagram handle if provided.`;
+    } else if (website_url) {
+      // Scraping failed, was blocked, or returned nothing — still allow onboarding to continue from URL alone
+      prompt = `The user's business website is: ${website_url}
 
-1. COLOURS - exactly 5 hex codes that MUST reflect ${domain}'s actual brand colors:
-   ${scrapedData.colors.length > 0
-     ? `- DETECTED COLORS FROM WEBSITE: ${scrapedData.colors.slice(0, 15).join(', ')}\n   - You MUST use these as your primary reference\n   - Select the 5 most prominent brand colors from this list\n   - If there are fewer than 5, add complementary colors that match the brand`
-     : `- WARNING: No colors detected from scraping\n   - Research ${domain}'s actual brand identity and industry\n   - DO NOT use generic grays - infer real brand colors from the company type and content`
-   }
-   - CRITICAL: Colors must match ${domain}'s visual identity and industry
-   - If it's a tech company, use modern blues/purples
-   - If it's gaming, use vibrant energetic colors
-   - If it's professional services, use sophisticated colors
-   - Format: uppercase hex (e.g., #FF5733)
+Automated scraping could not retrieve reliable page content (common when sites block bots, require JavaScript, or are temporarily unavailable).
 
-2. FONTS - 2-3 actual font families for ${domain}:
-   ${scrapedData.fonts.length > 0
-     ? `- Detected: ${scrapedData.fonts.filter(f => f !== 'unset').join(', ')}\n   - Use these or similar professional alternatives`
-     : `- Suggest modern, professional fonts that match ${domain}'s personality and industry`
-   }
-   - NO generic fonts like Arial/Helvetica unless actually detected
-   - Choose fonts that reflect the brand's character
-
-3. TONE: ${domain}'s specific communication style from the content (NOT "neutral and objective" - be specific!)
-
-4. BIO: 2-3 sentences about what ${domain} ACTUALLY does based on the website content
-
-5. KEYWORDS: 5 words that specifically describe ${domain}'s brand (NOT generic terms)
-
-6. AUDIENCE: Who ${domain} serves based on the website content
-
-7. VALUES: What ${domain} stands for based on the website
-
-8. MISSION: ${domain}'s mission inferred from the content
-
-CRITICAL: Analyze the ACTUAL website "${scrapedData.title}" at ${domain}. DO NOT return generic neutral data. Make it specific to THIS brand.
-
-Return ONLY valid JSON, no markdown formatting or additional text.`;
+Return the JSON object with exactly the fields specified. Infer what you can from the URL, domain name, and any public knowledge of the brand if the name is recognizable; use null for fields you truly cannot infer (especially instagram_handle). Stay specific to this URL — avoid generic filler.`;
     } else if (brand_description) {
-      prompt = `Based on this brand description: "${brand_description}", generate comprehensive brand DNA in JSON format:
-{
-  "colours": ["#hex1", "#hex2", "#hex3", "#hex4", "#hex5"],
-  "fonts": ["Font Name 1", "Font Name 2"],
-  "tone": "description",
-  "bio": "description",
-  "keywords": ["keyword1", "keyword2", "keyword3", "keyword4", "keyword5"],
-  "audience": "description",
-  "values": "description",
-  "mission": "description"
-}
+      prompt = `Brand description: "${brand_description}"
 
-Requirements:
-- colours: Suggest EXACTLY 5 brand colors as hex codes that fit this brand
-- fonts: Suggest 2-3 font families that match the brand personality
-- tone: Define the brand's tone of voice
-- bio: Expand into compelling 2-3 sentence brand bio
-- keywords: 5 defining keywords
-- audience: Target audience description
-- values: Core brand values
-- mission: Mission or vision statement
-
-Return ONLY valid JSON, no markdown formatting or additional text.`;
+Based on this, return the JSON object with exactly the fields specified. Infer what you can; use null for instagram_handle if unknown.`;
     } else {
       console.error('Missing both website_url and brand_description');
       throw new Error('Either website_url or brand_description is required');
     }
 
-    console.log('Calling Lovable AI API...');
+    console.log('Calling Anthropic API...');
 
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${lovableApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
-        messages: [
-          { 
-            role: 'system', 
-            content: 'You are a brand strategist who extracts and generates brand DNA information. Always return valid JSON only, with no markdown formatting or additional text.' 
-          },
-          { role: 'user', content: prompt }
-        ],
-      }),
+    const aiResponse = await callAnthropic({
+      system: systemPrompt,
+      userMessage: prompt,
     });
 
-    console.log('AI API response status:', response.status);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Lovable AI API error:', response.status, errorText);
-      throw new Error(`AI API error: ${response.status} - ${errorText}`);
-    }
-
-    const data = await response.json();
-    const aiResponse = data.choices?.[0]?.message?.content;
+    console.log('AI API response received');
     
     console.log('AI Response received, length:', aiResponse?.length);
     console.log('AI Response preview:', aiResponse?.substring(0, 200));
 
     // Validate AI response exists
     if (!aiResponse || typeof aiResponse !== 'string') {
-      console.error('Invalid AI response:', data);
+      console.error('Invalid AI response');
       throw new Error('AI did not return a valid response. Please try again.');
     }
 
@@ -763,24 +921,49 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
         throw new Error('AI response parsed to null or invalid type');
       }
       
-      // Ensure required fields exist (even if empty)
+      // Ensure required fields exist (even if empty) - map new prompt format to our schema
+      const validBrandVibes = ['clean_minimal', 'bold_striking', 'soft_feminine', 'fun_playful', 'premium_luxury'];
+      const validIndustries = ['nail_tech', 'lash_tech', 'brow_artist', 'hair_stylist', 'aesthetician', 'pmu_artist', 'other'];
+      const primaryColour = brandData.primary_colour || (Array.isArray(brandData.colours) && brandData.colours[0]) || null;
+      const secondaryColour = brandData.secondary_colour || (Array.isArray(brandData.colours) && brandData.colours[1]) || null;
+      const fontFamily = brandData.font_family || (Array.isArray(brandData.fonts) && brandData.fonts[0]) || null;
+      const instagramHandle = brandData.instagram_handle || scrapedData?.instagramHandle || null;
+      let coloursArray = primaryColour && secondaryColour ? [primaryColour, secondaryColour] : (brandData.colours || []);
+      if (scrapedData?.colors?.length) {
+        const seen = new Set(coloursArray.map((c: string) => c?.toUpperCase?.()));
+        for (const c of scrapedData.colors) {
+          if (seen.size >= 8) break;
+          const norm = (c || '').toUpperCase();
+          if (norm && !seen.has(norm)) {
+            seen.add(norm);
+            coloursArray.push(c);
+          }
+        }
+        coloursArray = coloursArray.slice(0, 8);
+      }
       brandData = {
-        colours: brandData.colours || [],
-        fonts: brandData.fonts || [],
-        tone: brandData.tone || null,
-        bio: brandData.bio || null,
+        colours: coloursArray,
+        fonts: fontFamily ? [fontFamily] : (brandData.fonts || []),
+        tone: brandData.tone_of_voice || brandData.tone || null,
+        bio: brandData.brand_bio || brandData.bio || null,
         keywords: brandData.keywords || [],
-        audience: brandData.audience || null,
+        audience: brandData.target_audience || brandData.audience || null,
         values: brandData.values || null,
-        mission: brandData.mission || null
+        instagram_handle: instagramHandle,
+        mission: brandData.mission || null,
+        brand_vibe: validBrandVibes.includes(brandData.brand_vibe) ? brandData.brand_vibe : null,
+        industry: validIndustries.includes(brandData.industry) ? brandData.industry : null,
+        business_name: brandData.business_name || null,
+        primary_colour: primaryColour,
+        secondary_colour: secondaryColour,
+        font_family: fontFamily,
       };
       
       console.log('Successfully parsed and validated brand data:', JSON.stringify(brandData));
     } catch (parseError) {
       console.error('Failed to parse AI response:', parseError);
       console.error('Original AI response:', aiResponse);
-      const errorMsg = parseError instanceof Error ? parseError.message : String(parseError);
-      throw new Error(`Failed to parse AI response as JSON: ${errorMsg}`);
+      throw new Error('Failed to parse AI response');
     }
 
     // === STEP 4: UPDATE BLANK ROWS WITH FRESH DATA ===
@@ -795,12 +978,14 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
         fonts: brandData.fonts || [],
         logo_url: uploadedLogoUrls[0] || null,
         images: uploadedImageUrls,
+        image_tags: uploadedImageTags,
+        image_tags_v2: uploadedImageTagsV2,
       })
       .eq('workspace_id', workspace_id);
 
     if (assetsError) {
       console.error('Error updating brand_assets:', assetsError);
-      throw new Error(`Database error (brand_assets): ${assetsError.message}`);
+      throw new Error('Database error updating brand assets');
     }
     console.log('✓ Updated brand_assets with fresh data');
 
@@ -819,9 +1004,41 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
 
     if (voiceError) {
       console.error('Error updating brand_voice:', voiceError);
-      throw new Error(`Database error (brand_voice): ${voiceError.message}`);
+      throw new Error('Database error updating brand voice');
     }
     console.log('✓ Updated brand_voice with fresh data');
+
+    // === STEP 6: UPSERT BRAND_SETTINGS WITH AI-GENERATED DATA ===
+    console.log('=== STEP 6: Upserting brand_settings ===');
+    const primaryColour = brandData.primary_colour || (Array.isArray(brandData.colours) && brandData.colours[0]) || null;
+    const secondaryColour = brandData.secondary_colour || (Array.isArray(brandData.colours) && brandData.colours[1]) || null;
+    const fontFamily = brandData.font_family || (Array.isArray(brandData.fonts) && brandData.fonts[0]) || null;
+    const brandName = brandData.business_name || scrapedData?.title || workspace?.name || 'Brand';
+
+    const { error: settingsError } = await supabase
+      .from('brand_settings')
+      .upsert({
+        workspace_id,
+        brand_name: brandName,
+        primary_colour: primaryColour,
+        secondary_colour: secondaryColour,
+        font_family: fontFamily,
+        brand_vibe: brandData.brand_vibe || null,
+        industry: brandData.industry || null,
+        business_name: brandData.business_name || null,
+        instagram_handle: brandData.instagram_handle || null,
+        location: null,
+        logo_url: uploadedLogoUrls[0] || null,
+        tone_of_voice: brandData.tone || null,
+        audience: brandData.audience || null,
+      }, { onConflict: 'workspace_id' });
+
+    if (settingsError) {
+      console.error('Error upserting brand_settings:', settingsError);
+      // Non-fatal - continue
+    } else {
+      console.log('✓ Updated brand_settings with fresh data');
+    }
 
     console.log('=== Brand DNA Generation Completed Successfully ===');
     console.log('Final Summary:', {
@@ -843,20 +1060,32 @@ Return ONLY valid JSON, no markdown formatting or additional text.`;
     );
   } catch (error) {
     console.error('=== Error in generate-brand-dna ===');
-    if (error instanceof Error) {
-      console.error('Error name:', error.name);
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
-    } else {
-      console.error('Unknown error type:', error);
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Error:', message);
+
+    // AuthError carries a safe user-facing message and explicit HTTP status (e.g. 400 for bad UUID)
+    if (error instanceof AuthError) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { status: error.status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
     }
-    
+
+    // Known messages that are safe to surface to the client
+    const safeMessages = new Set([
+      'workspace_id is required',
+      'Either website_url or brand_description is required',
+      'AI generation failed. Please try again.',
+      'AI did not return a valid response. Please try again.',
+      'Failed to parse AI response',
+    ]);
+
+    const clientMessage = safeMessages.has(message) ? message : 'An error occurred. Please try again.';
+    const status = (message === 'workspace_id is required' || message === 'Either website_url or brand_description is required') ? 400 : 500;
+
     return new Response(
-      JSON.stringify({ 
-        error: error instanceof Error ? error.message : 'Unknown error',
-        details: error instanceof Error ? error.stack : undefined
-      }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      JSON.stringify({ error: clientMessage }),
+      { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   }
 });

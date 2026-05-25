@@ -1,19 +1,29 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { validateUUID } from '../_shared/auth-utils.ts';
+import { getTemplateRules } from '../_shared/template-rules-loader.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
-const OPENAI_API_KEY = Deno.env.get('OPENAI_API_KEY');
-
-// Copy generation constraints by layout type
+// Copy generation constraints by format bucket (fallback when no template rules exist)
 const DESCRIPTION_CONSTRAINTS = {
   story: { maxChars: 100, guidance: '1-2 short lines' },
   feed: { maxChars: 120, guidance: '2-3 short lines' },
   square: { maxChars: 140, guidance: '2-3 lines' },
   hero: { maxChars: 160, guidance: '2-4 lines' },
 };
+
+function inferFormatBucket(layoutType: string, aspectRatio: string | null | undefined): keyof typeof DESCRIPTION_CONSTRAINTS {
+  const ar = (aspectRatio || '').toString().trim();
+  if (ar === '9:16' || ar.includes('9:16')) return 'story';
+  if (ar === '1:1' || ar.includes('1:1') || ar === '1080x1080') return 'square';
+  if (ar === '4:5' || ar.includes('4:5') || ar === '1080x1350') return 'feed';
+  if (ar === '16:9' || ar.includes('16:9')) return 'hero';
+
+  if (layoutType.startsWith('public:')) return 'feed';
+  return 'square';
+}
 
 /**
  * Generate alternative description text options
@@ -24,24 +34,25 @@ async function generateDescriptionAlternatives(
   brandDNA: any,
   count: number
 ): Promise<string[]> {
-  const constraints = DESCRIPTION_CONSTRAINTS[creative.layout_type as keyof typeof DESCRIPTION_CONSTRAINTS] || DESCRIPTION_CONSTRAINTS.square;
+  const layoutType = typeof creative?.layout_type === 'string' ? creative.layout_type : '';
+  const bucket = inferFormatBucket(layoutType, creative?.aspect_ratio);
+  const baseConstraints = DESCRIPTION_CONSTRAINTS[bucket] || DESCRIPTION_CONSTRAINTS.square;
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${OPENAI_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a marketing copywriter specializing in concise descriptions. Generate clear, compelling alternatives.',
-        },
-        {
-          role: 'user',
-          content: `Generate ${count} alternative descriptions for this creative:
+  const templateRules = layoutType ? getTemplateRules(layoutType) : null;
+  const descRules = templateRules?.copyRules?.description_text;
+
+  const maxChars = typeof descRules?.maxChars === 'number' ? descRules.maxChars : baseConstraints.maxChars;
+  const hardConstraints: string[] = [];
+  if (typeof descRules?.exactWords === 'number') {
+    hardConstraints.push(`- EXACTLY ${descRules.exactWords} words`);
+  }
+  if (typeof descRules?.maxWords === 'number') {
+    hardConstraints.push(`- Max ${descRules.maxWords} words`);
+  }
+
+  const content = await callAnthropic({
+    system: 'You are a marketing copywriter specializing in concise descriptions. Generate clear, compelling alternatives.',
+    userMessage: `Generate ${count} alternative descriptions for this creative:
 
 Campaign: ${campaign.prompt}
 Header: ${creative.header_text || 'N/A'}
@@ -51,30 +62,20 @@ Brand: ${brandDNA.brand_name || 'Brand'}
 Tone: ${brandDNA.tone_of_voice || 'professional'}
 
 CONSTRAINTS:
-- ${constraints.guidance}
-- Max ${constraints.maxChars} characters
+- ${baseConstraints.guidance}
+- Max ${maxChars} characters
 - Must fit cleanly in the template
+${hardConstraints.length > 0 ? `\nHARD CONSTRAINTS (must obey exactly):\n${hardConstraints.join('\n')}` : ''}
 - No long paragraphs
 
 Return valid JSON only as an array of strings:
 ["Description 1", "Description 2", "Description 3"]`,
-        },
-      ],
-      temperature: 0.8,
-    }),
   });
-
-  if (!response.ok) {
-    throw new Error(`OpenAI API error: ${response.statusText}`);
-  }
-
-  const data = await response.json();
-  const content = data.choices[0].message.content;
   
   // Extract JSON from markdown code blocks if present
   const jsonMatch = content.match(/```(?:json)?\s*(\[[\s\S]*\])\s*```/) || content.match(/(\[[\s\S]*\])/);
   if (!jsonMatch) {
-    throw new Error('Failed to parse alternatives from OpenAI response');
+    throw new Error('Failed to parse alternatives from AI response');
   }
 
   return JSON.parse(jsonMatch[1]);
@@ -82,7 +83,7 @@ Return valid JSON only as an array of strings:
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -104,11 +105,14 @@ Deno.serve(async (req) => {
     );
 
     const body = await req.json();
-    const { creativeId, count = 3 } = body;
+    const { creativeId } = body;
+    // SECURITY: Clamp count to prevent abuse (expensive AI calls)
+    const count = Math.min(Math.max(Number(body.count) || 3, 1), 10);
 
     if (!creativeId) {
       throw new Error('Missing required field: creativeId');
     }
+    validateUUID(creativeId, 'creativeId');
 
     console.log('Generating description alternatives for creative:', creativeId);
 
@@ -120,6 +124,18 @@ Deno.serve(async (req) => {
       .single();
 
     if (creativeError) throw new Error(`Failed to fetch creative: ${creativeError.message}`);
+
+    // Verify user owns the workspace
+    const workspaceId = creative.campaign?.workspace_id;
+    const { data: workspace, error: wsError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsError || !workspace || workspace.owner_id !== user.id) {
+      throw new Error('Access denied: you do not own this workspace');
+    }
 
     // Fetch Brand DNA
     const { data: brandSettings, error: brandError } = await supabase
@@ -146,10 +162,21 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('Error generating description alternatives:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Missing required field: creativeId',
+      'Invalid creativeId format',
+      'Access denied: you do not own this workspace',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
       JSON.stringify({
-        error: error.message,
-        details: error.stack,
+        error: errorMessage,
       }),
       {
         status: 500,

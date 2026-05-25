@@ -288,7 +288,7 @@ export default function NewBrand() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => navigate("/dashboard")}
+                  onClick={() => navigate("/app")}
                   disabled={loading}
                 >
                   Cancel

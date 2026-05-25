@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -66,17 +67,17 @@ export default function Content() {
       const [staticRes, videoRes, requestsRes] = await Promise.all([
         supabase
           .from("generated_content")
-          .select("*, brands(brand_name)")
+          .select("id, headline, caption, generated_image_url, created_at, brand_id, brands(brand_name)")
           .eq("user_id", user?.id)
           .order("created_at", { ascending: false }),
         supabase
           .from("video_content")
-          .select("*, brands(brand_name)")
+          .select("id, file_url, ai_caption, ai_hashtags, ai_hook, cover_image_url, created_at, brand_id, brands(brand_name)")
           .eq("user_id", user?.id)
           .order("created_at", { ascending: false }),
         supabase
           .from("content_requests")
-          .select("*, brands(brand_name)")
+          .select("id, request_text, content_type, status, created_at, brands(brand_name)")
           .eq("user_id", user?.id)
           .order("created_at", { ascending: false }),
       ]);
@@ -85,11 +86,13 @@ export default function Content() {
       if (videoRes.error) throw videoRes.error;
       if (requestsRes.error) throw requestsRes.error;
 
-      console.log('Content loaded:', {
-        static: staticRes.data?.length || 0,
-        video: videoRes.data?.length || 0,
-        requests: requestsRes.data?.length || 0
-      });
+      if (import.meta.env.DEV) {
+        console.log('Content loaded:', {
+          static: staticRes.data?.length || 0,
+          video: videoRes.data?.length || 0,
+          requests: requestsRes.data?.length || 0
+        });
+      }
 
       setStaticContent(staticRes.data || []);
       setVideoContent(videoRes.data || []);
@@ -120,9 +123,7 @@ export default function Content() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }

@@ -1,16 +1,23 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import type { CSSProperties, MouseEventHandler, ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
-import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { useSidebar } from "@/components/ui/sidebar";
+import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -24,16 +31,22 @@ import { PublicCampaignRenderer } from "@/components/PublicCampaignRenderer";
 import { downloadSVGAsPNG } from "@/components/SVGTemplateRenderer";
 import { EditorFooter } from "@/components/CreativeEditor/EditorFooter";
 import { CanvasViewport } from "@/components/CreativeEditor/CanvasViewport";
+import { ToggledLayoutSwitcher } from "@/components/CreativeEditor/ToggledLayoutSwitcher";
+import { ExportDialog } from "@/components/ExportDialog";
+import { ToggledWordmark } from "@/components/ToggledWordmark";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import type { CropOffset } from "@/utils/svgImageSlots";
 import { supabase } from "@/integrations/supabase/client";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Loader2, Sparkles, Check, RotateCcw, ChevronUp, ChevronDown, Wand2, Palette, Download, Upload, Image as ImageIcon, Type } from "lucide-react";
+import { useTheme } from "next-themes";
+import { ArrowLeft, Loader2, Sparkles, Check, ChevronUp, ChevronDown, Wand2, Palette, MoreHorizontal, Upload, Sun, Moon } from "lucide-react";
 import { getTemplateById } from "@/config/creativeTemplates";
-import { getSVGTemplate } from "@/config/svgTemplates";
+import { getSVGTemplate, svgTemplates } from "@/config/svgTemplates";
 import type { Database } from "@/integrations/supabase/types";
 import { enhanceText } from "@/actions/aiGeneration";
+import { callEdgeFunction, type ExportCreativeAiPngResponse } from "@/actions/edgeFunctions";
 import { loadPublicCampaignDefinition, prefetchPublicTemplateSvgs } from "@/campaigns/publicCampaigns";
 import type { PublicCampaignDefinition } from "@/types/publicCampaign";
 import type { PublicDraftCreative } from "@/campaigns/drafts/storage";
@@ -41,10 +54,83 @@ import { deleteDraft, updateDraft } from "@/campaigns/drafts/storage";
 import { generateNewClientStarter } from "@/campaigns/generation/generateNewClientStarter";
 import type { SocialCopy, Campaign as CampaignV2 } from "@/types/campaign";
 import { getSocialCopyFromCampaign } from "@/utils/socialCopyHelpers";
+import { applyHeroImageToAiHtml } from "@/lib/applyHeroImageToAiHtml";
+import {
+  AI_HTML_IFRAME_SANDBOX,
+  aiHtmlIsControlledV1Shell,
+  aiHtmlIsToggledSsrShell,
+  buildAiHtmlSrcDoc,
+  DEFAULT_AI_HTML_LOGO_SCALE_PCT,
+} from "@/lib/buildAiHtmlSrcDoc";
+import {
+  aiHtmlIsToggledShell,
+  formatToggledLayoutType,
+  parseToggledLayoutIdFromHtml,
+  parseToggledLayoutType,
+  parseToggledMarkersFromAiHtml,
+  TOGGLED_LAYOUT_IDS,
+  toggledDataFieldTextMap,
+  toggledEditorSlotHints,
+  toggledEditorTextPanelSlots,
+  toggledEditorIntroFieldLabel,
+  type ToggledLayoutId,
+  type ToggledThemeId,
+} from "@/lib/toggledLayoutRegistry";
+import {
+  buildToggledFieldsFromCreativeRow,
+  creativeIsToggledCanonical,
+  mergeToggledFieldsFromCreative,
+  resolveToggledMarkers,
+  defaultHeroBadgeLabel,
+  type CreativeRowForToggled,
+  type ToggledFieldsV1,
+} from "@/lib/toggledFields";
+import { downtownMuse, nightLuxe, studioMinimal } from "@/themes";
+import type { Theme } from "@/types/theme";
+import { mergeAiHtmlUserTextColorsFlag, mergeLayerStyleTextColor, parseLayerStyleOverrides } from "@/lib/layerStyleOverrides";
+import {
+  type CreativeAspectFormat,
+  parseCreativeAspectFormat,
+  draftFormatToCreativeAspect,
+  creativeAspectDimensions,
+} from "@/lib/creativeFormat";
+import { sanitizeColor } from "@/lib/utils";
+import { ctaTextColorForBackground, ensureContrastRatio } from "@/lib/colorContrast";
+import "@/styles/creativeEditorPage.css";
 
 type Creative = Database['public']['Tables']['creatives']['Row'];
 type Campaign = Database['public']['Tables']['campaigns']['Row'];
 type BrandSettings = Database['public']['Tables']['brand_settings']['Row'];
+
+const TOGGLED_THEME_MAP: Record<ToggledThemeId, Theme> = {
+  "studio-minimal": studioMinimal,
+  "downtown-muse": downtownMuse,
+  "night-luxe": nightLuxe,
+};
+
+/** `creatives` string columns editable from SVG template `editableText.bind` values. */
+const CREATIVE_STRING_TEXT_BINDS = new Set<string>([
+  'header_text',
+  'description_text',
+  'cta_text',
+  'cta_message',
+  'content_text',
+  'strip_1',
+  'strip_2',
+  'strip_3',
+  'strip_4',
+  'strip_5',
+  'strip_6',
+  'strip_7',
+  'strip_8',
+  'intro_text',
+  'label_text',
+  'option_a_label',
+  'option_b_label',
+  'cta_line_1',
+  'cta_line_2',
+  'cta_line_3',
+]);
 
 type EditorSnapshot = {
   timestamp: number;
@@ -52,38 +138,54 @@ type EditorSnapshot = {
   headerText: string;
   descriptionText: string;
   ctaText: string;
+  introText: string;
   contentText: string;
+  labelText: string;
+  captionText: string;
   // Images
   publicImage: string | null;
   publicImage1: string | null;
   publicImage2: string | null;
   backgroundImageUrl: string | null;
+  imageAUrl: string | null;
+  imageBUrl: string | null;
   imageCropOffsets: Record<string, { offsetX: number; offsetY: number }>;
   // Colors
   publicPrimary: string;
   headerColor: string;
   descriptionColor: string;
-  contentColor: string;
   ctaTextColor: string;
   ctaBgColor: string | null;
   // Visibility toggles
   showHeader: boolean;
   showDescription: boolean;
   showCta: boolean;
-  showBody: boolean;
   showLogo: boolean;
+  showInstagramHandle: boolean;
 };
+
+/** PostgREST error when creatives.show_instagram_handle migration not applied yet. */
+function isMissingCreativesInstagramColumnError(message: string | undefined): boolean {
+  if (!message) return false;
+  return (
+    message.includes('show_instagram_handle') ||
+    (message.includes('schema cache') && message.toLowerCase().includes('creatives'))
+  );
+}
 
 function EditorOverlayPanel({
   children,
   className,
   style,
   onMouseEnter,
+  embedded,
 }: {
   children: ReactNode;
   className: string;
   style?: CSSProperties;
   onMouseEnter?: MouseEventHandler<HTMLDivElement>;
+  /** When true, panel sits in-page (e.g. right column) — no fixed left inset. */
+  embedded?: boolean;
 }) {
   // Must be inside AppLayout (SidebarProvider), so keep this hook usage in a child component.
   const { state: globalSidebarState, isMobile: isGlobalSidebarMobile } = useSidebar();
@@ -95,7 +197,9 @@ function EditorOverlayPanel({
       onMouseEnter={onMouseEnter}
       style={{
         ...style,
-        left: `calc(${sidebarExpanded ? "var(--sidebar-width)" : "0px"} + 6rem)`,
+        ...(embedded
+          ? {}
+          : { left: `calc(${sidebarExpanded ? "var(--sidebar-width)" : "0px"} + 6rem)` }),
       }}
     >
       {children}
@@ -307,17 +411,55 @@ function TextColorPicker({ value, onChange, brandColors = [] }: TextColorPickerP
 const normalizePresetText = (value: string) =>
   value.replace(/\\n/g, '\n').replace(/\/n/g, '\n');
 
+function creativeSupportsUserTextColorInjects(creative: Creative | null | undefined): boolean {
+  if (!creative) return false;
+  if (creativeIsToggledCanonical(creative)) return true;
+  if (typeof creative.ai_html !== "string" || creative.ai_html.trim() === "") return false;
+  return aiHtmlIsControlledV1Shell(creative.ai_html) || aiHtmlIsToggledSsrShell(creative.ai_html);
+}
+
+function activateUserTextColorInjects(
+  creative: Creative | null | undefined,
+  setActive: (value: boolean) => void,
+  persist: () => void,
+) {
+  if (!creativeSupportsUserTextColorInjects(creative)) return;
+  setActive(true);
+  persist();
+}
+
+/** Right panel accordion section keys — single-open behaviour in CreativeEditor */
+type CepSectionKey = "brand" | "image" | "text" | "cap" | "layout" | "svgExtra";
+
+function cepSecStateAllClosed(): Record<CepSectionKey, boolean> {
+  return {
+    brand: false,
+    image: false,
+    text: false,
+    cap: false,
+    layout: false,
+    svgExtra: false,
+  };
+}
+
 export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative } = {}) {
   const { workspaceId, campaignId, creativeId } = useParams<{ 
     workspaceId: string; 
     campaignId?: string;
     creativeId?: string;
   }>();
-  const sidebarCollapsible = "offcanvas";
   const { currentWorkspace } = useWorkspace();
   const { user } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { theme, setTheme, resolvedTheme } = useTheme();
+
+  const toggleTheme = useCallback(() => {
+    setTheme(theme === "dark" ? "light" : "dark");
+  }, [theme, setTheme]);
+
+  /** Matches `--cep-c3` in creativeEditorPage.css */
+  const cepShellBackground = resolvedTheme === "dark" ? "#575464" : "#dddcdd";
 
   const isDraft = !!draft;
   const [publicCampaign, setPublicCampaign] = useState<PublicCampaignDefinition | null>(null);
@@ -329,19 +471,37 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [publicImage2, setPublicImage2] = useState<string | null>(null);
   const [publicRenderedSvg, setPublicRenderedSvg] = useState<string>('');
   const [publicPrimary, setPublicPrimary] = useState<string>('#111111');
-  const [contentText, setContentText] = useState<string>('');
-  const [activePublicField, setActivePublicField] = useState<'headline' | 'subheading' | 'text_1' | 'cta' | null>(null);
-  const [activeImageSlot, setActiveImageSlot] = useState<'image' | 'image_1' | 'image_2' | null>(null);
+  const [activeImageSlot, setActiveImageSlot] = useState<'image' | 'image_1' | 'image_2' | 'background' | 'image_a' | 'image_b' | null>(null);
   const [positioningSlot, setPositioningSlot] = useState<'image' | 'image_1' | 'image_2' | null>(null);
   const [imageCropOffsets, setImageCropOffsets] = useState<Record<string, { offsetX: number; offsetY: number }>>({});
   const [backgroundImageUrl, setBackgroundImageUrl] = useState<string | null>(null);
-  const [activeSidebarTab, setActiveSidebarTab] = useState<'brand' | 'uploads' | 'elements' | 'text'>('brand');
+  const [imageAUrl, setImageAUrl] = useState<string | null>(null);
+  const [imageBUrl, setImageBUrl] = useState<string | null>(null);
   const [sidebarPanelVisible, setSidebarPanelVisible] = useState<boolean>(false);
   const [sidebarPanelPinned, setSidebarPanelPinned] = useState<boolean>(false);
   const [sidebarPanelCollapsed, setSidebarPanelCollapsed] = useState<boolean>(true);
-  const [userUploads, setUserUploads] = useState<string[]>([]);
+
+  /** New editor chrome (HTML shell): left post rail, centre canvas chrome, right accordion */
+  const [cepPostPanelOpen, setCepPostPanelOpen] = useState(true);
+  const [cepPreviewFormat, setCepPreviewFormat] = useState<CreativeAspectFormat>("4:5");
+  const [cepSecOpen, setCepSecOpen] = useState(cepSecStateAllClosed);
+  const toggleCepSection = useCallback((key: CepSectionKey) => {
+    setCepSecOpen((s) => (s[key] ? cepSecStateAllClosed() : { ...cepSecStateAllClosed(), [key]: true }));
+  }, []);
+  const openCepSectionOnly = useCallback((key: CepSectionKey) => {
+    setCepSecOpen({ ...cepSecStateAllClosed(), [key]: true });
+  }, []);
+  const [cepCanvasOpacity, setCepCanvasOpacity] = useState(1);
+  const [fixLayoutBusy, setFixLayoutBusy] = useState(false);
+  const [layoutSwitchBusy, setLayoutSwitchBusy] = useState(false);
   const [uploadsLoading, setUploadsLoading] = useState(false);
-  const [uploadsError, setUploadsError] = useState<string | null>(null);
+  const [brandDnaImages, setBrandDnaImages] = useState<string[]>([]);
+  const [brandAssetsLogoUrl, setBrandAssetsLogoUrl] = useState<string | null>(null);
+  const [availableLogoUrls, setAvailableLogoUrls] = useState<string[]>([]);
+  const [logosLoading, setLogosLoading] = useState(false);
+  const [logoPickerOpen, setLogoPickerOpen] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [instagramHandle, setInstagramHandle] = useState<string | null>(null);
   const [zoom, setZoom] = useState<number>(1.0);
   const [fitZoom, setFitZoom] = useState<number>(1.0);
   
@@ -369,6 +529,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [saving, setSaving] = useState(false);
   const [isAutoCreating, setIsAutoCreating] = useState(false);
   const [rewriting, setRewriting] = useState(false);
+  const [exportingAiPng, setExportingAiPng] = useState(false);
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [creative, setCreative] = useState<Creative | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
@@ -386,11 +548,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [headerText, setHeaderText] = useState("");
   const [descriptionText, setDescriptionText] = useState("");
   const [ctaText, setCtaText] = useState("");
+  const [introText, setIntroText] = useState("");
+  const [contentText, setContentText] = useState("");
+  const [labelText, setLabelText] = useState("");
   const [showHeader, setShowHeader] = useState(true);
   const [showDescription, setShowDescription] = useState(true);
   const [showCta, setShowCta] = useState(true);
-  const [showBody, setShowBody] = useState(true);
   const [showLogo, setShowLogo] = useState(true);
+  const [showInstagramHandle, setShowInstagramHandle] = useState(true);
   
   // Social copy state (separate from on-image text)
   const [socialCopyText, setSocialCopyText] = useState("");
@@ -399,24 +564,80 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   // Color state
   const [headerColor, setHeaderColor] = useState("#101828");
   const [descriptionColor, setDescriptionColor] = useState("#101828");
-  const [contentColor, setContentColor] = useState("#101828");
   const [ctaTextColor, setCtaTextColor] = useState("#FFFFFF");
   const [ctaBgColor, setCtaBgColor] = useState<string | null>(null);
+  /** Controlled V1 AI HTML: when true, inject creative text colours over template defaults. */
+  const [aiHtmlUserTextColorInjects, setAiHtmlUserTextColorInjects] = useState(false);
+
+  const persistAiHtmlUserTextColorsFlagToDb = useCallback(async () => {
+    if (!creativeId || !campaign?.id || !creative) return;
+    if (!creativeSupportsUserTextColorInjects(creative)) return;
+    const merged = mergeAiHtmlUserTextColorsFlag(creative.layer_style_overrides, true);
+    try {
+      const { error } = await supabase
+        .from('creatives')
+        .update({
+          layer_style_overrides: merged,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign.id);
+      if (error) throw error;
+      setCreative((prev) =>
+        prev && prev.id === creativeId
+          ? ({ ...prev, layer_style_overrides: merged } as Creative)
+          : prev,
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to save text colour preference';
+      toast({
+        title: 'Could not save colour preference',
+        description: message,
+        variant: 'destructive',
+      });
+    }
+  }, [campaign?.id, creative, creativeId, toast]);
+
+  useEffect(() => {
+    setAiHtmlUserTextColorInjects(
+      parseLayerStyleOverrides(creative?.layer_style_overrides).aiHtml?.userTextColors === true,
+    );
+  }, [creative?.id, creative?.layer_style_overrides]);
+
   const handleHeaderColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
     setHeaderColor(color);
+    activateUserTextColorInjects(creative, setAiHtmlUserTextColorInjects, () => {
+      void persistAiHtmlUserTextColorsFlagToDb();
+    });
   };
   const handleDescriptionColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
     setDescriptionColor(color);
-  };
-  const handleContentColorChange = (color: string) => {
-    if (isDraft) void ensureDraftCreated();
-    setContentColor(color);
+    activateUserTextColorInjects(creative, setAiHtmlUserTextColorInjects, () => {
+      void persistAiHtmlUserTextColorsFlagToDb();
+    });
   };
   const handleCtaTextColorChange = (color: string) => {
     if (isDraft) void ensureDraftCreated();
-    setCtaTextColor(color);
+    if (ctaBgColor) {
+      setCtaTextColor(
+        ensureContrastRatio(color, sanitizeColor(ctaBgColor, "#101828"), 4.5),
+      );
+    } else {
+      setCtaTextColor(color);
+    }
+    activateUserTextColorInjects(creative, setAiHtmlUserTextColorInjects, () => {
+      void persistAiHtmlUserTextColorsFlagToDb();
+    });
+  };
+
+  const handleCtaBgColorChange = (color: string | null) => {
+    if (isDraft) void ensureDraftCreated();
+    setCtaBgColor(color);
+    if (color) {
+      setCtaTextColor((prev) => ctaTextColorForBackground(color, prev));
+    }
   };
   
   // Theme toggle state
@@ -424,16 +645,20 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Logo positioning state
   const [logoPosition, setLogoPosition] = useState<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'>('bottom-right');
-  const [logoSize, setLogoSize] = useState<number>(1.0); // Scale factor: 0.5 to 2.0
+  const [logoSize, setLogoSize] = useState<number>(1.3); // Scale factor: 0.5 to 2.0
   const [logoLayerId, setLogoLayerId] = useState<string | null>(null);
   const [layerOverrides, setLayerOverrides] = useState<LayerOverrides>({});
 
   // AI enhancement state
   const [showHeaderAI, setShowHeaderAI] = useState(false);
+  const [showDescriptionAI, setShowDescriptionAI] = useState(false);
+  const [showCtaAI, setShowCtaAI] = useState(false);
   const [showSocialCopyAI, setShowSocialCopyAI] = useState(false);
   const [headerAIPrompt, setHeaderAIPrompt] = useState('');
+  const [descriptionAIPrompt, setDescriptionAIPrompt] = useState('');
+  const [ctaAIPrompt, setCtaAIPrompt] = useState('');
   const [socialCopyAIPrompt, setSocialCopyAIPrompt] = useState('');
-  const [aiLoading, setAiLoading] = useState<'header' | 'social_copy' | null>(null);
+  const [aiLoading, setAiLoading] = useState<'header' | 'description' | 'cta' | 'social_copy' | null>(null);
   
   // Template-aware AI generation state
   const [generatingText, setGeneratingText] = useState(false);
@@ -444,7 +669,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const historyIndexRef = useRef<number>(-1);
   const [historyVersion, setHistoryVersion] = useState(0); // Just for re-render
   const skipSnapshotRef = useRef(false);
-  const [autoSaveTimer, setAutoSaveTimer] = useState<NodeJS.Timeout | null>(null);
+  const aiHtmlIframeRef = useRef<HTMLIFrameElement>(null);
+  const imageUploadInputRef = useRef<HTMLInputElement>(null);
+  const iframeReady = useRef(false);
+  /** Per-creative logo scale (50–150%) for AI HTML iframe preview (in-session; visibility uses `showLogo`). */
+  const [aiHtmlLogoPrefsByCreative, setAiHtmlLogoPrefsByCreative] = useState<
+    Record<string, { scalePct: number }>
+  >({});
+  /** Server-rendered Toggled HTML (matches export); refreshed after save / `updated_at` changes. */
+  const [toggledSsrRaw, setToggledSsrRaw] = useState<string | null>(null);
+
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isAutoCreatingRef = useRef(false);
   const hasAutoCreatedRef = useRef(false);
   const creativeCacheRef = useRef<
@@ -457,14 +692,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     headerText: string;
     descriptionText: string;
     ctaText: string;
+    introText: string;
+    contentText: string;
+    labelText: string;
+    captionText: string;
     showCta: boolean;
     showLogo: boolean;
+    showInstagramHandle: boolean;
     showHeader: boolean;
     showDescription: boolean;
-    showBody: boolean;
     headerColor: string;
     descriptionColor: string;
-    contentColor: string;
     ctaTextColor: string;
     airdropIgnoreColor: string | null;
     airdropAcceptColor: string | null;
@@ -474,6 +712,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     logoSize: number;
     layerOverrides: LayerOverrides;
     backgroundImageUrl: string | null;
+    imageAUrl: string | null;
+    imageBUrl: string | null;
     backgroundVariants: Record<string, any> | null;
     strip_1: string | null;
     strip_2: string | null;
@@ -487,7 +727,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   
   const template = creative ? getTemplateById(creative.layout_type) : null;
 
-  // Build array of all brand colors for color pickers
+  const svgTextTemplate = useMemo(
+    () => (creative?.layout_type ? getSVGTemplate(creative.layout_type) : null),
+    [creative?.layout_type],
+  );
+
+  const svgExtraEditableEntries = useMemo(() => {
+    if (!svgTextTemplate) return [];
+    const main = new Set(["header_text", "description_text", "cta_text", "cta_message"]);
+    return svgTextTemplate.editableText.filter(
+      (t) => t.bind !== "content_text" && !main.has(t.bind),
+    );
+  }, [svgTextTemplate]);
+
+  const layerTextColorsMap = useMemo(
+    () => parseLayerStyleOverrides(creative?.layer_style_overrides).textColors ?? {},
+    [creative?.layer_style_overrides],
+  );
   // Note: Check both 'colors' and 'colours' (British spelling) fields
   const colorsArray = Array.isArray(brandSettings?.colors)
     ? (brandSettings?.colors as any[]).filter((v) => typeof v === 'string') as string[]
@@ -516,52 +772,260 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   
   // Remove duplicates
   const uniqueBrandColors = Array.from(new Set(allBrandColors));
+
+  const toggledCanonical = useMemo(
+    () => Boolean(creative && creativeIsToggledCanonical(creative)),
+    [creative],
+  );
+
+  useEffect(() => {
+    if (!toggledCanonical || !creativeId || isDraft) {
+      setToggledSsrRaw(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      void (async () => {
+        try {
+          const { data, error } = await supabase.functions.invoke<{ html?: string }>("render-toggled-creative", {
+            body: { creativeId, aspect_ratio: cepPreviewFormat },
+          });
+          if (error || !data?.html) return;
+          setToggledSsrRaw(data.html);
+        } catch {
+          // Non-fatal: iframe falls back to stored ai_html
+        }
+      })();
+    }, 400);
+    return () => clearTimeout(t);
+  }, [
+    toggledCanonical,
+    creativeId,
+    isDraft,
+    creative?.updated_at,
+    creative?.toggled_fields,
+    creative?.layout_type,
+    creative?.toggled_layout_id,
+    creative?.toggled_theme_id,
+    cepPreviewFormat,
+  ]);
+
+  const aiHtmlTextLayoutKey = useMemo(() => {
+    if (!creativeId) return '';
+    return `${showHeader}-${showDescription}-${showCta}-${showInstagramHandle}`;
+  }, [creativeId, showHeader, showDescription, showCta, showInstagramHandle]);
+
+  const aiHtmlLogoEditorKey = useMemo(() => {
+    if (!creativeId) return '';
+    const scalePct =
+      aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT;
+    return `${showLogo}-${scalePct}`;
+  }, [creativeId, showLogo, aiHtmlLogoPrefsByCreative]);
+
+  const cepCanvasDimensions = useMemo(
+    () => creativeAspectDimensions(cepPreviewFormat),
+    [cepPreviewFormat],
+  );
+
+  const toggledLayoutForPreview = useMemo(() => {
+    if (!creative) return null;
+    const markers = resolveToggledMarkers(creative);
+    return markers?.layout ?? parseToggledLayoutIdFromHtml(creative.ai_html) ?? null;
+  }, [creative]);
+
+  const aiHtmlPreviewSrcDoc = useMemo(() => {
+    const raw =
+      toggledCanonical && typeof toggledSsrRaw === "string" && toggledSsrRaw.trim() !== ""
+        ? toggledSsrRaw
+        : creative?.ai_html;
+    if (!raw || typeof raw !== "string") return "";
+    const heroUrl = backgroundImageUrl ?? creative?.background_image_url ?? null;
+    const logoScalePct =
+      creativeId != null && creativeId !== ""
+        ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT)
+        : DEFAULT_AI_HTML_LOGO_SCALE_PCT;
+    const applySavedTextColors =
+      (!aiHtmlIsControlledV1Shell(raw) && !aiHtmlIsToggledSsrShell(raw)) || aiHtmlUserTextColorInjects;
+    return buildAiHtmlSrcDoc({
+      rawHtml: raw,
+      heroUrl,
+      showHeadline: showHeader,
+      showSubheading: showDescription,
+      showCta,
+      showInstagram: showInstagramHandle,
+      showLogo,
+      logoScalePct,
+      textColors: {
+        headline: headerColor,
+        subheading: descriptionColor,
+        cta: ctaTextColor,
+      },
+      applySavedTextColors,
+      editorShellBackground: cepShellBackground,
+      artboardSize: cepCanvasDimensions,
+      toggledLayoutId: toggledLayoutForPreview,
+      plainTextFields: toggledCanonical
+        ? {
+            headline: headerText,
+            subheading: descriptionText,
+            cta: ctaText,
+            intro_text: introText,
+            content_text: contentText,
+            label_text: labelText,
+          }
+        : undefined,
+    });
+  }, [
+    toggledCanonical,
+    toggledSsrRaw,
+    creative?.ai_html,
+    creative?.background_image_url,
+    backgroundImageUrl,
+    creativeId,
+    showHeader,
+    showDescription,
+    showCta,
+    showInstagramHandle,
+    aiHtmlLogoPrefsByCreative,
+    showLogo,
+    headerColor,
+    descriptionColor,
+    ctaTextColor,
+    aiHtmlUserTextColorInjects,
+    cepShellBackground,
+    cepCanvasDimensions,
+    toggledLayoutForPreview,
+    headerText,
+    descriptionText,
+    ctaText,
+    introText,
+    contentText,
+    labelText,
+  ]);
+
+  // Reset iframeReady when ai_html, hero image, or injected editor CSS changes (iframe srcDoc will reload)
+  useEffect(() => {
+    if (creative?.ai_html || toggledSsrRaw) iframeReady.current = false;
+  }, [
+    creative?.ai_html,
+    toggledSsrRaw,
+    creative?.background_image_url,
+    backgroundImageUrl,
+    aiHtmlTextLayoutKey,
+    aiHtmlLogoEditorKey,
+    cepPreviewFormat,
+  ]);
+
+  const syncAiHtmlIframeTextFields = useCallback(
+    (doc: Document) => {
+      const rawForLayout =
+        toggledCanonical && typeof toggledSsrRaw === "string" && toggledSsrRaw.trim() !== ""
+          ? toggledSsrRaw
+          : creative?.ai_html;
+      if (!rawForLayout || typeof rawForLayout !== "string") return;
+      const fromSlug = parseToggledLayoutType(creative?.layout_type ?? "");
+      const toggledLayout =
+        fromSlug?.layout ??
+        parseToggledLayoutIdFromHtml(rawForLayout) ??
+        parseToggledMarkersFromAiHtml(rawForLayout)?.layout ??
+        null;
+      if (toggledLayout) {
+        const map = toggledDataFieldTextMap(toggledLayout, {
+          header_text: headerText,
+          description_text: descriptionText,
+          cta_text: ctaText,
+          intro_text: introText,
+          content_text: contentText,
+          label_text: labelText,
+        });
+        for (const [key, value] of Object.entries(map)) {
+          const n = doc.querySelector(`[data-field="${key}"]`);
+          if (n) n.textContent = value;
+        }
+        if (toggledLayout === "hero") {
+          const badge = doc.querySelector('[data-field="badge"]');
+          if (badge) badge.textContent = introText;
+        }
+        return;
+      }
+      const headline = doc.querySelector('[data-field="headline"]');
+      const subheading = doc.querySelector('[data-field="subheading"]');
+      const cta = doc.querySelector('[data-field="cta"]');
+      if (headline) headline.textContent = headerText;
+      if (subheading) subheading.textContent = descriptionText;
+      if (cta) cta.textContent = ctaText;
+    },
+    [
+      toggledCanonical,
+      toggledSsrRaw,
+      creative?.ai_html,
+      creative?.layout_type,
+      headerText,
+      descriptionText,
+      ctaText,
+      introText,
+      contentText,
+      labelText,
+    ],
+  );
+
+  const syncAiHtmlIframeTextColors = useCallback(
+    (doc: Document) => {
+      if (!aiHtmlUserTextColorInjects) return;
+      const apply = (selectors: string, color: string) => {
+        doc.querySelectorAll(selectors).forEach((node) => {
+          (node as HTMLElement).style.setProperty("color", color, "important");
+        });
+      };
+      apply('[data-field="headline"], [data-field="moodboardTitle"]', headerColor);
+      apply(
+        '[data-field="subheading"], [data-field="body"], [data-field="caption"], [data-field="moodboardEyebrow"], [data-field="eyebrow"]',
+        descriptionColor,
+      );
+      apply('[data-field="cta"]', ctaTextColor);
+    },
+    [aiHtmlUserTextColorInjects, headerColor, descriptionColor, ctaTextColor],
+  );
+
+  // Live preview: direct DOM manipulation in iframe for text only (logo uses injected CSS in srcDoc)
+  useEffect(() => {
+    const iframe = aiHtmlIframeRef.current;
+    if (!iframe?.contentDocument || !iframeReady.current) return;
+    syncAiHtmlIframeTextFields(iframe.contentDocument);
+  }, [
+    syncAiHtmlIframeTextFields,
+    creativeId,
+    headerText,
+    descriptionText,
+    ctaText,
+    introText,
+    contentText,
+    labelText,
+  ]);
+
+  useEffect(() => {
+    const iframe = aiHtmlIframeRef.current;
+    if (!iframe?.contentDocument || !iframeReady.current) return;
+    syncAiHtmlIframeTextColors(iframe.contentDocument);
+  }, [syncAiHtmlIframeTextColors, creativeId]);
   
   // Debug: log brand colors
-  console.log('[CreativeEditor] Brand Colors:', {
-    primary: brandSettings?.primary_colour,
-    secondary: brandSettings?.secondary_colour,
-    colors: brandSettings?.colors,
-    colours: brandSettings?.colours,
-    coloursArray,
-    allBrandColors: uniqueBrandColors
-  });
+  if (import.meta.env.DEV) {
+    console.log('[CreativeEditor] Brand Colors:', {
+      primary: brandSettings?.primary_colour,
+      secondary: brandSettings?.secondary_colour,
+      colors: brandSettings?.colors,
+      colours: brandSettings?.colours,
+      coloursArray,
+      allBrandColors: uniqueBrandColors
+    });
+  }
 
   const uploadsPathPrefix = useMemo(() => {
     if (!user?.id) return null;
-    return `user-uploads/${user.id}`;
+    // Storage policies require the first folder segment to equal auth.uid()
+    // (see storage.objects INSERT policy for generated-content).
+    return `${user.id}/user-uploads`;
   }, [user?.id]);
-
-  const loadUserUploads = async () => {
-    if (!uploadsPathPrefix) return;
-    setUploadsLoading(true);
-    setUploadsError(null);
-    try {
-      const { data, error } = await supabase.storage
-        .from('generated-content')
-        .list(uploadsPathPrefix, {
-          limit: 100,
-          sortBy: { column: 'created_at', order: 'desc' },
-        });
-
-      if (error) throw error;
-
-      const urls =
-        data?.map((item) => {
-          const { data: publicUrlData } = supabase.storage
-            .from('generated-content')
-            .getPublicUrl(`${uploadsPathPrefix}/${item.name}`);
-          return publicUrlData.publicUrl;
-        }) ?? [];
-
-      setUserUploads(urls.filter(Boolean));
-    } catch (err: any) {
-      console.error('[CreativeEditor] Failed to load user uploads', err);
-      setUploadsError(err?.message || 'Failed to load uploads');
-    } finally {
-      setUploadsLoading(false);
-    }
-  };
 
   const getLogoLayer = (tpl = template) =>
     tpl?.layers.find(
@@ -639,12 +1103,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   }, [isDraft, creativeId, currentWorkspace]);
 
-  useEffect(() => {
-    if (uploadsPathPrefix) {
-      loadUserUploads();
-    }
-  }, [uploadsPathPrefix]);
-
   // Draft mode: load public campaign definition and optionally prefill fields with AI.
   useEffect(() => {
     if (!isDraft || !draft) return;
@@ -672,7 +1130,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText(seeded.headline || '');
       setDescriptionText(seeded.subheading || '');
       setCtaText(seeded.cta || '');
-      setContentText(seeded.text_1 || '');
+      setCepPreviewFormat(draftFormatToCreativeAspect(draft.format));
 
       // Optional AI prefill within constraints.
       if (draft.prefillWithAI) {
@@ -687,16 +1145,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             image: draft.templateId === 'post_3_proof' ? undefined : draft.image,
             image_1: draft.templateId === 'post_3_proof' ? draft.image_1 : undefined,
             image_2: draft.templateId === 'post_3_proof' ? draft.image_2 : undefined,
-            selections: { headline: null, subheading: null, text_1: null, cta: null },
+            selections: { headline: null, subheading: null, cta: null },
           });
           if (cancelled) return;
           setHeaderText(payload.fields.headline || '');
           setDescriptionText(payload.fields.subheading || '');
           setCtaText(payload.fields.cta || '');
-          setContentText(payload.fields.text_1 || '');
           updateDraft(draft.id, { fields: payload.fields, prefillWithAI: false });
         } catch (e) {
-          console.warn('[CreativeEditor] Draft AI prefill failed, using presets.', e);
+          if (import.meta.env.DEV) {
+            console.warn('[CreativeEditor] Draft AI prefill failed, using presets.', e);
+          }
           updateDraft(draft.id, { prefillWithAI: false });
         }
       }
@@ -738,14 +1197,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText((creative as any).header_text || '');
       setDescriptionText((creative as any).description_text || '');
       setCtaText((creative as any).cta_text || '');
-      setContentText((creative as any).content_text || '');
       setShowHeader((creative as any).show_header ?? true);
       setShowDescription((creative as any).show_description ?? true);
       setShowCta((creative as any).show_cta ?? true);
 
       const variants = (creative as any).background_variants as any;
-      setShowBody(variants?.show_text_1 ?? true);
-      setContentColor(variants?.text_1_color || "#101828");
       if (parsed.templateId === 'post_3_proof' && variants) {
         setPublicImage1(variants.image_1 ?? null);
         setPublicImage2(variants.image_2 ?? null);
@@ -762,7 +1218,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     return () => {
       cancelled = true;
     };
-  }, [isPublicCreative, (creative as any)?.layout_type, (creative as any)?.background_variants, (creative as any)?.background_image_url, (creative as any)?.cta_bg_color, (creative as any)?.header_text, (creative as any)?.description_text, (creative as any)?.cta_text, (creative as any)?.content_text, (campaign as any)?.industry]);
+  }, [isPublicCreative, (creative as any)?.layout_type, (creative as any)?.background_variants, (creative as any)?.background_image_url, (creative as any)?.cta_bg_color, (creative as any)?.header_text, (creative as any)?.description_text, (creative as any)?.cta_text, (campaign as any)?.industry]);
 
   // Load public campaign definitions for all public creatives in the campaign (for thumbnails)
   useEffect(() => {
@@ -790,7 +1246,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             const def = await loadPublicCampaignDefinition(cid);
             if (!cancelled) newDefs[cid] = def;
           } catch (e) {
-            console.warn(`[CreativeEditor] Could not load public campaign def for thumbnails: ${cid}`, e);
+            if (import.meta.env.DEV) {
+              console.warn(`[CreativeEditor] Could not load public campaign def for thumbnails: ${cid}`, e);
+            }
           }
         })
       );
@@ -804,29 +1262,55 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     };
   }, [campaignCreatives]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!user?.id) return;
+      try {
+        const { data, error } = await supabase.rpc('get_user_integrations_safe');
+        if (error) return;
+        if (cancelled) return;
+        const ig = (data ?? []).find((i) =>
+          typeof i?.platform === 'string' && i.platform.toLowerCase().includes('instagram')
+        );
+        const raw = typeof ig?.platform_username === 'string' ? ig.platform_username.trim() : '';
+        setInstagramHandle(raw ? raw.replace(/^@/, '') : null);
+      } catch {
+        // Non-critical
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
   // Helper function to create a snapshot of current editor state
   const createSnapshot = (): EditorSnapshot => ({
     timestamp: Date.now(),
     headerText,
     descriptionText,
     ctaText,
+    introText,
     contentText,
+    labelText,
+    captionText: socialCopyText,
     publicImage,
     publicImage1,
     publicImage2,
     backgroundImageUrl,
+    imageAUrl,
+    imageBUrl,
     imageCropOffsets,
     publicPrimary,
     headerColor,
     descriptionColor,
-    contentColor,
     ctaTextColor,
     ctaBgColor,
     showHeader,
     showDescription,
     showCta,
-    showBody,
     showLogo,
+    showInstagramHandle,
   });
 
   // Helper function to restore a snapshot
@@ -834,29 +1318,36 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     setHeaderText(snapshot.headerText);
     setDescriptionText(snapshot.descriptionText);
     setCtaText(snapshot.ctaText);
+    setIntroText(snapshot.introText);
     setContentText(snapshot.contentText);
+    setLabelText(snapshot.labelText);
+    setSocialCopyText(snapshot.captionText);
+    setSocialCopyId(null);
     setPublicImage(snapshot.publicImage);
     setPublicImage1(snapshot.publicImage1);
     setPublicImage2(snapshot.publicImage2);
+    setImageAUrl(snapshot.imageAUrl ?? null);
+    setImageBUrl(snapshot.imageBUrl ?? null);
     setBackgroundImageUrl(snapshot.backgroundImageUrl);
     setImageCropOffsets(snapshot.imageCropOffsets);
     setPublicPrimary(snapshot.publicPrimary);
     setHeaderColor(snapshot.headerColor);
     setDescriptionColor(snapshot.descriptionColor);
-    setContentColor(snapshot.contentColor);
     setCtaTextColor(snapshot.ctaTextColor);
     setCtaBgColor(snapshot.ctaBgColor);
     setShowHeader(snapshot.showHeader);
     setShowDescription(snapshot.showDescription);
     setShowCta(snapshot.showCta);
-    setShowBody(snapshot.showBody);
     setShowLogo(snapshot.showLogo);
+    setShowInstagramHandle(snapshot.showInstagramHandle);
   };
 
   // Simple function to add current state to history
   const addToHistory = () => {
     if (skipSnapshotRef.current) {
-      console.log('[CreativeEditor] addToHistory skipped - skipSnapshotRef is true');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] addToHistory skipped - skipSnapshotRef is true');
+      }
       return;
     }
     
@@ -864,11 +1355,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const history = historyRef.current;
     const idx = historyIndexRef.current;
     
-    console.log('[CreativeEditor] addToHistory called', { 
-      currentIdx: idx, 
-      historyLength: history.length,
-      snapshotImage: snapshot.publicImage || snapshot.publicImage1 || snapshot.backgroundImageUrl,
-    });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] addToHistory called', {
+        currentIdx: idx,
+        historyLength: history.length,
+        snapshotImage: snapshot.publicImage || snapshot.publicImage1 || snapshot.backgroundImageUrl,
+      });
+    }
     
     // Check if actually changed from last snapshot
     if (idx >= 0 && idx < history.length) {
@@ -878,17 +1371,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       const lastStr = JSON.stringify(restLast);
       const newStr = JSON.stringify(restNew);
       if (lastStr === newStr) {
-        console.log('[CreativeEditor] addToHistory skipped - no change detected');
+        if (import.meta.env.DEV) {
+          console.log('[CreativeEditor] addToHistory skipped - no change detected');
+        }
         return;
       }
-      console.log('[CreativeEditor] Change detected, adding snapshot');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Change detected, adding snapshot');
+      }
     }
     
     // Trim any redo history and add new snapshot
     historyRef.current = [...history.slice(0, idx + 1), snapshot];
     historyIndexRef.current = historyRef.current.length - 1;
     setHistoryVersion(v => v + 1);
-    console.log('[CreativeEditor] ✅ Added to history', { newIndex: historyIndexRef.current, totalSnapshots: historyRef.current.length });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Added to history', { newIndex: historyIndexRef.current, totalSnapshots: historyRef.current.length });
+    }
   };
 
   const imageCropOffsetsStr = useMemo(() => JSON.stringify(imageCropOffsets), [imageCropOffsets]);
@@ -899,50 +1398,92 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     allCreatives: Creative[],
     brandData: BrandSettings | null,
   ) => {
+    let fallbackCaptionText = '';
+    let fallbackCaptionId: string | null = null;
     if (campaignData) {
       setCampaign(campaignData);
       setCampaignCreatives(allCreatives || []);
 
-      // Load social copy for this campaign (default to Instagram short variant)
+      // Legacy campaign social_copy (campaign-level). Use only as fallback when a creative
+      // does not have caption_text yet.
       const socialCopyArray = getSocialCopyFromCampaign(campaignData);
       const instagramCopy = socialCopyArray.find(
         (copy) => copy.platform === 'instagram' && copy.variant === 'short'
       );
 
       if (instagramCopy) {
-        setSocialCopyText(instagramCopy.text);
-        setSocialCopyId(instagramCopy.id);
+        fallbackCaptionText = instagramCopy.text;
+        fallbackCaptionId = instagramCopy.id;
       } else if (socialCopyArray.length > 0) {
         // Fallback to first entry if instagram not found
-        setSocialCopyText(socialCopyArray[0].text);
-        setSocialCopyId(socialCopyArray[0].id);
+        fallbackCaptionText = socialCopyArray[0].text;
+        fallbackCaptionId = socialCopyArray[0].id;
       }
     }
 
-    console.log('[CreativeEditor] Loaded creative', data.id, 'layout_type:', data.layout_type);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Loaded creative', data.id, 'layout_type:', data.layout_type);
+    }
     const templateForLoaded = getTemplateById(data.layout_type);
     const svgTemplate = getSVGTemplate(data.layout_type);
     const detectedLogoLayerId = getLogoLayerId(templateForLoaded);
     setLogoLayerId(detectedLogoLayerId);
     setCreative(data);
     setBackgroundImageUrl(data.background_image_url || null);
+    setImageAUrl((data as any).image_a_url || null);
+    setImageBUrl((data as any).image_b_url || null);
     
     // Set local edit state
     setHeaderText(data.header_text || "");
     setDescriptionText(data.description_text || "");
     setCtaText(data.cta_text || "");
+    const loadedIntroRaw = String((data as { intro_text?: string | null }).intro_text ?? "").trim();
+    const toggledMarkersOnLoad = resolveToggledMarkers(data);
+    let resolvedIntroText = loadedIntroRaw;
+    if (!resolvedIntroText && toggledMarkersOnLoad?.layout === "hero") {
+      resolvedIntroText = defaultHeroBadgeLabel(toggledMarkersOnLoad.theme) ?? "";
+    }
+    setIntroText(resolvedIntroText);
+    setContentText(String((data as { content_text?: string | null }).content_text ?? ""));
+    setLabelText(String((data as { label_text?: string | null }).label_text ?? ""));
     setShowHeader(data.show_header ?? true);
     setShowDescription(data.show_description ?? true);
     setShowCta(data.show_cta ?? true);
-    setShowBody((data as any).background_variants?.show_text_1 ?? true);
     setShowLogo(data.show_logo ?? false);
+    setShowInstagramHandle(data.show_instagram_handle ?? true);
+    setCepPreviewFormat(parseCreativeAspectFormat(data.aspect_ratio));
     
-    // Set color state
-    setHeaderColor(data.header_color || "#101828");
-    setDescriptionColor(data.description_color || "#101828");
-    setContentColor((data as any).background_variants?.text_1_color || "#101828");
-    setCtaTextColor(data.cta_text_color || "#FFFFFF");
+    // Set color state — use template's default textColor as fallback (e.g. white for generic templates)
+    const tmpl = getTemplateById(data.layout_type);
+    const defaultHeaderColor = tmpl?.layers.find(l => l.role === 'headline')?.textColor || '#101828';
+    const defaultDescColor = tmpl?.layers.find(l => l.role === 'subheadline')?.textColor || '#101828';
+    const resolvedHeaderColor = data.header_color || defaultHeaderColor;
+    const resolvedDescriptionColor = data.description_color || defaultDescColor;
+    const ctaBgResolved = data.cta_bg_color;
+    const resolvedCtaTextColor =
+      ctaBgResolved
+        ? data.cta_text_color
+          ? ensureContrastRatio(
+              data.cta_text_color,
+              sanitizeColor(ctaBgResolved, '#101828'),
+              4.5,
+            )
+          : ctaTextColorForBackground(ctaBgResolved, null)
+        : data.cta_text_color || '#FFFFFF';
+    setHeaderColor(resolvedHeaderColor);
+    setDescriptionColor(resolvedDescriptionColor);
+    setCtaTextColor(resolvedCtaTextColor);
     setCtaBgColor(data.cta_bg_color || null);
+
+    // Per-creative caption (preferred). Fall back to campaign-level social_copy if missing.
+    const creativeCaptionRaw = (data as any).caption_text;
+    const creativeCaption =
+      typeof creativeCaptionRaw === "string" ? creativeCaptionRaw.trim() : "";
+    const resolvedCaptionText = creativeCaption || fallbackCaptionText || "";
+    const resolvedCaptionId =
+      creativeCaption ? null : (fallbackCaptionText ? fallbackCaptionId : null);
+    setSocialCopyText(resolvedCaptionText);
+    setSocialCopyId(resolvedCaptionId);
     
     // Set theme toggle based on whether brand colors are applied
     const usingBrand = !!data.cta_bg_color;
@@ -952,7 +1493,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const loadedOverrides: LayerOverrides = {};
     setLayerOverrides(loadedOverrides);
     setLogoPosition('bottom-right');
-    setLogoSize(1.0);
+    setLogoSize(1.3);
 
     // Get default values from SVG template (if it exists)
     const getStripDefault = (stripId: string) => {
@@ -967,23 +1508,28 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       headerText: data.header_text || "",
       descriptionText: data.description_text || "",
       ctaText: data.cta_text || "",
+      introText: resolvedIntroText,
+      contentText: String((data as { content_text?: string | null }).content_text ?? ""),
+      labelText: String((data as { label_text?: string | null }).label_text ?? ""),
+      captionText: resolvedCaptionText,
       showHeader: data.show_header ?? true,
       showDescription: data.show_description ?? true,
-      showBody: (data as any).background_variants?.show_text_1 ?? true,
       showCta: data.show_cta,
       showLogo: data.show_logo,
-      headerColor: data.header_color || "#101828",
-      descriptionColor: data.description_color || "#101828",
-      contentColor: (data as any).background_variants?.text_1_color || "#101828",
-      ctaTextColor: data.cta_text_color || "#FFFFFF",
+      showInstagramHandle: data.show_instagram_handle ?? true,
+      headerColor: resolvedHeaderColor,
+      descriptionColor: resolvedDescriptionColor,
+      ctaTextColor: resolvedCtaTextColor,
       airdropIgnoreColor: (data as any).airdrop_ignore_color || null,
       airdropAcceptColor: (data as any).airdrop_accept_color || null,
       ctaBgColor: data.cta_bg_color || null,
       backgroundImageUrl: data.background_image_url || null,
+      imageAUrl: (data as any).image_a_url || null,
+      imageBUrl: (data as any).image_b_url || null,
       backgroundVariants: (data as any).background_variants || null,
       useBrandColors: usingBrand,
       logoPosition: 'bottom-right',
-      logoSize: 1.0,
+      logoSize: 1.3,
       layerOverrides: {},
       strip_1: (data as any).strip_1 || getStripDefault('t1-strip-1'),
       strip_2: (data as any).strip_2 || getStripDefault('t1-strip-2'),
@@ -995,18 +1541,20 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       strip_8: (data as any).strip_8 || getStripDefault('t1-strip-8'),
     };
 
-    console.log('[CreativeEditor] Captured initial values for reset:', {
-      headerText: initialValuesRef.current.headerText,
-      descriptionText: initialValuesRef.current.descriptionText,
-      strip_1: initialValuesRef.current.strip_1,
-      strip_2: initialValuesRef.current.strip_2,
-      strip_3: initialValuesRef.current.strip_3,
-      strip_4: initialValuesRef.current.strip_4,
-      strip_5: initialValuesRef.current.strip_5,
-      strip_6: initialValuesRef.current.strip_6,
-      strip_7: initialValuesRef.current.strip_7,
-      strip_8: initialValuesRef.current.strip_8,
-    });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Captured initial values for reset:', {
+        headerText: initialValuesRef.current.headerText,
+        descriptionText: initialValuesRef.current.descriptionText,
+        strip_1: initialValuesRef.current.strip_1,
+        strip_2: initialValuesRef.current.strip_2,
+        strip_3: initialValuesRef.current.strip_3,
+        strip_4: initialValuesRef.current.strip_4,
+        strip_5: initialValuesRef.current.strip_5,
+        strip_6: initialValuesRef.current.strip_6,
+        strip_7: initialValuesRef.current.strip_7,
+        strip_8: initialValuesRef.current.strip_8,
+      });
+    }
 
     setBrandSettings(brandData);
   };
@@ -1041,17 +1589,32 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           campaign_id,
           layout_type,
           aspect_ratio,
+          ai_html,
+          ai_image_url,
           background_image_url,
           background_source,
           background_variants,
+          image_a_url,
+          image_b_url,
           header_text,
           description_text,
           cta_text,
+          cta_message,
+          caption_text,
           content_text,
+          intro_text,
+          label_text,
+          option_a_label,
+          option_b_label,
+          cta_line_1,
+          cta_line_2,
+          cta_line_3,
+          layer_style_overrides,
           show_header,
           show_description,
           show_cta,
           show_logo,
+          show_instagram_handle,
           brand_logo_url,
           font_family,
           header_color,
@@ -1090,12 +1653,32 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
       if (error && typeof error.message === 'string' &&
         (error.message.includes('airdrop_ignore_color') || error.message.includes('airdrop_accept_color'))) {
-        console.warn('[CreativeEditor] Missing airdrop color columns, retrying legacy select:', error.message);
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Missing airdrop color columns, retrying legacy select:', error.message);
+        }
         ({ data, error } = await supabase
           .from('creatives')
           .select(baseSelect)
           .eq('id', creativeId)
           .single());
+      }
+
+      if (error && typeof error.message === 'string' && isMissingCreativesInstagramColumnError(error.message)) {
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Missing show_instagram_handle column, retrying without it:', error.message);
+        }
+        const legacySelect = extendedSelect.replace(/\s*,\s*show_instagram_handle\s*/i, '').replace(
+          /\s*show_instagram_handle\s*,/i,
+          '',
+        );
+        ({ data, error } = await supabase
+          .from('creatives')
+          .select(legacySelect)
+          .eq('id', creativeId)
+          .single());
+        if (data && data.show_instagram_handle === undefined) {
+          (data as { show_instagram_handle?: boolean }).show_instagram_handle = true;
+        }
       }
 
       if (error) throw error;
@@ -1136,7 +1719,63 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       if (brandError) {
         console.error('Error loading brand settings:', brandError);
       }
+
+      // Fetch brand assets (scraped website images) for the image picker
+      let loadedBrandImages: string[] = [];
+      try {
+        const { data: brandAssetsData } = await supabase
+          .from('brand_assets')
+          .select('images, logo_url')
+          .eq('workspace_id', currentWorkspace.id)
+          .maybeSingle();
+
+        if (brandAssetsData && Array.isArray(brandAssetsData.images)) {
+          loadedBrandImages = brandAssetsData.images.filter((url: unknown) => typeof url === 'string' && (url as string).length > 0);
+          setBrandDnaImages(loadedBrandImages);
+        }
+        setBrandAssetsLogoUrl(typeof brandAssetsData?.logo_url === 'string' ? brandAssetsData.logo_url : null);
+      } catch {
+        // Non-critical — brand DNA images just won't appear in the picker
+      }
+
       applyCreativeData(data, finalCampaign, finalCreatives, brandData || null);
+
+      // Auto-populate images for generic templates if the DB values are null.
+      // This covers cases where the edge function didn't assign images at generation
+      // time, or for campaigns generated before the image-assignment fix.
+      // Filter out logo/icon/emoji/sprite URLs so they don't end up as full-bleed backgrounds.
+      const nonPhotoPattern = /logo|favicon|icon|apple-touch|emoji|sprite|badge|avatar/i;
+      const nonPhotoExt = /\.(svg|gif|ico)(\?|$)/i;
+      const nonPhotoDomain = /slack-edge\.com|twemoji|cdnjs\.cloudflare\.com\/ajax\/libs/i;
+      const brandLogoUrlValue = brandData?.logo_url || '';
+      const photosOnly = loadedBrandImages.filter(url => {
+        if (brandLogoUrlValue && url === brandLogoUrlValue) return false;
+        if (nonPhotoPattern.test(url)) return false;
+        if (nonPhotoExt.test(url)) return false;
+        if (nonPhotoDomain.test(url)) return false;
+        return true;
+      });
+
+      // Helper: check if a URL looks like a real photo (not an emoji/icon)
+      const isRealPhoto = (url: string | null | undefined): boolean => {
+        if (!url) return false;
+        if (nonPhotoPattern.test(url)) return false;
+        if (nonPhotoExt.test(url)) return false;
+        if (nonPhotoDomain.test(url)) return false;
+        if (brandLogoUrlValue && url === brandLogoUrlValue) return false;
+        return true;
+      };
+
+      if (photosOnly.length > 0) {
+        const lt = data.layout_type;
+        if ((lt === 'generic_single_image' || lt === 'editorial_single_image' || lt === 'centered_single_image') && !isRealPhoto(data.background_image_url)) {
+          setBackgroundImageUrl(photosOnly[0]);
+        } else if ((lt === 'generic_side_by_side' || lt === 'generic_stacked') &&
+                   (!isRealPhoto((data as any).image_a_url) || !isRealPhoto((data as any).image_b_url))) {
+          if (!isRealPhoto((data as any).image_a_url)) setImageAUrl(photosOnly[0] || null);
+          if (!isRealPhoto((data as any).image_b_url)) setImageBUrl(photosOnly[1] || photosOnly[0] || null);
+        }
+      }
       creativeCacheRef.current.set(creativeId, {
         creative: data,
         campaign: finalCampaign,
@@ -1213,14 +1852,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         .insert({
           campaign_id: createdCampaign.id,
           layout_type: `public:${publicCampaign.id}:${publicTemplateId}`,
-          aspect_ratio: draft.format === 'story' ? '9:16' : '4:5',
+          aspect_ratio: cepPreviewFormat,
           background_image_url: bg1,
           background_source: 'public_campaign',
           background_variants: isProof ? { image_1: bg1, image_2: bg2 } : null,
           header_text: headerText,
           description_text: descriptionText,
           cta_text: ctaText,
-          content_text: contentText || null,
           cta_bg_color: publicPrimary,
           show_header: true,
           show_description: true,
@@ -1234,13 +1872,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       if (creativeError) throw creativeError;
 
       deleteDraft(draft.id);
-      toast({ title: 'Created', description: 'Campaign created. You can now edit and save changes.' });
+      toast({ title: 'Created', description: 'Recipe created. You can now edit and save changes.' });
       navigate(`/workspaces/${wsId}/campaigns/${createdCampaign.id}/creatives/${createdCreative.id}`);
     } catch (error: any) {
       console.error('Error saving draft campaign:', error);
       toast({
-        title: 'Error creating campaign',
-        description: error.message || 'Failed to create campaign',
+        title: 'Error creating recipe',
+        description: error.message || 'Failed to create recipe',
         variant: 'destructive',
       });
     } finally {
@@ -1248,7 +1886,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
 
-  const handleSave = async (options?: { skipReload?: boolean }) => {
+  const handleSave = async (options?: { skipReload?: boolean; silent?: boolean; regenerateAiPreview?: boolean }) => {
     if (isDraft) return handleSaveDraft();
     if (!creative || !creativeId) return;
 
@@ -1268,68 +1906,223 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         ...(usePublicRenderer && !needsBeforeAfter && publicImage ? {
           image: publicImage,
         } : {}),
-        // Save body text color for public templates
-        ...(usePublicRenderer ? { text_1_color: contentColor } : {}),
-        // Save text visibility for body
-        show_text_1: showBody,
         // Save crop offsets
         image_offsets: Object.keys(imageCropOffsets).length > 0 ? imageCropOffsets : existingVariants.image_offsets,
       };
 
+      const heroUrlForAiMerge = usePublicRenderer
+        ? null
+        : (backgroundImageUrl ?? creative?.background_image_url ?? null);
+      const aiHtmlWithHero =
+        !usePublicRenderer &&
+        typeof creative?.ai_html === 'string' &&
+        creative.ai_html.trim() !== ''
+          ? applyHeroImageToAiHtml(creative.ai_html, heroUrlForAiMerge)
+          : undefined;
+
+      const ctaBgForSave = isPublicCreative ? publicPrimary : ctaBgColor;
+      const ctaTextForSave =
+        ctaBgForSave
+          ? ensureContrastRatio(
+              ctaTextColor,
+              sanitizeColor(String(ctaBgForSave), '#101828'),
+              4.5,
+            )
+          : ctaTextColor;
+
       // Save creative (on-image text only)
-      const { error: creativeError } = await supabase
-        .from('creatives')
-        .update({
+      const creativeUpdatePayload: Record<string, unknown> = {
+        header_text: headerText,
+        description_text: descriptionText,
+        cta_text: ctaText,
+        intro_text: introText,
+        content_text: contentText,
+        label_text: labelText,
+        caption_text: socialCopyText,
+        cta_bg_color: isPublicCreative ? publicPrimary : ctaBgColor,
+        background_image_url: usePublicRenderer
+          ? (needsBeforeAfter ? (creative as any).background_image_url : (publicImage || (creative as any).background_image_url))
+          : (backgroundImageUrl ?? (creative as any).background_image_url ?? null),
+        image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
+        image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
+        background_variants: updatedVariants,
+        show_header: showHeader,
+        show_description: showDescription,
+        show_cta: showCta,
+        show_logo: showLogo,
+        show_instagram_handle: showInstagramHandle,
+        header_color: headerColor,
+        description_color: descriptionColor,
+        cta_text_color: ctaTextForSave,
+        aspect_ratio: cepPreviewFormat,
+        ...(aiHtmlWithHero !== undefined ? { ai_html: aiHtmlWithHero } : {}),
+        updated_at: new Date().toISOString(),
+      };
+
+      if (brandSettings && creativeIsToggledCanonical(creative)) {
+        const mergedToggled = mergeToggledFieldsFromCreative({
+          ...creative,
           header_text: headerText,
           description_text: descriptionText,
           cta_text: ctaText,
+          intro_text: introText,
           content_text: contentText,
-          cta_bg_color: isPublicCreative ? publicPrimary : ctaBgColor,
-          background_image_url: usePublicRenderer 
-            ? (needsBeforeAfter ? (creative as any).background_image_url : (publicImage || (creative as any).background_image_url))
-            : (backgroundImageUrl ?? (creative as any).background_image_url ?? null),
-          background_variants: updatedVariants,
+          label_text: labelText,
+          background_image_url: creativeUpdatePayload.background_image_url as string | null,
+          image_a_url: creativeUpdatePayload.image_a_url as string | null,
+          image_b_url: creativeUpdatePayload.image_b_url as string | null,
           show_header: showHeader,
           show_description: showDescription,
           show_cta: showCta,
           show_logo: showLogo,
-          header_color: headerColor,
-          description_color: descriptionColor,
-          cta_text_color: ctaTextColor,
-          updated_at: new Date().toISOString(),
-        } as any)
-        .eq('id', creativeId);
-
-      if (creativeError) throw creativeError;
-
-      // Save social copy separately to Campaign.socialCopy
-      if (campaign && socialCopyId) {
-        const socialCopyArray = getSocialCopyFromCampaign(campaign);
-        const updatedSocialCopy = socialCopyArray.map((copy) =>
-          copy.id === socialCopyId ? { ...copy, text: socialCopyText } : copy
-        );
-
-        const { error: socialCopyError } = await supabase
-          .from('campaigns')
-          .update({ social_copy: updatedSocialCopy })
-          .eq('id', campaign.id);
-
-        if (socialCopyError) {
-          console.error('Error saving social copy:', socialCopyError);
-          // Don't throw - creative is already saved
-          toast({
-            title: "Partial save",
-            description: "Creative saved, but social copy update failed",
-            variant: "destructive",
-          });
-          return;
+          show_instagram_handle: showInstagramHandle,
+          instagram_handle: brandSettings.instagram_handle ?? null,
+        });
+        if (mergedToggled) {
+          creativeUpdatePayload.toggled_fields = mergedToggled;
         }
       }
 
-      toast({
-        title: "Saved",
-        description: "Creative and social copy updated successfully",
-      });
+      let { error: creativeError } = await supabase
+        .from('creatives')
+        .update(creativeUpdatePayload as any)
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
+
+      if (creativeError && isMissingCreativesInstagramColumnError(creativeError.message)) {
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Retrying save without show_instagram_handle:', creativeError.message);
+        }
+        const { show_instagram_handle: _omitIg, ...payloadWithoutIg } = creativeUpdatePayload;
+        ({ error: creativeError } = await supabase
+          .from('creatives')
+          .update(payloadWithoutIg as any)
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id));
+      }
+
+      if (creativeError) throw creativeError;
+
+      if (ctaTextForSave !== ctaTextColor) {
+        setCtaTextColor(ctaTextForSave);
+      }
+
+      // Regenerate AI preview HTML after save (only on explicit save, not auto-save)
+      const regenerateAiPreview = options?.regenerateAiPreview !== false;
+      if (regenerateAiPreview && brandSettings && campaign) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session) {
+            const idForIndexedCreative = creative?.id ?? creativeId;
+            const postIndexForAi =
+              idForIndexedCreative && campaignCreatives.length > 0
+                ? campaignCreatives.findIndex((c) => c.id === idForIndexedCreative)
+                : -1;
+            const aiPostNumber = postIndexForAi >= 0 ? postIndexForAi + 1 : 1;
+            const rowForLayout =
+              (idForIndexedCreative
+                ? campaignCreatives.find((c) => c.id === idForIndexedCreative)
+                : null) ?? creative;
+            const layoutTypeForAi =
+              typeof rowForLayout?.layout_type === 'string'
+                ? rowForLayout.layout_type.trim() || undefined
+                : undefined;
+            const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
+            const res = await fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${session.access_token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                brandProfile: {
+                  name: brandSettings.business_name ?? brandSettings.brand_name,
+                  primary_color: brandSettings.primary_colour ?? undefined,
+                  secondary_color: brandSettings.secondary_colour ?? undefined,
+                  accent_color: brandSettings.primary_colour ?? undefined,
+                  font_preference: brandSettings.font_family ?? undefined,
+                  brand_vibe:
+                    brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+                  tone: brandSettings.tone ?? undefined,
+                  logo_url: brandSettings.logo_url ?? undefined,
+                  instagram_handle: brandSettings.instagram_handle ?? undefined,
+                  ...(typeof brandSettings.preferred_on_image_text_colour === 'string' &&
+                  brandSettings.preferred_on_image_text_colour.trim()
+                    ? { text_color: brandSettings.preferred_on_image_text_colour.trim() }
+                    : {}),
+                },
+                campaignData: {
+                  campaign_name: campaign.title,
+                  campaign_type: campaign.campaign_type ?? undefined,
+                  headline: headerText,
+                  subheading: descriptionText,
+                  cta_text: ctaText,
+                },
+                postNumber: aiPostNumber,
+                workspaceId: currentWorkspace?.id,
+                layout_type: layoutTypeForAi,
+                creative_direction:
+                  typeof campaign?.creative_direction === 'string'
+                    ? campaign.creative_direction.trim() || undefined
+                    : undefined,
+                campaignPresetId: (campaign as { preset_id?: string | null })?.preset_id ?? undefined,
+                offerDetails: (campaign as { offer_details?: string | null })?.offer_details ?? undefined,
+              }),
+            });
+            if (!res.ok) {
+              let bodyText = '';
+              let extractedMessage = `HTTP ${res.status} ${res.statusText}`;
+              try {
+                bodyText = await res.text();
+                if (bodyText) {
+                  const parsed = JSON.parse(bodyText) as { error?: string; message?: string };
+                  extractedMessage =
+                    typeof parsed.error === 'string'
+                      ? parsed.error
+                      : typeof parsed.message === 'string'
+                        ? parsed.message
+                        : bodyText.slice(0, 240);
+                }
+              } catch {
+                // Keep fallback HTTP message.
+              }
+              console.warn('[CreativeEditor] generate-creative-ai non-2xx after save:', {
+                status: res.status,
+                statusText: res.statusText,
+                extractedMessage,
+                bodyPreview: bodyText.slice(0, 1200),
+              });
+              toast({
+                title: "AI preview refresh failed",
+                description: extractedMessage,
+                variant: "destructive",
+              });
+              return;
+            }
+
+            const data = await res.json();
+            if (data.success && typeof data.html === 'string') {
+              const nextAiHtml = usePublicRenderer
+                ? data.html
+                : applyHeroImageToAiHtml(data.html, heroUrlForAiMerge);
+              await supabase
+                .from('creatives')
+                .update({ ai_html: nextAiHtml })
+                .eq('id', creativeId)
+                .eq('campaign_id', campaign.id);
+            }
+          }
+        } catch (err: unknown) {
+          console.warn('[CreativeEditor] generate-creative-ai failed after save:', err);
+        }
+      }
+
+      if (!options?.silent) {
+        toast({
+          title: "Saved",
+          description: "Creative updated successfully",
+        });
+      }
 
       // Reload to get fresh data (skip during undo/redo to preserve restored state)
       if (!options?.skipReload) {
@@ -1348,10 +2141,197 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
 
+  const handleFixLayout = async () => {
+    if (isDraft) return;
+    if (!toggledCanonical && (!creative?.ai_html || String(creative.ai_html).trim() === "")) return;
+    setFixLayoutBusy(true);
+    try {
+      await handleSave({ silent: false, regenerateAiPreview: true, skipReload: false });
+    } finally {
+      setFixLayoutBusy(false);
+    }
+  };
+
+  const handleLayoutVariantSelect = async (nextLayoutType: string) => {
+    if (!creativeId || !campaign?.id || !creative) return;
+    if (nextLayoutType === creative.layout_type) return;
+    if (nextLayoutType.startsWith("public:")) return;
+    if (!svgTemplates[nextLayoutType]) return;
+    try {
+      const { error } = await supabase
+        .from("creatives")
+        .update({ layout_type: nextLayoutType, updated_at: new Date().toISOString() } as any)
+        .eq("id", creativeId)
+        .eq("campaign_id", campaign.id);
+      if (error) throw error;
+      await loadCreative();
+      toast({ title: "Layout updated", description: "Template applied to this creative." });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not update layout";
+      toast({ title: "Layout update failed", description: message, variant: "destructive" });
+    }
+  };
+
+  const buildToggledRowSnapshot = useCallback((): CreativeRowForToggled | null => {
+    if (!creative) return null;
+    return {
+      header_text: headerText,
+      description_text: descriptionText,
+      cta_text: ctaText,
+      intro_text: introText,
+      content_text: contentText,
+      label_text: labelText,
+      background_image_url: backgroundImageUrl ?? creative.background_image_url,
+      image_a_url: imageAUrl ?? creative.image_a_url ?? null,
+      image_b_url: imageBUrl ?? creative.image_b_url ?? null,
+      brand_logo_url: creative.brand_logo_url,
+      show_header: showHeader,
+      show_description: showDescription,
+      show_cta: showCta,
+      show_logo: showLogo,
+      show_instagram_handle: showInstagramHandle,
+      instagram_handle: brandSettings?.instagram_handle ?? null,
+    };
+  }, [
+    creative,
+    headerText,
+    descriptionText,
+    ctaText,
+    introText,
+    contentText,
+    labelText,
+    backgroundImageUrl,
+    imageAUrl,
+    imageBUrl,
+    showHeader,
+    showDescription,
+    showCta,
+    showLogo,
+    showInstagramHandle,
+    brandSettings?.instagram_handle,
+  ]);
+
+  const handleToggledLayoutSelect = async (nextLayout: ToggledLayoutId) => {
+    if (!creativeId || !campaign?.id || !creative || isDraft) return;
+    if (!toggledCanonical || layoutSwitchBusy) return;
+    const markers = resolveToggledMarkers(creative);
+    if (!markers || nextLayout === markers.layout) return;
+    if (!currentWorkspace?.id) return;
+
+    const rowSnapshot = buildToggledRowSnapshot();
+    if (!rowSnapshot) return;
+
+    const rebuiltFields = buildToggledFieldsFromCreativeRow(nextLayout, rowSnapshot);
+    const slug = formatToggledLayoutType(nextLayout, markers.theme);
+    const prevCreative = creative;
+
+    setLayoutSwitchBusy(true);
+    setCreative((prev) =>
+      prev
+        ? {
+            ...prev,
+            toggled_layout_id: nextLayout,
+            toggled_theme_id: markers.theme,
+            layout_type: slug,
+            toggled_fields: rebuiltFields as Creative["toggled_fields"],
+          }
+        : prev,
+    );
+
+    try {
+      const businessName =
+        (typeof brandSettings?.business_name === "string" && brandSettings.business_name.trim()
+          ? brandSettings.business_name.trim()
+          : "") ||
+        (typeof brandSettings?.brand_name === "string" ? brandSettings.brand_name.trim() : "") ||
+        "Brand";
+
+      const { data, error } = await supabase.functions.invoke<{ html?: string }>("render-toggled-creative", {
+        body: {
+          workspaceId: currentWorkspace.id,
+          toggled_layout_id: nextLayout,
+          toggled_theme_id: markers.theme,
+          toggled_fields: rebuiltFields,
+          instagram_handle: brandSettings?.instagram_handle ?? null,
+          business_name: businessName,
+        },
+      });
+
+      if (error || !data?.html) {
+        throw new Error(error?.message ?? "Failed to render layout preview");
+      }
+
+      setToggledSsrRaw(data.html);
+      const updatedAt = new Date().toISOString();
+      setCreative((prev) =>
+        prev
+          ? {
+              ...prev,
+              toggled_layout_id: nextLayout,
+              toggled_theme_id: markers.theme,
+              layout_type: slug,
+              toggled_fields: rebuiltFields as Creative["toggled_fields"],
+              ai_html: data.html,
+              updated_at: updatedAt,
+            }
+          : prev,
+      );
+
+      const { error: updateError } = await supabase
+        .from("creatives")
+        .update({
+          toggled_layout_id: nextLayout,
+          toggled_theme_id: markers.theme,
+          layout_type: slug,
+          toggled_fields: rebuiltFields,
+          ai_html: data.html,
+          updated_at: updatedAt,
+        } as Record<string, unknown>)
+        .eq("id", creativeId)
+        .eq("campaign_id", campaign.id);
+
+      if (updateError) throw updateError;
+    } catch (err: unknown) {
+      setCreative(prevCreative);
+      const message = err instanceof Error ? err.message : "Could not switch layout";
+      toast({ title: "Layout switch failed", description: message, variant: "destructive" });
+    } finally {
+      setLayoutSwitchBusy(false);
+    }
+  };
+
   const handleBackgroundImageSelect = (url: string, slot?: 'main' | 'before' | 'after') => {
-    console.log('[CreativeEditor] handleBackgroundImageSelect called', { url, slot, activeImageSlot, usePublicRenderer, needsBeforeAfter });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleBackgroundImageSelect called', { url, slot, activeImageSlot, usePublicRenderer, needsBeforeAfter });
+    }
     if (isDraft) void ensureDraftCreated();
     
+    // Handle JSON template multi-image slots (image_a, image_b, background)
+    if (activeImageSlot === 'image_a') {
+      setImageAUrl(url);
+      setActiveImageSlot(null);
+      setSidebarPanelVisible(false);
+      setSidebarPanelPinned(false);
+      return;
+    }
+    if (activeImageSlot === 'image_b') {
+      setImageBUrl(url);
+      setActiveImageSlot(null);
+      setSidebarPanelVisible(false);
+      setSidebarPanelPinned(false);
+      return;
+    }
+    if (activeImageSlot === 'background') {
+      setBackgroundImageUrl(url);
+      setActiveImageSlot(null);
+      // Positioning mode is only supported for SVG/public templates.
+      // Layer/JSON templates don't support image repositioning, so don't enter positioning mode.
+      setPositioningSlot(null);
+      setSidebarPanelVisible(false);
+      setSidebarPanelPinned(false);
+      return;
+    }
+
     // Use activeImageSlot if set, otherwise fall back to slot parameter
     let targetSlot: 'image' | 'image_1' | 'image_2' = 'image';
     
@@ -1361,7 +2341,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       targetSlot = slot === 'after' ? 'image_2' : 'image_1';
     }
     
-    console.log('[CreativeEditor] Setting positioningSlot to:', targetSlot);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Setting positioningSlot to:', targetSlot);
+    }
 
     // Apply image immediately (useEffect will capture snapshot automatically)
     if (usePublicRenderer && needsBeforeAfter) {
@@ -1376,8 +2358,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setBackgroundImageUrl(url);
     }
     
-    // Enter positioning mode for this slot
-    setPositioningSlot(targetSlot);
+    // Enter positioning mode for this slot (SVG/public templates only)
+    if (usePublicRenderer) {
+      setPositioningSlot(targetSlot);
+    } else {
+      setPositioningSlot(null);
+    }
     setActiveImageSlot(null);
     
     // Close sidebar panel
@@ -1387,7 +2373,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Handle position change from dragging on canvas
   const handleImagePositionChange = (slot: 'image' | 'image_1' | 'image_2', offset: CropOffset) => {
-    console.log('[CreativeEditor] handleImagePositionChange called', { slot, offset });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleImagePositionChange called', { slot, offset });
+    }
     setImageCropOffsets(prev => ({
       ...prev,
       [slot]: offset,
@@ -1406,7 +2394,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   // Handle image click from PublicCampaignRenderer - opens uploads panel
   const handleImageSlotClick = (slot: 'image' | 'image_1' | 'image_2') => {
     setActiveImageSlot(slot);
-    setActiveSidebarTab('uploads');
+    openCepSectionOnly("image");
     setSidebarPanelPinned(true);
     setSidebarPanelVisible(true);
     setSidebarPanelCollapsed(false);
@@ -1438,12 +2426,114 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         .getPublicUrl(filename);
 
       const imageUrl = publicUrlData.publicUrl;
-      setUserUploads((prev) => [imageUrl, ...prev]);
       handleBackgroundImageSelect(imageUrl, needsBeforeAfter ? 'before' : 'main');
+
+      // Also add this upload to Brand DNA (brand_assets.images) by copying into the brand-assets bucket.
+      // Non-blocking: if this fails, the user upload still succeeds.
+      if (currentWorkspace?.id) {
+        try {
+          const extRaw = file.name.split('.').pop() || 'jpg';
+          const safeExt =
+            extRaw.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+          const brandAssetsPath = `${currentWorkspace.id}/images/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+          const { error: brandAssetsUploadError } = await supabase.storage
+            .from('brand-assets')
+            .upload(brandAssetsPath, file);
+          if (brandAssetsUploadError) throw brandAssetsUploadError;
+
+          const { data: brandAssetsPublicUrlData } = supabase.storage
+            .from('brand-assets')
+            .getPublicUrl(brandAssetsPath);
+
+          const brandAssetsUrl = brandAssetsPublicUrlData.publicUrl;
+          if (brandAssetsUrl) {
+            const { data: existingAssets, error: existingAssetsError } =
+              await supabase
+                .from('brand_assets')
+                .select('images, image_tags, image_tags_v2')
+                .eq('workspace_id', currentWorkspace.id)
+                .maybeSingle();
+
+            if (existingAssetsError) throw existingAssetsError;
+
+            const existingImages = Array.isArray(existingAssets?.images)
+              ? (existingAssets?.images as unknown[]).filter(
+                  (u): u is string => typeof u === 'string' && u.length > 0,
+                )
+              : [];
+            const existingTags = Array.isArray((existingAssets as { image_tags?: string[] })?.image_tags)
+              ? ((existingAssets as { image_tags?: string[] }).image_tags as string[])
+              : [];
+            const rawV2 = (existingAssets as { image_tags_v2?: unknown })?.image_tags_v2;
+            const parsedV2 = Array.isArray(rawV2)
+              ? rawV2.map((row) =>
+                  Array.isArray(row)
+                    ? row.filter((x): x is string => typeof x === 'string')
+                    : [],
+                )
+              : null;
+            const existingTagsV2Aligned = existingImages.map((_, i) => {
+              if (parsedV2?.[i]?.length) return [...parsedV2[i]!];
+              return [existingTags[i] ?? 'lifestyle'];
+            });
+
+            const nextImages = Array.from(
+              new Set([brandAssetsUrl, ...existingImages]),
+            ).slice(0, 100);
+
+            let newTagsRow: string[] = ['hand_lifestyle', 'minimal'];
+            try {
+              const { data: classifyData } = await supabase.functions.invoke('classify-image-tag', {
+                body: { imageUrl: brandAssetsUrl },
+              });
+              if (classifyData?.tags && Array.isArray(classifyData.tags)) {
+                newTagsRow = classifyData.tags as string[];
+              }
+            } catch {
+              // keep default
+            }
+            const newLegacyTag = newTagsRow[0] ?? 'hand_lifestyle';
+            const baseTags = [newLegacyTag, ...existingTags];
+            const nextTags = Array.from(
+              { length: nextImages.length },
+              (_, i) => baseTags[i] ?? 'lifestyle',
+            );
+            const baseTagsV2 = [newTagsRow, ...existingTagsV2Aligned];
+            const nextTagsV2 = Array.from({ length: nextImages.length }, (_, i) => {
+              const row = baseTagsV2[i];
+              return row?.length ? [...row] : ['hand_lifestyle', 'minimal'];
+            });
+
+            const { error: upsertError } = await supabase
+              .from('brand_assets')
+              .upsert(
+                {
+                  workspace_id: currentWorkspace.id,
+                  images: nextImages,
+                  image_tags: nextTags,
+                  image_tags_v2: nextTagsV2,
+                } as any,
+                { onConflict: 'workspace_id' },
+              );
+            if (upsertError) throw upsertError;
+
+            // Update UI immediately.
+            setBrandDnaImages((prev) =>
+              Array.from(new Set([brandAssetsUrl, ...prev])),
+            );
+          }
+        } catch (e) {
+          toast({
+            title: "Uploaded",
+            description: "Image added to brand photos, but couldn't update Brand DNA.",
+          });
+        }
+      }
 
       toast({
         title: "Image uploaded",
-        description: "Image saved to your uploads and selected.",
+        description: "Image added to brand photos and selected.",
       });
     } catch (error: any) {
       console.error('[CreativeEditor] Upload failed', error);
@@ -1461,10 +2551,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const handleThemeToggle = (useBrand: boolean) => {
     setUseBrandColors(useBrand);
     if (useBrand && brandSettings?.primary_colour) {
-      // Apply brand colors
-      setCtaBgColor(brandSettings.primary_colour);
+      handleCtaBgColorChange(brandSettings.primary_colour);
     } else {
-      // Reset to null (use template defaults)
       setCtaBgColor(null);
     }
   };
@@ -1550,6 +2638,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           },
           body: JSON.stringify({
             creativeId: creative.id,
+            fieldType: 'text',
             industry: campaign?.industry || 'general',
           }),
         }
@@ -1654,14 +2743,21 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text: initial.headerText,
           description_text: initial.descriptionText,
           cta_text: initial.ctaText,
+          intro_text: initial.introText,
+          content_text: initial.contentText,
+          label_text: initial.labelText,
+          caption_text: initial.captionText,
           show_header: initial.showHeader,
           show_description: initial.showDescription,
           show_cta: initial.showCta,
           show_logo: initial.showLogo,
+          show_instagram_handle: initial.showInstagramHandle,
           header_color: initial.headerColor,
           description_color: initial.descriptionColor,
           cta_text_color: initial.ctaTextColor,
           background_image_url: initial.backgroundImageUrl,
+          image_a_url: initial.imageAUrl,
+          image_b_url: initial.imageBUrl,
           background_variants: initial.backgroundVariants,
           airdrop_ignore_color: initial.airdropIgnoreColor,
           airdrop_accept_color: initial.airdropAcceptColor,
@@ -1680,42 +2776,60 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       let { error } = await supabase
         .from('creatives')
         .update(resetPayload as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (error && typeof error.message === 'string' &&
         (error.message.includes('airdrop_ignore_color') || error.message.includes('airdrop_accept_color'))) {
-        console.warn('[CreativeEditor] Missing airdrop color columns during reset, retrying without them:', error.message);
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Missing airdrop color columns during reset, retrying without them:', error.message);
+        }
         delete resetPayload.airdrop_ignore_color;
         delete resetPayload.airdrop_accept_color;
         ({ error } = await supabase
           .from('creatives')
           .update(resetPayload as any)
-          .eq('id', creativeId));
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id));
+      }
+
+      if (error && isMissingCreativesInstagramColumnError(error.message)) {
+        if (import.meta.env.DEV) {
+          console.warn('[CreativeEditor] Retrying reset without show_instagram_handle:', error.message);
+        }
+        delete resetPayload.show_instagram_handle;
+        ({ error } = await supabase
+          .from('creatives')
+          .update(resetPayload as any)
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id));
       }
 
       if (error) throw error;
 
-      console.log('[CreativeEditor] Reset: Database updated successfully');
-      console.log('[CreativeEditor] Reset: Current creative before update:', {
-        strip_1: (creative as any)?.strip_1,
-        strip_2: (creative as any)?.strip_2,
-        strip_3: (creative as any)?.strip_3,
-        strip_4: (creative as any)?.strip_4,
-        strip_5: (creative as any)?.strip_5,
-        strip_6: (creative as any)?.strip_6,
-        strip_7: (creative as any)?.strip_7,
-        strip_8: (creative as any)?.strip_8,
-      });
-      console.log('[CreativeEditor] Reset: Setting to initial values:', {
-        strip_1: initial.strip_1,
-        strip_2: initial.strip_2,
-        strip_3: initial.strip_3,
-        strip_4: initial.strip_4,
-        strip_5: initial.strip_5,
-        strip_6: initial.strip_6,
-        strip_7: initial.strip_7,
-        strip_8: initial.strip_8,
-      });
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Reset: Database updated successfully');
+        console.log('[CreativeEditor] Reset: Current creative before update:', {
+          strip_1: (creative as any)?.strip_1,
+          strip_2: (creative as any)?.strip_2,
+          strip_3: (creative as any)?.strip_3,
+          strip_4: (creative as any)?.strip_4,
+          strip_5: (creative as any)?.strip_5,
+          strip_6: (creative as any)?.strip_6,
+          strip_7: (creative as any)?.strip_7,
+          strip_8: (creative as any)?.strip_8,
+        });
+        console.log('[CreativeEditor] Reset: Setting to initial values:', {
+          strip_1: initial.strip_1,
+          strip_2: initial.strip_2,
+          strip_3: initial.strip_3,
+          strip_4: initial.strip_4,
+          strip_5: initial.strip_5,
+          strip_6: initial.strip_6,
+          strip_7: initial.strip_7,
+          strip_8: initial.strip_8,
+        });
+      }
 
       // Immediately update creative state with reset values
       // This ensures the preview re-renders immediately with correct strip values
@@ -1725,14 +2839,21 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           header_text: initial.headerText,
           description_text: initial.descriptionText,
           cta_text: initial.ctaText,
+          intro_text: initial.introText,
+          content_text: initial.contentText,
+          label_text: initial.labelText,
+          caption_text: initial.captionText,
           show_header: initial.showHeader,
           show_description: initial.showDescription,
           show_cta: initial.showCta,
           show_logo: initial.showLogo,
+          show_instagram_handle: initial.showInstagramHandle,
           header_color: initial.headerColor,
           description_color: initial.descriptionColor,
           cta_text_color: initial.ctaTextColor,
           background_image_url: initial.backgroundImageUrl,
+          image_a_url: initial.imageAUrl,
+          image_b_url: initial.imageBUrl,
           background_variants: initial.backgroundVariants,
           airdrop_ignore_color: initial.airdropIgnoreColor,
           airdrop_accept_color: initial.airdropAcceptColor,
@@ -1748,33 +2869,41 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         } as Creative;
         
         setCreative(updatedCreative);
-        console.log('[CreativeEditor] Reset: Creative state updated. New values:', {
-          strip_1: (updatedCreative as any).strip_1,
-          strip_2: (updatedCreative as any).strip_2,
-          strip_3: (updatedCreative as any).strip_3,
-          strip_4: (updatedCreative as any).strip_4,
-          strip_5: (updatedCreative as any).strip_5,
-          strip_6: (updatedCreative as any).strip_6,
-          strip_7: (updatedCreative as any).strip_7,
-          strip_8: (updatedCreative as any).strip_8,
-        });
+        if (import.meta.env.DEV) {
+          console.log('[CreativeEditor] Reset: Creative state updated. New values:', {
+            strip_1: (updatedCreative as any).strip_1,
+            strip_2: (updatedCreative as any).strip_2,
+            strip_3: (updatedCreative as any).strip_3,
+            strip_4: (updatedCreative as any).strip_4,
+            strip_5: (updatedCreative as any).strip_5,
+            strip_6: (updatedCreative as any).strip_6,
+            strip_7: (updatedCreative as any).strip_7,
+            strip_8: (updatedCreative as any).strip_8,
+          });
+        }
       }
 
       // Reset local state
       setHeaderText(initial.headerText);
       setDescriptionText(initial.descriptionText);
       setCtaText(initial.ctaText);
+      setIntroText(initial.introText);
+      setContentText(initial.contentText);
+      setLabelText(initial.labelText);
+      setSocialCopyText(initial.captionText || "");
+      setSocialCopyId(null);
       setShowHeader(initial.showHeader);
       setShowDescription(initial.showDescription);
-      setShowBody(initial.showBody);
       setShowCta(initial.showCta);
       setShowLogo(initial.showLogo);
+      setShowInstagramHandle(initial.showInstagramHandle);
       setHeaderColor(initial.headerColor);
       setDescriptionColor(initial.descriptionColor);
-      setContentColor(initial.contentColor);
       setCtaTextColor(initial.ctaTextColor);
       setCtaBgColor(initial.ctaBgColor);
       setBackgroundImageUrl(initial.backgroundImageUrl);
+      setImageAUrl(initial.imageAUrl);
+      setImageBUrl(initial.imageBUrl);
       if (usePublicRenderer && needsBeforeAfter) {
         const variants = initial.backgroundVariants as any;
         setPublicImage1(variants?.image_1 || null);
@@ -1801,7 +2930,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHistoryVersion(v => v + 1);
       
       // Reload from database to ensure sync
-      console.log('[CreativeEditor] Reset: Reloading creative from database...');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Reset: Reloading creative from database...');
+      }
       await loadCreative();
       
       toast({
@@ -1828,11 +2959,142 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         title: "Export started",
         description: "Rendering SVG to PNG...",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Could not export creative";
       toast({
         title: "Export failed",
-        description: error?.message || "Could not export creative",
+        description: message,
         variant: "destructive",
+      });
+    }
+  };
+
+  const handleExportAiPng = async () => {
+    if (!creativeId || !creative?.ai_html) return;
+    try {
+      setExportingAiPng(true);
+      const data = await callEdgeFunction<ExportCreativeAiPngResponse>('export-creative-ai-png', {
+        creativeId,
+      });
+
+      if (!data.success || typeof data.imageUrl !== 'string') {
+        throw new Error('Invalid export response from server');
+      }
+
+      setCreative((prev) => (prev ? { ...prev, ai_image_url: data.imageUrl } : null));
+
+      const downloadBlob = (blob: Blob) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `creative-${creativeId.slice(0, 8)}.png`;
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      if (typeof data.imagePngBase64 === 'string' && data.imagePngBase64.length > 0) {
+        const binary = atob(data.imagePngBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        downloadBlob(new Blob([bytes], { type: 'image/png' }));
+        toast({ title: "Exported", description: "PNG downloaded successfully" });
+        return;
+      }
+
+      try {
+        const imgRes = await fetch(data.imageUrl);
+        if (!imgRes.ok) {
+          throw new Error(`Download failed: ${imgRes.status}`);
+        }
+        const blob = await imgRes.blob();
+        downloadBlob(blob);
+        toast({ title: "Exported", description: "PNG downloaded successfully" });
+      } catch {
+        window.open(data.imageUrl, '_blank', 'noopener,noreferrer');
+        toast({
+          title: 'Exported',
+          description:
+            'Image opened in a new tab. Right-click the image and choose “Save image as…” if it did not download automatically.',
+        });
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Could not export PNG";
+      toast({ title: "Export failed", description: message, variant: "destructive" });
+    } finally {
+      setExportingAiPng(false);
+    }
+  };
+
+  const handleBatchExportAiPng = async (
+    ids: string[],
+    onProgress: (current: number) => void
+  ) => {
+    const downloadBlob = (blob: Blob, filename: string) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    let completed = 0;
+    for (const id of ids) {
+      try {
+        const data = await callEdgeFunction<ExportCreativeAiPngResponse>(
+          "export-creative-ai-png",
+          { creativeId: id }
+        );
+
+        if (!data.success || typeof data.imageUrl !== "string") {
+          throw new Error("Invalid export response from server");
+        }
+
+        if (id === creativeId) {
+          setCreative((prev) =>
+            prev ? { ...prev, ai_image_url: data.imageUrl } : null
+          );
+        }
+
+        const filename = `creative-${id.slice(0, 8)}.png`;
+
+        if (typeof data.imagePngBase64 === "string" && data.imagePngBase64.length > 0) {
+          const binary = atob(data.imagePngBase64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          downloadBlob(new Blob([bytes], { type: "image/png" }), filename);
+        } else {
+          try {
+            const imgRes = await fetch(data.imageUrl);
+            if (!imgRes.ok) throw new Error(`Download failed: ${imgRes.status}`);
+            const blob = await imgRes.blob();
+            downloadBlob(blob, filename);
+          } catch {
+            window.open(data.imageUrl, "_blank", "noopener,noreferrer");
+          }
+        }
+
+        completed += 1;
+        onProgress(completed);
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error ? error.message : "Could not export PNG";
+        toast({
+          title: `Export failed for post ${id.slice(0, 8)}`,
+          description: message,
+          variant: "destructive",
+        });
+      }
+    }
+
+    if (completed > 0) {
+      toast({
+        title: "Export complete",
+        description: `${completed} post${completed !== 1 ? "s" : ""} downloaded successfully.`,
       });
     }
   };
@@ -1868,6 +3130,75 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }));
   };
 
+  const persistCreativeTextBind = async (bind: string, value: string) => {
+    if (!creative || !creativeId || !campaign?.id) return;
+    if (!CREATIVE_STRING_TEXT_BINDS.has(bind)) {
+      if (import.meta.env.DEV) {
+        console.warn('[CreativeEditor] Refused to persist unknown text bind:', bind);
+      }
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('creatives')
+        .update({
+          [bind]: value,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign.id);
+
+      if (error) throw error;
+
+      setCreative({
+        ...creative,
+        [bind]: value,
+      } as Creative);
+
+      if (bind === 'header_text') setHeaderText(value);
+      else if (bind === 'description_text') setDescriptionText(value);
+      else if (bind === 'cta_text') setCtaText(value);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to save text';
+      toast({
+        title: 'Error saving text',
+        description: message,
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const persistLayerStyleTextColorForElement = async (elementId: string, color: string) => {
+    if (!creative || !creativeId || !campaign?.id) return;
+    const safe = sanitizeColor(color, '#000000');
+    const merged = mergeLayerStyleTextColor(creative.layer_style_overrides, elementId, safe);
+    try {
+      const { error } = await supabase
+        .from('creatives')
+        .update({
+          layer_style_overrides: merged,
+          updated_at: new Date().toISOString(),
+        } as any)
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign.id);
+
+      if (error) throw error;
+
+      setCreative({
+        ...creative,
+        layer_style_overrides: merged as Creative['layer_style_overrides'],
+      } as Creative);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to save color';
+      toast({
+        title: 'Error saving color',
+        description: message,
+        variant: 'destructive',
+      });
+    }
+  };
+
   const handleInlineTextEdit = async (textId: string, newValue: string) => {
     if (!creative || !creativeId) return;
 
@@ -1880,6 +3211,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     if (!textConfig) return;
 
     const fieldName = textConfig.bind;
+
+    // Body text has been removed from the editor UI and should not be edited from the canvas.
+    if (fieldName === 'content_text') return;
     
     // Get previous value
     const previousValue = (creative as any)[fieldName] || '';
@@ -1889,6 +3223,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       setHeaderText(newValue);
     } else if (fieldName === 'description_text') {
       setDescriptionText(newValue);
+    } else if (fieldName === 'cta_text') {
+      setCtaText(newValue);
     }
     
     try {
@@ -1899,7 +3235,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           [fieldName]: newValue,
           updated_at: new Date().toISOString(),
         } as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (error) throw error;
 
@@ -1909,7 +3246,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         [fieldName]: newValue,
       } as Creative);
       
-      console.log(`[CreativeEditor] Updated ${fieldName} (${textId}) to:`, newValue);
+      if (import.meta.env.DEV) {
+        console.log(`[CreativeEditor] Updated ${fieldName} (${textId}) to:`, newValue);
+      }
       
       // Note: Snapshot will be captured automatically by the useEffect
     } catch (error: any) {
@@ -1942,41 +3281,84 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 ? 'header_color'
                 : bindField === 'description_text'
                   ? 'description_color'
-                  : bindField === 'cta_text'
+                  : bindField === 'cta_text' || bindField === 'cta_message'
                     ? 'cta_text_color'
                     : null;
             })();
 
-    if (!dbField) return;
+    if (!dbField) {
+      const safe = sanitizeColor(color, '#000000');
+      const merged = mergeLayerStyleTextColor(creative.layer_style_overrides, textId, safe);
+      try {
+        const { error } = await supabase
+          .from('creatives')
+          .update({
+            layer_style_overrides: merged,
+            updated_at: new Date().toISOString(),
+          } as any)
+          .eq('id', creativeId)
+          .eq('campaign_id', campaign?.id);
+
+        if (error) throw error;
+
+        setCreative({
+          ...creative,
+          layer_style_overrides: merged as Creative['layer_style_overrides'],
+        } as Creative);
+      } catch (error: unknown) {
+        const message = error instanceof Error ? error.message : 'Failed to save color';
+        toast({
+          title: 'Error saving color',
+          description: message,
+          variant: 'destructive',
+        });
+      }
+      return;
+    }
+
+    const ctaBgForInline =
+      dbField === 'cta_text_color' ? (creative.cta_bg_color ?? ctaBgColor) : null;
+    const colorToPersist =
+      dbField === 'cta_text_color' && ctaBgForInline
+        ? ensureContrastRatio(
+            color,
+            sanitizeColor(String(ctaBgForInline), '#101828'),
+            4.5,
+          )
+        : color;
 
     // Update local state immediately for snappy preview updates
-    if (dbField === 'header_color') setHeaderColor(color);
-    if (dbField === 'description_color') setDescriptionColor(color);
-    if (dbField === 'cta_text_color') setCtaTextColor(color);
+    if (dbField === 'header_color') setHeaderColor(colorToPersist);
+    if (dbField === 'description_color') setDescriptionColor(colorToPersist);
+    if (dbField === 'cta_text_color') setCtaTextColor(colorToPersist);
     // For airdrop_ignore_color / airdrop_accept_color we rely on creative state update below.
 
     try {
       const { error } = await supabase
         .from('creatives')
         .update({
-          [dbField]: color,
+          [dbField]: colorToPersist,
           updated_at: new Date().toISOString(),
         } as any)
-        .eq('id', creativeId);
+        .eq('id', creativeId)
+        .eq('campaign_id', campaign?.id);
 
       if (error) throw error;
 
       setCreative({
         ...creative,
-        [dbField]: color,
+        [dbField]: colorToPersist,
       } as Creative);
 
-      console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, color);
-    } catch (error: any) {
+      if (import.meta.env.DEV) {
+        console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, colorToPersist);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to save text color';
       console.error('Error saving text color:', error);
       toast({
         title: "Error saving color",
-        description: error.message || "Failed to save text color",
+        description: message,
         variant: "destructive",
       });
     }
@@ -1996,6 +3378,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       const svgTemplate = creative ? getSVGTemplate(creative.layout_type) : null;
       const textConfig = svgTemplate?.editableText.find(t => t.id === textId);
       const bindField = textConfig?.bind;
+      const resolvedCreativeId = creative?.id ?? creativeId;
 
       const normalized = (currentValue || '').trim();
       const countWords = (t: string) => t.trim().split(/\s+/).filter(Boolean).length;
@@ -2003,40 +3386,78 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         ? { exactWords: countWords(normalized), maxChars: normalized.length }
         : undefined;
 
-      // Treat the main header field as 'header' for more headline-specific behavior.
-      const fieldType = bindField === 'header_text' ? 'header' : 'text';
+      const fieldType =
+        bindField === 'header_text'
+          ? 'header'
+          : bindField === 'description_text'
+            ? 'description'
+            : bindField === 'cta_text'
+              ? 'cta'
+              : 'text';
+
+      const creativeContextPayload =
+        resolvedCreativeId && fieldType !== 'text'
+          ? {
+              layoutType: creative?.layout_type,
+              role: undefined as string | undefined,
+              headerText: headerText || '',
+              descriptionText: descriptionText || '',
+              ctaText: ctaText || '',
+              campaignTitle: campaign?.title,
+              campaignDescription: campaign?.description,
+              campaignCreativeDirection: campaign?.creative_direction,
+              industry: campaign?.industry,
+              instagramHandle: brandSettings?.instagram_handle ?? instagramHandle,
+            }
+          : undefined;
 
       const result = await enhanceText({
         workspaceId: currentWorkspace.id,
+        creativeId: resolvedCreativeId && fieldType !== 'text' ? resolvedCreativeId : undefined,
         currentText: normalized,
         fieldType,
-        constraints,
+        constraints: fieldType === 'header' ? constraints : undefined,
+        creativeContext: creativeContextPayload,
       });
 
       return result.text || normalized;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Inline AI rewrite error:', error);
+      const msg = error instanceof Error ? error.message : 'Please try again';
       toast({
         title: "AI rewrite failed",
-        description: error.message || "Please try again",
+        description: msg,
         variant: "destructive",
       });
       return currentValue;
     }
   };
 
+  const isCurrentlyTyping = () => {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (!(el instanceof HTMLElement)) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+  };
+
   const handleUndo = () => {
+    if (isCurrentlyTyping()) return;
     const idx = historyIndexRef.current;
     const history = historyRef.current;
     
-    console.log('[CreativeEditor] 🔄 handleUndo called', { 
-      currentIndex: idx, 
-      historyLength: history.length,
-      canUndo: idx > 0,
-    });
-    
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleUndo called', {
+        currentIndex: idx,
+        historyLength: history.length,
+        canUndo: idx > 0,
+      });
+    }
+
     if (idx <= 0) {
-      console.log('[CreativeEditor] ❌ Cannot undo - at beginning of history');
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Cannot undo - at beginning of history');
+      }
       toast({
         title: "Nothing to undo",
         description: "No recent changes to undo",
@@ -2045,18 +3466,22 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
     
     const previousSnapshot = history[idx - 1];
-    console.log('[CreativeEditor] Restoring to snapshot', {
-      targetIndex: idx - 1,
-      image: previousSnapshot.publicImage || previousSnapshot.publicImage1 || previousSnapshot.backgroundImageUrl,
-      headerText: previousSnapshot.headerText?.substring(0, 20),
-    });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Restoring to snapshot', {
+        targetIndex: idx - 1,
+        image: previousSnapshot.publicImage || previousSnapshot.publicImage1 || previousSnapshot.backgroundImageUrl,
+        headerText: previousSnapshot.headerText?.substring(0, 20),
+      });
+    }
     
     skipSnapshotRef.current = true;
     historyIndexRef.current = idx - 1;
     restoreSnapshot(previousSnapshot);
     setHistoryVersion(v => v + 1);
     
-    console.log('[CreativeEditor] ✅ Undone to index:', idx - 1);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Undone to index:', idx - 1);
+    }
     
     toast({
       title: "Undone",
@@ -2071,10 +3496,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   };
 
   const handleRedo = () => {
+    if (isCurrentlyTyping()) return;
     const idx = historyIndexRef.current;
     const history = historyRef.current;
     
-    console.log('[CreativeEditor] handleRedo called', { idx, historyLength: history.length });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] handleRedo called', { idx, historyLength: history.length });
+    }
     
     if (idx >= history.length - 1) {
       toast({
@@ -2089,7 +3517,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     restoreSnapshot(history[idx + 1]);
     setHistoryVersion(v => v + 1);
     
-    console.log('[CreativeEditor] Redone to index:', idx + 1);
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Redone to index:', idx + 1);
+    }
     
     toast({
       title: "Redone",
@@ -2105,14 +3535,67 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Keyboard shortcuts
   useEffect(() => {
+    const getDeepActiveElement = (): Element | null => {
+      let el: Element | null = document.activeElement;
+      // Walk into shadow roots when focus is inside a web component.
+      // eslint-disable-next-line no-constant-condition
+      while (true) {
+        if (!el) return null;
+        if (!(el instanceof HTMLElement)) return el;
+        const next = el.shadowRoot?.activeElement as Element | null | undefined;
+        if (!next || next === el) return el;
+        el = next;
+      }
+    };
+
+    const isTextEditingContext = (node: unknown): boolean => {
+      if (!(node instanceof Element)) return false;
+
+      // Direct targets
+      if (node instanceof HTMLInputElement) return true;
+      if (node instanceof HTMLTextAreaElement) return true;
+      if (node instanceof HTMLElement && node.isContentEditable) return true;
+
+      // Ancestors / ARIA textbox patterns (covers some editors & portals)
+      const closest = node.closest?.('input, textarea, [contenteditable], [role="textbox"]') ?? null;
+      if (!closest) return false;
+      if (closest instanceof HTMLInputElement) return true;
+      if (closest instanceof HTMLTextAreaElement) return true;
+      if (closest instanceof HTMLElement) {
+        if (closest.isContentEditable) return true;
+        if (closest.getAttribute('role') === 'textbox') return true;
+        // Treat contenteditable="" / contenteditable="true" as editing; ignore explicit false.
+        const ce = closest.getAttribute('contenteditable');
+        if (ce !== null && ce !== 'false') return true;
+      }
+      return false;
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Only intercept undo/redo shortcuts.
+      if (!(e.metaKey || e.ctrlKey)) return;
+
+      const key = e.key.toLowerCase();
+      if (key !== 'z') return;
+
+      // Don't hijack native text undo/redo while typing in form fields or contenteditable.
+      // Use multiple signals to avoid focus edge-cases (portals/shadow DOM/retargeting).
+      const path = typeof (e as any).composedPath === 'function' ? (e as any).composedPath() as unknown[] : [];
+      if (
+        isTextEditingContext(e.target) ||
+        isTextEditingContext(getDeepActiveElement()) ||
+        path.some(isTextEditingContext)
+      ) {
+        return;
+      }
+
       // Cmd+Z (Mac) or Ctrl+Z (Windows/Linux) for Undo
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+      if (!e.shiftKey) {
         e.preventDefault();
         handleUndo();
       }
       // Cmd+Shift+Z (Mac) or Ctrl+Shift+Z (Windows/Linux) for Redo
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && e.shiftKey) {
+      else {
         e.preventDefault();
         handleRedo();
       }
@@ -2124,16 +3607,20 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
   // Capture initial snapshot when creative first loads
   useEffect(() => {
-    console.log('[CreativeEditor] Initial snapshot effect check', { loading, hasCreative: !!creative, creativeId, historyLength: historyRef.current.length });
+    if (import.meta.env.DEV) {
+      console.log('[CreativeEditor] Initial snapshot effect check', { loading, hasCreative: !!creative, creativeId, historyLength: historyRef.current.length });
+    }
     if (!loading && creative && creativeId && historyRef.current.length === 0) {
       const initialSnapshot = createSnapshot();
       historyRef.current = [initialSnapshot];
       historyIndexRef.current = 0;
       setHistoryVersion(v => v + 1);
-      console.log('[CreativeEditor] ✅ Captured INITIAL snapshot', {
-        image: initialSnapshot.publicImage || initialSnapshot.publicImage1 || initialSnapshot.backgroundImageUrl,
-        headerText: initialSnapshot.headerText?.substring(0, 20),
-      });
+      if (import.meta.env.DEV) {
+        console.log('[CreativeEditor] Captured INITIAL snapshot', {
+          image: initialSnapshot.publicImage || initialSnapshot.publicImage1 || initialSnapshot.backgroundImageUrl,
+          headerText: initialSnapshot.headerText?.substring(0, 20),
+        });
+      }
     }
   }, [loading, creative, creativeId]);
 
@@ -2148,22 +3635,26 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }, 300);
 
     // Debounce auto-save (2 seconds after last change)
-    if (autoSaveTimer) {
-      clearTimeout(autoSaveTimer);
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
     }
     
     const newAutoSaveTimer = setTimeout(() => {
       if (!skipSnapshotRef.current) {
-        console.log('[CreativeEditor] Auto-saving...');
-        handleSave().then(() => {
-          console.log('[CreativeEditor] Auto-save complete');
+        if (import.meta.env.DEV) {
+          console.log('[CreativeEditor] Auto-saving...');
+        }
+        handleSave({ skipReload: true, silent: true, regenerateAiPreview: false }).then(() => {
+          if (import.meta.env.DEV) {
+            console.log('[CreativeEditor] Auto-save complete');
+          }
         }).catch((err) => {
           console.error('[CreativeEditor] Auto-save failed:', err);
         });
       }
     }, 2000);
     
-    setAutoSaveTimer(newAutoSaveTimer);
+    autoSaveTimerRef.current = newAutoSaveTimer;
 
     return () => {
       clearTimeout(snapshotTimer);
@@ -2173,26 +3664,29 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     headerText,
     descriptionText,
     ctaText,
-    contentText,
+    introText,
+    socialCopyText,
     publicImage,
     publicImage1,
     publicImage2,
     backgroundImageUrl,
+    imageAUrl,
+    imageBUrl,
     imageCropOffsetsStr,
     publicPrimary,
     headerColor,
     descriptionColor,
-    contentColor,
     ctaTextColor,
     ctaBgColor,
     showHeader,
     showDescription,
     showCta,
-    showBody,
     showLogo,
+    showInstagramHandle,
+    cepPreviewFormat,
   ]);
 
-  const handleEnhanceText = async (fieldType: 'header' | 'social_copy') => {
+  const handleEnhanceText = async (fieldType: 'header' | 'social_copy' | 'description' | 'cta') => {
     if (!currentWorkspace?.id) {
       toast({
         title: "Error",
@@ -2202,11 +3696,45 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       return;
     }
 
+    const resolvedCreativeIdEarly = creative?.id ?? creativeId ?? undefined;
+    if (fieldType === 'social_copy' && !resolvedCreativeIdEarly) {
+      toast({
+        title: "Error",
+        description: "Save the creative before generating a caption.",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setAiLoading(fieldType);
 
     try {
-      const currentText = fieldType === 'header' ? headerText : socialCopyText;
-      const customPrompt = fieldType === 'header' ? headerAIPrompt : socialCopyAIPrompt;
+      const resolvedCreativeId = resolvedCreativeIdEarly;
+      const usesCreativePath =
+        Boolean(resolvedCreativeId) &&
+        (fieldType === 'social_copy' ||
+          fieldType === 'header' ||
+          fieldType === 'description' ||
+          fieldType === 'cta');
+
+      const currentText =
+        fieldType === 'header'
+          ? headerText
+          : fieldType === 'social_copy'
+            ? socialCopyText
+            : fieldType === 'description'
+              ? descriptionText
+              : ctaText;
+
+      const customPrompt =
+        fieldType === 'header'
+          ? headerAIPrompt
+          : fieldType === 'social_copy'
+            ? socialCopyAIPrompt
+            : fieldType === 'description'
+              ? descriptionAIPrompt
+              : ctaAIPrompt;
+
       const templateOccasion = template?.occasion;
       const normalizedCurrentText = (currentText || '').trim();
       const countWords = (text: string) =>
@@ -2215,14 +3743,29 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           .split(/\s+/)
           .filter(Boolean).length;
 
+      const creativeContextPayload = {
+        layoutType: creative?.layout_type,
+        role: undefined as string | undefined,
+        headerText: headerText || '',
+        descriptionText: descriptionText || '',
+        ctaText: ctaText || '',
+        campaignTitle: campaign?.title,
+        campaignDescription: campaign?.description,
+        campaignCreativeDirection: campaign?.creative_direction,
+        industry: campaign?.industry,
+        instagramHandle: brandSettings?.instagram_handle ?? instagramHandle,
+      };
+
       const result = await enhanceText({
         workspaceId: currentWorkspace.id,
+        creativeId: usesCreativePath ? resolvedCreativeId : undefined,
         currentText: normalizedCurrentText,
         fieldType,
         customPrompt: customPrompt || undefined,
         templateContext: templateOccasion,
+        creativeContext: usesCreativePath ? creativeContextPayload : undefined,
         constraints:
-          fieldType === 'header' && normalizedCurrentText
+          fieldType === 'header' && normalizedCurrentText && usesCreativePath
             ? {
                 exactWords: countWords(normalizedCurrentText),
                 maxChars: normalizedCurrentText.length,
@@ -2235,10 +3778,23 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           setHeaderText(result.text);
           setShowHeaderAI(false);
           setHeaderAIPrompt('');
+        } else if (fieldType === 'description') {
+          setDescriptionText(result.text);
+          setShowDescriptionAI(false);
+          setDescriptionAIPrompt('');
+        } else if (fieldType === 'cta') {
+          setCtaText(result.text);
+          setShowCtaAI(false);
+          setCtaAIPrompt('');
         } else {
           setSocialCopyText(result.text);
           setShowSocialCopyAI(false);
           setSocialCopyAIPrompt('');
+        }
+
+        const updatedCreative = (result as { creative?: Creative }).creative;
+        if (updatedCreative) {
+          setCreative(updatedCreative);
         }
 
         toast({
@@ -2246,11 +3802,12 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           description: "Your text has been rewritten in your brand voice.",
         });
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('AI enhancement error:', error);
+      const message = error instanceof Error ? error.message : "Failed to enhance text";
       toast({
         title: "Error",
-        description: error.message || "Failed to enhance text",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -2259,8 +3816,187 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   };
 
   const resolvedBrandLogoUrl =
-    brandSettings?.logo_url || (creative as any)?.brand_logo_url || (currentWorkspace as any)?.logo_url || undefined;
+    brandSettings?.logo_url ||
+    brandAssetsLogoUrl ||
+    (creative as any)?.brand_logo_url ||
+    (currentWorkspace as any)?.logo_url ||
+    undefined;
+
+  const fallbackInstagramHandle = useMemo(() => {
+    const base =
+      instagramHandle ||
+      brandSettings?.brand_name ||
+      currentWorkspace?.name ||
+      'brand';
+    const clean = String(base)
+      .trim()
+      .replace(/^@/, '')
+      .replace(/[^a-zA-Z0-9._]/g, '')
+      .toLowerCase();
+    return `@${clean || 'brand'}`;
+  }, [instagramHandle, brandSettings?.brand_name, currentWorkspace?.name]);
+
+  const loadAvailableLogos = async () => {
+    if (!currentWorkspace?.id) return;
+    setLogosLoading(true);
+    try {
+      const bucket = supabase.storage.from('brand-assets');
+      const workspaceId = currentWorkspace.id;
+
+      const urls: string[] = [];
+
+      // 1) logos folder (multiple logos)
+      try {
+        const { data, error } = await bucket.list(`${workspaceId}/logos`, {
+          limit: 100,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+        if (!error) {
+          for (const item of data ?? []) {
+            if (!item?.name) continue;
+            const lower = item.name.toLowerCase();
+            if (!/\.(png|jpg|jpeg|webp|svg)$/.test(lower)) continue;
+            const path = `${workspaceId}/logos/${item.name}`;
+            const { data: publicUrlData } = bucket.getPublicUrl(path);
+            if (publicUrlData.publicUrl) urls.push(publicUrlData.publicUrl);
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      // 2) legacy single logo at workspace root: <workspaceId>/logo.*
+      try {
+        const { data, error } = await bucket.list(`${workspaceId}`, {
+          limit: 100,
+          sortBy: { column: 'created_at', order: 'desc' },
+        });
+        if (!error) {
+          for (const item of data ?? []) {
+            if (!item?.name) continue;
+            const lower = item.name.toLowerCase();
+            if (!lower.startsWith('logo.')) continue;
+            if (!/\.(png|jpg|jpeg|webp|svg)$/.test(lower)) continue;
+            const path = `${workspaceId}/${item.name}`;
+            const { data: publicUrlData } = bucket.getPublicUrl(path);
+            if (publicUrlData.publicUrl) urls.push(publicUrlData.publicUrl);
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      // 3) Current DB logo URLs (ensure included)
+      const candidates = [
+        brandSettings?.logo_url,
+        brandAssetsLogoUrl,
+        (creative as any)?.brand_logo_url,
+      ].filter((v): v is string => typeof v === 'string' && v.length > 0);
+      urls.push(...candidates);
+
+      setAvailableLogoUrls(Array.from(new Set(urls)));
+    } finally {
+      setLogosLoading(false);
+    }
+  };
+
+  const persistLogoUrl = async (url: string) => {
+    if (!currentWorkspace?.id) return;
+    const wsId = currentWorkspace.id;
+    const brandName = brandSettings?.brand_name || currentWorkspace?.name || 'Brand';
+
+    // Update brand_settings (used throughout editor)
+    await supabase
+      .from('brand_settings')
+      .upsert(
+        {
+          workspace_id: wsId,
+          brand_name: brandName,
+          logo_url: url,
+        } as any,
+        { onConflict: 'workspace_id' },
+      );
+
+    // Keep brand_assets.logo_url aligned for Brand DNA flows
+    await supabase
+      .from('brand_assets')
+      .upsert(
+        {
+          workspace_id: wsId,
+          logo_url: url,
+        } as any,
+        { onConflict: 'workspace_id' },
+      );
+
+    setBrandAssetsLogoUrl(url);
+    setBrandSettings((prev) => (prev ? ({ ...prev, logo_url: url } as BrandSettings) : prev));
+  };
+
+  const handleLogoUpload = async (file: File) => {
+    if (!currentWorkspace?.id) return;
+    setLogoUploading(true);
+    try {
+      const fileExt = file.name.split('.').pop() || 'png';
+      const safeExt = fileExt.toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+      const path = `${currentWorkspace.id}/logos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('brand-assets')
+        .upload(path, file);
+      if (uploadError) throw uploadError;
+
+      const { data: publicUrlData } = supabase.storage
+        .from('brand-assets')
+        .getPublicUrl(path);
+      const publicUrl = publicUrlData.publicUrl;
+      if (!publicUrl) throw new Error('Failed to get public logo URL');
+
+      await persistLogoUrl(publicUrl);
+      setAvailableLogoUrls((prev) => Array.from(new Set([publicUrl, ...prev])));
+      setLogoPickerOpen(false);
+    } finally {
+      setLogoUploading(false);
+    }
+  };
   const usePublicRenderer = isDraft || isPublicCreative;
+
+  const showAiHtmlMainPanel = useMemo(
+    () =>
+      !isDraft &&
+      !usePublicRenderer &&
+      !!creativeId &&
+      ((typeof creative?.ai_html === "string" && creative.ai_html.trim() !== "") || toggledCanonical),
+    [isDraft, usePublicRenderer, creativeId, creative?.ai_html, toggledCanonical],
+  );
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const raw = creative?.ai_html;
+    const aiHtmlFirst100 = typeof raw === 'string' ? raw.slice(0, 100) : raw;
+    const showAiHtmlPanel =
+      !isDraft &&
+      !usePublicRenderer &&
+      !!creativeId &&
+      ((typeof creative?.ai_html === "string" && creative.ai_html.trim() !== "") || toggledCanonical);
+    console.log('[CreativeEditor] AI creative (HTML) panel gate', {
+      aiHtmlFirst100,
+      showAiHtmlPanel,
+      gate: {
+        notDraft: !isDraft,
+        hasAiHtml: !!(creative?.ai_html && String(creative.ai_html).trim()) || toggledCanonical,
+        notPublicRenderer: !usePublicRenderer,
+        hasCreativeId: !!creativeId,
+      },
+    });
+  }, [creative?.ai_html, creative, isDraft, usePublicRenderer, creativeId, toggledCanonical]);
+  
+  // Safety: positioning mode is only implemented for public/SVG templates.
+  // If the user navigates to a layer/JSON template, make sure we exit positioning mode.
+  useEffect(() => {
+    if (!usePublicRenderer) {
+      setPositioningSlot(null);
+    }
+  }, [usePublicRenderer]);
   const publicTemplate = useMemo(() => {
     if (!publicCampaign || !publicTemplateId) return null;
     return publicCampaign.templates.find((t) => t.id === publicTemplateId) ?? null;
@@ -2306,13 +4042,153 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   }, [campaignTemplateUrls]);
 
+  // Detect multi-image template slots based on current template's layer bindings
+  // (must be before any early returns so hook count is stable)
+  const templateImageSlots = useMemo(() => {
+    const tmpl = creative ? getTemplateById((creative as any).layout_type) : null;
+    if (!tmpl) return { hasBackground: true, hasImageA: false, hasImageB: false, templateId: '' };
+    const hasImageA = tmpl.layers.some(l => l.bind === 'creative.image_a_url');
+    const hasImageB = tmpl.layers.some(l => l.bind === 'creative.image_b_url');
+    const hasBackground = tmpl.layers.some(l => l.bind === 'creative.background_image_url');
+    return { hasBackground, hasImageA, hasImageB, templateId: tmpl.id };
+  }, [creative]);
+
+  const activeCreativeIndexEarly = useMemo(() => {
+    if (!creativeId) return -1;
+    return campaignCreatives.findIndex((c) => c.id === creativeId);
+  }, [campaignCreatives, creativeId]);
+
+  const goPrevCreative = useCallback(() => {
+    if (activeCreativeIndexEarly <= 0 || !workspaceId || !campaignId) return;
+    const c = campaignCreatives[activeCreativeIndexEarly - 1];
+    if (c) navigate(`/workspaces/${workspaceId}/campaigns/${campaignId}/creatives/${c.id}`);
+  }, [activeCreativeIndexEarly, campaignCreatives, workspaceId, campaignId, navigate]);
+
+  const goNextCreative = useCallback(() => {
+    if (
+      activeCreativeIndexEarly < 0 ||
+      activeCreativeIndexEarly >= campaignCreatives.length - 1 ||
+      !workspaceId ||
+      !campaignId
+    )
+      return;
+    const c = campaignCreatives[activeCreativeIndexEarly + 1];
+    if (c) navigate(`/workspaces/${workspaceId}/campaigns/${campaignId}/creatives/${c.id}`);
+  }, [activeCreativeIndexEarly, campaignCreatives, workspaceId, campaignId, navigate]);
+
+  const layoutVariantOptions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const c of campaignCreatives) {
+      const lt = (c as { layout_type?: string | null }).layout_type;
+      if (typeof lt === "string" && lt.trim() && !lt.startsWith("public:")) ids.add(lt.trim());
+    }
+    const cur = typeof creative?.layout_type === "string" ? creative.layout_type : "";
+    if (cur && !cur.startsWith("public:")) ids.add(cur);
+    const arr = [...ids];
+    for (const k of Object.keys(svgTemplates)) {
+      if (arr.length >= 4) break;
+      if (!arr.includes(k)) arr.push(k);
+    }
+    return arr.slice(0, 4);
+  }, [campaignCreatives, creative?.layout_type]);
+
+  useEffect(() => {
+    setCepCanvasOpacity(0.28);
+    const t = window.setTimeout(() => setCepCanvasOpacity(1), 45);
+    return () => clearTimeout(t);
+  }, [creative?.id]);
+
+  const previewCreative: Creative | null = creative
+    ? ({
+        ...creative,
+        header_text: showHeader ? headerText : "",
+        description_text: showDescription ? descriptionText : "",
+        cta_text: showCta ? ctaText : "",
+        intro_text: introText,
+        content_text: contentText,
+        label_text: labelText,
+        show_header: showHeader,
+        show_description: showDescription,
+        show_cta: showCta,
+        show_logo: showLogo,
+        show_instagram_handle: showInstagramHandle,
+        header_color: headerColor,
+        description_color: descriptionColor,
+        cta_text_color: ctaTextColor,
+        cta_bg_color: ctaBgColor,
+        background_image_url: backgroundImageUrl ?? (creative as any).background_image_url,
+        image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
+        image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
+        background_variants: (creative as any).background_variants,
+      } as Creative)
+    : null;
+
+  const toggledTextPanelSlots = useMemo(() => {
+    if (!creative || usePublicRenderer || svgTextTemplate) return null;
+    const markers =
+      resolveToggledMarkers(creative) ?? parseToggledMarkersFromAiHtml(creative.ai_html);
+    if (!markers) return null;
+    return toggledEditorTextPanelSlots(markers.layout, markers.theme);
+  }, [creative, usePublicRenderer, svgTextTemplate]);
+
+  const toggledMarkers = useMemo(
+    () => (creative ? resolveToggledMarkers(creative) : null),
+    [creative],
+  );
+
+  const toggledLayoutSwitcherFields = useMemo((): Record<ToggledLayoutId, ToggledFieldsV1> | null => {
+    if (!toggledCanonical || !creative) return null;
+    const row = buildToggledRowSnapshot();
+    if (!row) return null;
+    return Object.fromEntries(
+      TOGGLED_LAYOUT_IDS.map((id) => [id, buildToggledFieldsFromCreativeRow(id, row)]),
+    ) as Record<ToggledLayoutId, ToggledFieldsV1>;
+  }, [toggledCanonical, creative, buildToggledRowSnapshot]);
+
+  const showTextHeaderBlock = !toggledTextPanelSlots || toggledTextPanelSlots.header;
+  const showTextDescriptionBlock = !toggledTextPanelSlots || toggledTextPanelSlots.description;
+  const showTextCtaBlock = !toggledTextPanelSlots || toggledTextPanelSlots.cta;
+  const showTextIntroBlock = !toggledTextPanelSlots || toggledTextPanelSlots.intro;
+
+  const toggledIntroFieldLabel = useMemo(() => {
+    if (!creative || usePublicRenderer || svgTextTemplate) return "Intro";
+    const markers =
+      resolveToggledMarkers(creative) ?? parseToggledMarkersFromAiHtml(creative.ai_html);
+    if (!markers) return "Intro";
+    return toggledEditorIntroFieldLabel(markers.layout, markers.theme);
+  }, [creative, usePublicRenderer, svgTextTemplate]);
+
+  const toggledTextExtrasPanel = useMemo(() => {
+    if (!creative || usePublicRenderer || svgTextTemplate) return null;
+    const markers =
+      resolveToggledMarkers(creative) ?? parseToggledMarkersFromAiHtml(creative.ai_html);
+    if (!markers) return null;
+    const tid = markers.layout;
+    const hints = toggledEditorSlotHints(tid);
+    const slots =
+      toggledTextPanelSlots ?? toggledEditorTextPanelSlots(tid, markers.theme);
+    const parts: string[] = [];
+    if (slots.intro) parts.push(`${toggledEditorIntroFieldLabel(tid, markers.theme)} — ${hints.intro}`);
+    if (slots.header) parts.push(`Header — ${hints.headline}`);
+    if (slots.description) parts.push(`Description — ${hints.description}`);
+    if (parts.length === 0) return null;
+    return (
+      <div className="mt-3 border-t border-[var(--cep-border-light)] pt-3">
+        <p className="cep-slot-hint">{parts.join(" ")}</p>
+      </div>
+    );
+  }, [
+    creative,
+    usePublicRenderer,
+    svgTextTemplate,
+    toggledTextPanelSlots,
+  ]);
+
   const showFullPageLoading = loading && (!isDraft ? !creative : !publicCampaign);
   if (showFullPageLoading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }
@@ -2327,26 +4203,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       </AppLayout>
     );
   }
-
-  const previewCreative: Creative | null = creative
-    ? ({
-        ...creative,
-        header_text: showHeader ? headerText : '',
-        description_text: showDescription ? descriptionText : '',
-        cta_text: showCta ? ctaText : '',
-        content_text: showBody ? (contentText || (creative as any).content_text) : '',
-        show_header: showHeader,
-        show_description: showDescription,
-        show_cta: showCta,
-        show_logo: showLogo,
-        header_color: headerColor,
-        description_color: descriptionColor,
-        cta_text_color: ctaTextColor,
-        cta_bg_color: ctaBgColor,
-        background_image_url: backgroundImageUrl ?? (creative as any).background_image_url,
-        background_variants: (creative as any).background_variants,
-      } as Creative)
-    : null;
 
   const activeIndex = campaignCreatives.findIndex((c) => c.id === creative?.id);
   const totalCreatives = campaignCreatives.length || (creative ? 1 : 0);
@@ -2365,9 +4221,15 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const variants = (c as any).background_variants as any;
     const isProof = parsed.templateId === 'post_3_proof';
     const isStory = tpl.format === 'story';
+    const rawAr = (c as { aspect_ratio?: string | null }).aspect_ratio;
+    const thumbDims = creativeAspectDimensions(
+      typeof rawAr === "string" && rawAr.trim()
+        ? parseCreativeAspectFormat(rawAr)
+        : draftFormatToCreativeAspect(isStory ? "story" : "feed"),
+    );
 
     return (
-      <div style={{ width: 1080, height: isStory ? 1920 : 1350 }}>
+      <div style={{ width: thumbDims.width, height: thumbDims.height }}>
         <PublicCampaignRenderer
           campaignId={parsed.publicCampaignId}
           templateId={parsed.templateId as any}
@@ -2376,7 +4238,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           fields={{
             headline: (c as any).header_text || '',
             subheading: (c as any).description_text || '',
-            text_1: (c as any).content_text || '',
             cta: (c as any).cta_text || '',
           }}
           image={isProof ? undefined : (c as any).background_image_url || undefined}
@@ -2390,6 +4251,94 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const footerItems =
     campaignCreatives.length > 0
       ? campaignCreatives.map((c, idx) => {
+          const aiRaw = c.ai_html;
+          const aiHtmlThumb =
+            typeof aiRaw === "string" && aiRaw.trim() !== "" ? (
+              (() => {
+                const isActiveRow = c.id === creative?.id;
+                const logoScalePct =
+                  isActiveRow && creativeId != null && creativeId !== ""
+                    ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ??
+                        DEFAULT_AI_HTML_LOGO_SCALE_PCT)
+                    : (aiHtmlLogoPrefsByCreative[c.id]?.scalePct ??
+                        DEFAULT_AI_HTML_LOGO_SCALE_PCT);
+                const isToggledSsrRaw = /\bdata-toggled-ssr\s*=/i.test(aiRaw);
+                const applySavedTextColors =
+                  (!aiHtmlIsControlledV1Shell(aiRaw) && !isToggledSsrRaw) ||
+                  parseLayerStyleOverrides(c.layer_style_overrides).aiHtml?.userTextColors === true;
+                const thumbDims = creativeAspectDimensions(
+                  isActiveRow
+                    ? cepPreviewFormat
+                    : parseCreativeAspectFormat((c as { aspect_ratio?: string | null }).aspect_ratio),
+                );
+                const thumbLayout =
+                  isActiveRow && toggledLayoutForPreview
+                    ? toggledLayoutForPreview
+                    : parseToggledLayoutIdFromHtml(aiRaw);
+                const srcDoc = buildAiHtmlSrcDoc({
+                  rawHtml: aiRaw,
+                  heroUrl: isActiveRow
+                    ? (backgroundImageUrl ?? c.background_image_url ?? null)
+                    : (c.background_image_url ?? null),
+                  showHeadline: isActiveRow ? showHeader : (c.show_header ?? true),
+                  showSubheading: isActiveRow ? showDescription : (c.show_description ?? true),
+                  showCta: isActiveRow ? showCta : (c.show_cta ?? true),
+                  showInstagram: isActiveRow
+                    ? showInstagramHandle
+                    : (c.show_instagram_handle ?? true),
+                  showLogo: isActiveRow ? showLogo : (c.show_logo ?? true),
+                  logoScalePct,
+                  textColors: {
+                    headline: isActiveRow ? headerColor : (c.header_color ?? '#111111'),
+                    subheading: isActiveRow ? descriptionColor : (c.description_color ?? '#111111'),
+                    cta: isActiveRow ? ctaTextColor : (c.cta_text_color ?? '#111111'),
+                  },
+                  applySavedTextColors,
+                  editorShellBackground: cepShellBackground,
+                  artboardSize: thumbDims,
+                  toggledLayoutId: thumbLayout,
+                  plainTextFields: {
+                    headline: isActiveRow
+                      ? headerText
+                      : String((c as { header_text?: string | null }).header_text ?? ''),
+                    subheading: isActiveRow
+                      ? descriptionText
+                      : String((c as { description_text?: string | null }).description_text ?? ''),
+                    cta: isActiveRow ? ctaText : String((c as { cta_text?: string | null }).cta_text ?? ''),
+                    intro_text: isActiveRow
+                      ? introText
+                      : String((c as { intro_text?: string | null }).intro_text ?? ''),
+                    content_text: isActiveRow
+                      ? contentText
+                      : String((c as { content_text?: string | null }).content_text ?? ''),
+                    label_text: isActiveRow
+                      ? labelText
+                      : String((c as { label_text?: string | null }).label_text ?? ''),
+                  },
+                });
+                return (
+                  <div
+                    style={{
+                      width: `${thumbDims.width}px`,
+                      height: `${thumbDims.height}px`,
+                      position: "relative",
+                    }}
+                  >
+                    <iframe
+                      srcDoc={srcDoc}
+                      title={`Creative ${idx + 1} thumbnail`}
+                      sandbox={AI_HTML_IFRAME_SANDBOX}
+                      style={{
+                        width: `${thumbDims.width}px`,
+                        height: `${thumbDims.height}px`,
+                        border: "none",
+                      }}
+                    />
+                  </div>
+                );
+              })()
+            ) : null;
+
           const publicThumb = renderPublicThumbnail(c);
           return {
             id: c.id,
@@ -2400,14 +4349,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 navigate(`/workspaces/${workspaceId}/campaigns/${campaignId}/creatives/${c.id}`);
               }
             },
-            thumbnail: publicThumb || (
-              <UnifiedCreativeRenderer
-                creative={c}
-                brandLogoUrl={brandSettings?.logo_url}
-                campaign={campaign}
-                brandSettings={brandSettings}
-              />
-            ),
+            thumbnail:
+              aiHtmlThumb ??
+              publicThumb ?? (
+                <UnifiedCreativeRenderer
+                  creative={{ ...c, content_text: "" } as Creative}
+                  brandLogoUrl={brandSettings?.logo_url}
+                  campaign={campaign}
+                  brandSettings={brandSettings}
+                />
+              ),
           };
         })
       : previewCreative
@@ -2417,870 +4368,334 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
             isActive: true,
             label: "Current creative",
             onSelect: () => {},
-            thumbnail: (
-              <UnifiedCreativeRenderer
-                creative={previewCreative}
-                brandLogoUrl={resolvedBrandLogoUrl}
-                campaign={campaign}
-                brandSettings={brandSettings}
-              />
-            ),
+            thumbnail:
+              typeof previewCreative.ai_html === "string" &&
+              previewCreative.ai_html.trim() !== "" ? (
+                <div
+                  style={{
+                    width: `${cepCanvasDimensions.width}px`,
+                    height: `${cepCanvasDimensions.height}px`,
+                    position: "relative",
+                  }}
+                >
+                  <iframe
+                    srcDoc={buildAiHtmlSrcDoc({
+                      rawHtml: previewCreative.ai_html,
+                      heroUrl: previewCreative.background_image_url ?? null,
+                      showHeadline: previewCreative.show_header ?? true,
+                      showSubheading: previewCreative.show_description ?? true,
+                      showCta: previewCreative.show_cta ?? true,
+                      showInstagram: previewCreative.show_instagram_handle ?? true,
+                      showLogo: previewCreative.show_logo ?? true,
+                      logoScalePct:
+                        creativeId != null && creativeId !== ""
+                          ? (aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ??
+                              DEFAULT_AI_HTML_LOGO_SCALE_PCT)
+                          : DEFAULT_AI_HTML_LOGO_SCALE_PCT,
+                      textColors: {
+                        headline: previewCreative.header_color ?? "#111111",
+                        subheading: previewCreative.description_color ?? "#111111",
+                        cta: previewCreative.cta_text_color ?? "#111111",
+                      },
+                      applySavedTextColors:
+                        (!aiHtmlIsControlledV1Shell(previewCreative.ai_html) &&
+                          !/\bdata-toggled-ssr\s*=/i.test(previewCreative.ai_html)) ||
+                        parseLayerStyleOverrides(previewCreative.layer_style_overrides).aiHtml
+                          ?.userTextColors === true,
+                      editorShellBackground: cepShellBackground,
+                      artboardSize: cepCanvasDimensions,
+                      toggledLayoutId: toggledLayoutForPreview,
+                      plainTextFields: {
+                        headline: previewCreative.header_text ?? "",
+                        subheading: previewCreative.description_text ?? "",
+                        cta: previewCreative.cta_text ?? "",
+                        intro_text: String((previewCreative as { intro_text?: string | null }).intro_text ?? ""),
+                        content_text: String((previewCreative as { content_text?: string | null }).content_text ?? ""),
+                        label_text: String((previewCreative as { label_text?: string | null }).label_text ?? ""),
+                      },
+                    })}
+                    title="Current creative thumbnail"
+                    sandbox={AI_HTML_IFRAME_SANDBOX}
+                    style={{
+                      width: `${cepCanvasDimensions.width}px`,
+                      height: `${cepCanvasDimensions.height}px`,
+                      border: "none",
+                    }}
+                  />
+                </div>
+              ) : (
+                <UnifiedCreativeRenderer
+                  creative={previewCreative}
+                  brandLogoUrl={resolvedBrandLogoUrl}
+                  campaign={campaign}
+                  brandSettings={brandSettings}
+                />
+              ),
           },
         ]
       : [];
 
   return (
     <AppLayout
-      sidebarCollapsible={sidebarCollapsible}
       sidebarDefaultOpen={false}
       sidebarUseCookie={false}
-      header={
-        <div className="sticky top-0 z-20 flex h-14 items-center justify-between px-4 lg:h-[60px] text-white shadow-sm"
-          style={{ background: "linear-gradient(90deg, #4F6BFF 0%, #7C3AED 100%)" }}
-        >
-          <div className="flex items-center gap-3">
-            <SidebarTrigger className="rounded-[12px] bg-white/15 hover:bg-white/20 text-white" />
-            <Separator orientation="vertical" className="h-5 bg-white/20" />
-            <Button
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-              onClick={() => {
-                const wsId = currentWorkspace?.id ?? workspaceId;
-                if (isDraft) {
-                  navigate(`/workspaces/${wsId}/public-campaigns`);
-                  return;
-                }
-                if (campaignId) {
-                  navigate(`/workspaces/${wsId}/campaigns/${campaignId}`);
-                } else {
-                  navigate(-1);
-                }
-              }}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              {isDraft ? "Back to Templates" : "Back to Campaign"}
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={handleRewriteWithBrandVoice}
-              disabled={rewriting || saving}
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-            >
-              {rewriting ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Rewriting...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Rewrite with Brand Voice
-                </>
-              )}
-            </Button>
-
-            <Button
-              onClick={handleUndo}
-              disabled={saving || rewriting || historyIndexRef.current <= 0}
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-              title={`Undo ${historyIndexRef.current} change${historyIndexRef.current !== 1 ? "s" : ""}`}
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-              </svg>
-              Undo {historyIndexRef.current > 0 && `(${historyIndexRef.current})`}
-            </Button>
-
-            <Button
-              onClick={handleRedo}
-              disabled={saving || rewriting || historyIndexRef.current >= historyRef.current.length - 1}
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-              title={`Redo ${historyRef.current.length - 1 - historyIndexRef.current} change${historyRef.current.length - 1 - historyIndexRef.current !== 1 ? "s" : ""}`}
-            >
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 10H11a8 8 0 00-8 8v2M21 10l-6 6m6-6l-6-6" />
-              </svg>
-              Redo {historyRef.current.length - 1 - historyIndexRef.current > 0 && `(${historyRef.current.length - 1 - historyIndexRef.current})`}
-            </Button>
-
-            <Button
-              onClick={handleResetToOriginal}
-              disabled={saving || rewriting}
-              variant="ghost"
-              className="gap-2 text-white hover:bg-white/15 hover:text-white"
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Resetting...
-                </>
-              ) : (
-                <>
-                  <RotateCcw className="h-4 w-4" />
-                  Reset
-                </>
-              )}
-            </Button>
-
-            <span className="text-xs text-white/80">
-              {isAutoCreating ? "Creating..." : saving ? "Saving..." : "Auto-saved"}
-            </span>
-
-            {usePublicRenderer && (
-              <Button
-                onClick={handleExportPublic}
-                disabled={!publicRenderedSvg || saving || rewriting}
-                variant="ghost"
-                className="gap-2 text-white hover:bg-white/15 hover:text-white"
-              >
-                <Download className="h-4 w-4" />
-                Export PNG
-              </Button>
-            )}
-          </div>
-        </div>
-      }
+      header={null}
     >
-      <div className="creative-editor flex flex-col h-[calc(100vh-60px)] w-full overflow-hidden">
+      <div
+        className="creative-editor-page -m-6 flex min-h-0 flex-1 flex-col overflow-hidden"
+        style={{ height: "100dvh", maxHeight: "100dvh" }}
+      >
+        <div className="cep-shell">
+          <header className="cep-topbar">
+            <div className="flex min-w-0 items-center gap-2">
+              <WorkspaceSwitcher variant="creativeBar" />
+              <ToggledWordmark size="sm" className="cep-nav-logo shrink-0" />
+              <button
+                type="button"
+                className="cep-back-btn"
+                onClick={() => {
+                  const wsId = currentWorkspace?.id ?? workspaceId;
+                  if (isDraft) {
+                    navigate(`/workspaces/${wsId}/public-campaigns`);
+                    return;
+                  }
+                  if (campaignId) {
+                    navigate(`/workspaces/${wsId}/home`);
+                  } else {
+                    navigate(-1);
+                  }
+                }}
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" />
+                <span className="truncate">{isDraft ? "Templates" : "Recipes"}</span>
+              </button>
+            </div>
+            <div className="cep-topbar-center">
+              <div className="cep-topbar-title">
+                {campaign?.title ?? (isDraft ? "Draft creative" : "Recipe")}
+              </div>
+              <span className="cep-topbar-sub">
+                · post{" "}
+                {footerItems.length > 0
+                  ? Math.min(Math.max(activeCreativeIndexEarly + 1, 1), Math.max(totalCreatives, 1))
+                  : Math.max(totalCreatives, 1)}{" "}
+                of {Math.max(totalCreatives, 1)}
+              </span>
+            </div>
+            <div className="cep-topbar-right">
+              <button
+                type="button"
+                className="cep-theme-btn flex items-center justify-center"
+                onClick={toggleTheme}
+                aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4" strokeWidth={2.25} />
+                ) : (
+                  <Moon className="h-4 w-4" strokeWidth={2.25} />
+                )}
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className="cep-btn-more flex items-center justify-center" aria-label="More options">
+                    <MoreHorizontal className="h-5 w-5" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem
+                    onClick={handleUndo}
+                    disabled={saving || rewriting || historyIndexRef.current <= 0}
+                  >
+                    Undo
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={handleRedo}
+                    disabled={saving || rewriting || historyIndexRef.current >= historyRef.current.length - 1}
+                  >
+                    Redo
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                    {isAutoCreating ? "Creating…" : saving ? "Saving…" : "Auto-saved"}
+                  </DropdownMenuLabel>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {usePublicRenderer && (
+                <button
+                  type="button"
+                  className="cep-btn-export"
+                  onClick={() => void handleExportPublic()}
+                  disabled={!publicRenderedSvg || saving || rewriting}
+                >
+                  ↓ export
+                </button>
+              )}
+              {!isDraft && showAiHtmlMainPanel && (
+                <button
+                  type="button"
+                  className="cep-btn-export"
+                  onClick={() => setExportDialogOpen(true)}
+                  disabled={saving || rewriting}
+                >
+                  ↓ export
+                </button>
+              )}
+            </div>
+          </header>
 
-        <div className="flex flex-1 min-h-0 flex-col lg:flex-row lg:justify-start lg:items-stretch gap-0 overflow-hidden">
-          {/* Top floating toolbar pill intentionally disabled for now.
-              Re-enable by rendering <EditorTopFloatingBar /> here. */}
-          {/* Left toolbar rail + hoverable panel container */}
           <div
-            className="flex lg:flex-row gap-4 relative"
-            onMouseLeave={() => {
-              if (!sidebarPanelPinned && !sidebarPanelCollapsed) setSidebarPanelVisible(false);
+            className="cep-editor-body"
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                footerItems.length > 0 ? "132px minmax(0, 1fr) 300px" : "minmax(0, 1fr) 300px",
+              minHeight: 0,
+              minWidth: 0,
+              flex: 1,
             }}
           >
-            {/* Left toolbar rail */}
-            <div
-              className="flex lg:flex-col gap-[var(--ce-rail-gap)] lg:w-[var(--ce-rail-w)] w-full pr-[5px]"
-              onMouseEnter={() => {
-                if (!sidebarPanelCollapsed) setSidebarPanelVisible(true);
-              }}
-            >
-            {[
-              { id: 'brand', label: 'Brand', icon: Palette },
-              { id: 'uploads', label: 'Uploads', icon: Upload },
-              { id: 'elements', label: 'Elements', icon: ImageIcon },
-              { id: 'text', label: 'Text', icon: Type },
-            ].map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSidebarTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => {
-                    if (isActive && sidebarPanelPinned) {
-                      // Clicking the active tab again toggles back to hover-only
-                      setSidebarPanelPinned(false);
-                      setSidebarPanelVisible(false);
-                      // Keep expanded mode; don't collapse the toolbar entirely
-                    } else {
-                      setActiveSidebarTab(item.id as any);
-                      setSidebarPanelVisible(true);
-                      setSidebarPanelPinned(true);
-                      setSidebarPanelCollapsed(false);
-                    }
-                  }}
-                  onMouseEnter={() => {
-                    if (!sidebarPanelCollapsed) {
-                      setActiveSidebarTab(item.id as any);
-                      setSidebarPanelVisible(true);
-                    }
-                  }}
-                  onFocus={() => {
-                    if (!sidebarPanelCollapsed) {
-                      setActiveSidebarTab(item.id as any);
-                      setSidebarPanelVisible(true);
-                    }
-                  }}
-                  className={`flex flex-1 lg:flex-none items-center lg:flex-col gap-2 justify-center rounded-[var(--ce-rail-radius)] border transition-all h-[var(--ce-rail-item-h)] px-3 ${
-                    isActive
-                      ? 'bg-primary/10 border-primary text-primary'
-                      : 'bg-muted/40 border-transparent text-muted-foreground hover:border-border hover:bg-muted/60'
-                  }`}
-                >
-                  <Icon className="h-[var(--ce-icon-size)] w-[var(--ce-icon-size)]" />
-                  <span className="text-xs font-semibold">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-            {/* Sidebar panels (overlay on desktop, in-flow on mobile) */}
-            <EditorOverlayPanel
-              className={`w-full space-y-[var(--ce-panel-section-gap)] transition-all duration-150 ${
-                sidebarPanelVisible && !sidebarPanelCollapsed
-                  ? 'opacity-100 pointer-events-auto translate-x-0'
-                  : 'opacity-0 pointer-events-none -translate-x-2'
-              } lg:fixed lg:z-40 lg:w-[var(--ce-panel-w)] lg:overflow-y-auto lg:px-[var(--ce-panel-padding)] lg:py-[var(--ce-panel-padding)] lg:rounded-[var(--ce-panel-radius)] lg:bg-card`}
-              onMouseEnter={() => {
-                if (!sidebarPanelCollapsed) setSidebarPanelVisible(true);
-              }}
-              style={{
-                top: '60px',
-                right: '1rem',
-                // Allow the overlay to cover the pages/templates strip, but not the bottom controls bar.
-                bottom: 'calc(76px + env(safe-area-inset-bottom))',
-              }}
-            >
-              <div className="flex justify-end">
+            {footerItems.length > 0 && (
+              <div
+                style={{
+                  gridColumn: 1,
+                  minHeight: 0,
+                  position: "relative",
+                  display: "flex",
+                  flexDirection: "row",
+                }}
+              >
+                <aside className={`cep-post-panel ${!cepPostPanelOpen ? "cep-collapsed" : ""}`}>
+                  <div className="cep-pp-header">
+                    <span className="cep-pp-title">posts</span>
+                    <span className="cep-pp-count">{footerItems.length}</span>
+                  </div>
+                  <div className="cep-pp-scroll">
+                    {footerItems.map((item, idx) => {
+                      const row = campaignCreatives[idx] ?? creative;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`cep-pp-thumb ${item.isActive ? "cep-active" : ""}`}
+                          onClick={item.onSelect}
+                        >
+                          <span className="cep-pp-thumb-num">{idx + 1}</span>
+                          <div className="cep-pp-thumb-inner">
+                            <div>{item.thumbnail}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </aside>
                 <button
                   type="button"
-                  className="text-sm text-muted-foreground hover:text-foreground"
-                  onClick={() => {
-                    setSidebarPanelPinned(false);
-                    setSidebarPanelVisible(false);
-                    setSidebarPanelCollapsed(true);
-                  }}
+                  className={`cep-panel-toggle ${!cepPostPanelOpen ? "cep-panel-collapsed" : ""}`}
+                  onClick={() => setCepPostPanelOpen((o) => !o)}
+                  title="Toggle posts panel"
                 >
-                  ↘
+                  {cepPostPanelOpen ? "‹" : "›"}
                 </button>
               </div>
-              {activeSidebarTab === 'brand' && (
-                <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Palette className="h-4 w-4" />
-                    Brand
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    {brandSettings?.logo_url && (
-                      <img src={brandSettings.logo_url} alt="Brand logo" className="h-10 w-10 rounded object-contain bg-muted p-1" />
-                    )}
-                    <div>
-                      <p className="text-sm font-semibold">
-                        {brandSettings?.brand_name || currentWorkspace?.name || 'Brand'}
-                      </p>
-                      <p className="text-xs text-muted-foreground">Workspace brand colors</p>
-                    </div>
-                  </div>
+            )}
 
-                  <div className="space-y-2">
-                    <Label className="text-sm">Accent / CTA background</Label>
-                    <div className="flex flex-wrap gap-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUseBrandColors(false);
-                          setCtaBgColor(null);
-                          if (usePublicRenderer) {
-                            const fallback = publicCampaign?.uiOptions?.shared?.primary?.[0] ?? '#111111';
-                            setPublicPrimary(fallback);
-                          }
-                        }}
-                        className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
-                          !useBrandColors ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-                        }`}
-                      >
-                        <div
-                          className="w-8 h-8 rounded-full border-2 border-dashed border-muted-foreground/50"
-                          style={{ background: 'linear-gradient(135deg, #EC4899 50%, #F9A8D4 50%)' }}
-                        />
-                        <span className="text-xs font-medium">Original</span>
-                      </button>
-
-                      {brandSettings?.primary_colour && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUseBrandColors(true);
-                            setCtaBgColor(brandSettings.primary_colour);
-                            if (usePublicRenderer) setPublicPrimary(brandSettings.primary_colour);
-                          }}
-                          className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
-                            useBrandColors && ctaBgColor === brandSettings.primary_colour
-                              ? 'border-primary bg-primary/5'
-                              : 'border-border hover:border-primary/50'
-                          }`}
-                        >
-                          <div className="w-8 h-8 rounded-full border" style={{ backgroundColor: brandSettings.primary_colour }} />
-                          <span className="text-xs font-medium">Primary</span>
-                        </button>
-                      )}
-
-                      {brandSettings?.secondary_colour && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUseBrandColors(true);
-                            setCtaBgColor(brandSettings.secondary_colour);
-                            if (usePublicRenderer) setPublicPrimary(brandSettings.secondary_colour);
-                          }}
-                          className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
-                            useBrandColors && ctaBgColor === brandSettings.secondary_colour
-                              ? 'border-primary bg-primary/5'
-                              : 'border-border hover:border-primary/50'
-                          }`}
-                        >
-                          <div className="w-8 h-8 rounded-full border" style={{ backgroundColor: brandSettings.secondary_colour }} />
-                          <span className="text-xs font-medium">Secondary</span>
-                        </button>
-                      )}
-
-                      {uniqueBrandColors
-                        .filter((color) => color !== brandSettings?.primary_colour && color !== brandSettings?.secondary_colour)
-                        .map((color, index) => (
-                          <button
-                            key={`${color}-${index}`}
-                            type="button"
-                            onClick={() => {
-                              setUseBrandColors(true);
-                              setCtaBgColor(color);
-                              if (usePublicRenderer) setPublicPrimary(color);
-                            }}
-                            className={`flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 transition-all ${
-                              useBrandColors && ctaBgColor === color ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-                            }`}
-                          >
-                            <div className="w-8 h-8 rounded-full border" style={{ backgroundColor: color }} />
-                            <span className="text-xs font-medium">Color {index + 1}</span>
-                          </button>
-                        ))}
-
-                      <div className="flex flex-col items-center gap-1.5 p-2 rounded-lg border-2 border-border">
-                        <Input
-                          type="color"
-                          value={ctaBgColor || '#EC4899'}
-                          onChange={(e) => {
-                            setUseBrandColors(true);
-                            setCtaBgColor(e.target.value);
-                            if (usePublicRenderer) setPublicPrimary(e.target.value);
-                          }}
-                          className="w-8 h-8 p-0 border-0 rounded-full cursor-pointer"
-                          title="Custom color"
-                        />
-                        <span className="text-xs font-medium">Custom</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <Label className="text-sm">Show Logo</Label>
-                      <Switch id="show-logo" checked={showLogo} onCheckedChange={setShowLogo} />
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Logo Position</Label>
-                      <div className="grid grid-cols-2 gap-2">
-                        {[
-                          { id: 'top-left', label: 'Top Left' },
-                          { id: 'top-right', label: 'Top Right' },
-                          { id: 'bottom-left', label: 'Bottom Left' },
-                          { id: 'bottom-right', label: 'Bottom Right' },
-                        ].map((option) => (
-                          <Button
-                            key={option.id}
-                            type="button"
-                            variant={logoPosition === option.id ? 'secondary' : 'outline'}
-                            className="justify-center"
-                            disabled={!showLogo}
-                            onClick={() => handleLogoPositionChange(option.id as any)}
-                          >
-                            {option.label}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium">Logo Size</Label>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          disabled={!showLogo || logoSize <= 0.5}
-                          onClick={() => handleLogoSizeChange(logoSize - 0.1)}
-                        >
-                          <ChevronDown className="h-4 w-4" />
-                        </Button>
-                        <div className="flex-1 text-center font-medium">{Math.round(logoSize * 100)}%</div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          disabled={!showLogo || logoSize >= 2.0}
-                          onClick={() => handleLogoSizeChange(logoSize + 0.1)}
-                        >
-                          <ChevronUp className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              )}
-
-              {activeSidebarTab === 'uploads' && (
-                <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Upload className="h-4 w-4" />
-                    Uploaded Images
-                  </CardTitle>
-                  {activeImageSlot && (
-                    <p className="text-sm text-primary font-medium">
-                      Selecting for: {activeImageSlot === 'image' ? 'Main Image' : activeImageSlot === 'image_1' ? 'Before Image' : 'After Image'}
-                    </p>
-                  )}
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="upload-image">Upload</Label>
-                    <Input
-                      id="upload-image"
-                      type="file"
-                      accept="image/*"
-                      disabled={uploadsLoading}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleUserImageUpload(file);
-                        e.target.value = '';
-                      }}
-                    />
-                    {uploadsLoading && <p className="text-xs text-muted-foreground">Uploading...</p>}
-                    {uploadsError && <p className="text-xs text-destructive">{uploadsError}</p>}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label className="text-sm">Your library</Label>
-                    {userUploads.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">No uploads yet. Add images to reuse across campaigns.</p>
-                    ) : (
-                      <div className="grid grid-cols-3 gap-2 max-h-72 overflow-y-auto">
-                        {userUploads.map((url) => (
-                          <button
-                            key={url}
-                            onClick={() => handleBackgroundImageSelect(url)}
-                            className="relative group aspect-square rounded border overflow-hidden bg-muted"
-                            title="Use this image"
-                          >
-                            <img src={url} alt="Uploaded" className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </CardContent>
-                </Card>
-              )}
-
-              {activeSidebarTab === 'elements' && (
-                <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <ImageIcon className="h-4 w-4" />
-                    Elements
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {usePublicRenderer && publicImages.length > 0 && (
-                    <div className="space-y-2">
-                      <Label className="text-sm">Template assets</Label>
-                      <div className="grid grid-cols-3 gap-2 max-h-64 overflow-y-auto">
-                        {publicImages.map((img) => (
-                          <button
-                            key={img}
-                            onClick={() => handleBackgroundImageSelect(resolvePublicAssetUrl(publicCampaign?.id || '', img) || img)}
-                            className="relative group aspect-square rounded border overflow-hidden bg-muted"
-                          >
-                            <img src={resolvePublicAssetUrl(publicCampaign?.id || '', img) || img} alt={img} className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                </CardContent>
-                </Card>
-              )}
-
-              {activeSidebarTab === 'text' && (
-                <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Type className="h-4 w-4" />
-                    Text
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {usePublicRenderer ? (
-                    <>
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-sm">Headline</Label>
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={showHeader}
-                              onCheckedChange={(value) => {
-                                if (isDraft) void ensureDraftCreated();
-                                setShowHeader(value);
-                              }}
-                            />
-                            <TextColorPicker
-                              value={headerColor}
-                              onChange={handleHeaderColorChange}
-                              brandColors={uniqueBrandColors}
-                            />
-                          </div>
-                        </div>
-                        <Textarea rows={2} value={headerText} onChange={(e) => {
-                          if (isDraft) void ensureDraftCreated();
-                          setHeaderText(e.target.value);
-                        }} />
-                        <div className="flex gap-2 flex-wrap">
-                          {(publicCampaign?.uiOptions?.[publicIndustry || '']?.headline?.[publicTemplateId || ''] || []).map((opt: string) => (
-                            <Button key={opt} variant="outline" size="sm" onClick={() => setHeaderText(normalizePresetText(opt))}>
-                              {opt.replace(/\\n/g, ' ')}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-sm">Subheading</Label>
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={showDescription}
-                              onCheckedChange={(value) => {
-                                if (isDraft) void ensureDraftCreated();
-                                setShowDescription(value);
-                              }}
-                            />
-                            <TextColorPicker
-                              value={descriptionColor}
-                              onChange={handleDescriptionColorChange}
-                              brandColors={uniqueBrandColors}
-                            />
-                          </div>
-                        </div>
-                        <Textarea rows={2} value={descriptionText} onChange={(e) => {
-                          if (isDraft) void ensureDraftCreated();
-                          setDescriptionText(e.target.value);
-                        }} />
-                        <div className="flex gap-2 flex-wrap">
-                          {(publicCampaign?.uiOptions?.[publicIndustry || '']?.subheading?.[publicTemplateId || ''] || []).map((opt: string) => (
-                            <Button key={opt} variant="outline" size="sm" onClick={() => setDescriptionText(normalizePresetText(opt))}>
-                              {opt}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-sm">Body</Label>
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={showBody}
-                              onCheckedChange={(value) => {
-                                if (isDraft) void ensureDraftCreated();
-                                setShowBody(value);
-                              }}
-                            />
-                            <TextColorPicker
-                              value={contentColor}
-                              onChange={handleContentColorChange}
-                              brandColors={uniqueBrandColors}
-                            />
-                          </div>
-                        </div>
-                        <Textarea rows={4} value={contentText} onChange={(e) => {
-                          if (isDraft) void ensureDraftCreated();
-                          setContentText(e.target.value);
-                        }} className="font-mono text-xs" />
-                        <div className="flex gap-2 flex-wrap">
-                          {(publicCampaign?.uiOptions?.[publicIndustry || '']?.text_1?.[publicTemplateId || ''] || []).map((opt: string) => (
-                            <Button key={opt} variant="outline" size="sm" onClick={() => setContentText(normalizePresetText(opt))}>
-                              {opt.replace(/\\n/g, ' / ')}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-sm">CTA</Label>
-                          <div className="flex items-center gap-2">
-                            <Switch
-                              checked={showCta}
-                              onCheckedChange={(value) => {
-                                if (isDraft) void ensureDraftCreated();
-                                setShowCta(value);
-                              }}
-                            />
-                            <TextColorPicker
-                              value={ctaTextColor}
-                              onChange={handleCtaTextColorChange}
-                              brandColors={uniqueBrandColors}
-                            />
-                          </div>
-                        </div>
-                        <Input value={ctaText} onChange={(e) => {
-                          if (isDraft) void ensureDraftCreated();
-                          setCtaText(e.target.value);
-                        }} />
-                        <div className="flex gap-2 flex-wrap">
-                          {(publicCampaign?.uiOptions?.[publicIndustry || '']?.cta?.[publicTemplateId || ''] || []).map((opt: string) => (
-                            <Button key={opt} variant="outline" size="sm" onClick={() => setCtaText(normalizePresetText(opt))}>
-                              {opt}
-                            </Button>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-sm">Headline</Label>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={showHeader}
-                            onCheckedChange={(value) => {
-                              if (isDraft) void ensureDraftCreated();
-                              setShowHeader(value);
-                            }}
-                          />
-                          <TextColorPicker
-                            value={headerColor}
-                            onChange={handleHeaderColorChange}
-                            brandColors={uniqueBrandColors}
-                          />
-                        </div>
-                      </div>
-                      <Textarea rows={2} value={headerText} onChange={(e) => {
-                        if (isDraft) void ensureDraftCreated();
-                        setHeaderText(e.target.value);
-                      }} />
-
-                      <div className="flex items-center justify-between">
-                        <Label className="text-sm">Subheading</Label>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={showDescription}
-                            onCheckedChange={(value) => {
-                              if (isDraft) void ensureDraftCreated();
-                              setShowDescription(value);
-                            }}
-                          />
-                          <TextColorPicker
-                            value={descriptionColor}
-                            onChange={handleDescriptionColorChange}
-                            brandColors={uniqueBrandColors}
-                          />
-                        </div>
-                      </div>
-                      <Textarea rows={2} value={descriptionText} onChange={(e) => {
-                        if (isDraft) void ensureDraftCreated();
-                        setDescriptionText(e.target.value);
-                      }} />
-
-                      <div className="flex items-center justify-between">
-                        <Label className="text-sm">Body</Label>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={showBody}
-                            onCheckedChange={(value) => {
-                              if (isDraft) void ensureDraftCreated();
-                              setShowBody(value);
-                            }}
-                          />
-                          <TextColorPicker
-                            value={contentColor}
-                            onChange={handleContentColorChange}
-                            brandColors={uniqueBrandColors}
-                          />
-                        </div>
-                      </div>
-                      <Textarea rows={3} value={contentText} onChange={(e) => {
-                        if (isDraft) void ensureDraftCreated();
-                        setContentText(e.target.value);
-                      }} className="font-mono text-xs" />
-
-                      <div className="flex items-center justify-between">
-                        <Label className="text-sm">CTA</Label>
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={showCta}
-                            onCheckedChange={(value) => {
-                              if (isDraft) void ensureDraftCreated();
-                              setShowCta(value);
-                            }}
-                          />
-                          <TextColorPicker
-                            value={ctaTextColor}
-                            onChange={handleCtaTextColorChange}
-                            brandColors={uniqueBrandColors}
-                          />
-                        </div>
-                      </div>
-                      <Input value={ctaText} onChange={(e) => {
-                        if (isDraft) void ensureDraftCreated();
-                        setCtaText(e.target.value);
-                      }} />
-                    </div>
-                  )}
-
-                  {/* Social Copy */}
-                  {campaign && getSocialCopyFromCampaign(campaign).length > 0 && (
-                    <div className="space-y-2 border-t pt-4">
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="social-copy">
-                          Social Copy
-                          <span className="ml-1 text-xs text-muted-foreground">(Instagram)</span>
-                        </Label>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setShowSocialCopyAI(!showSocialCopyAI)}
-                          className="h-7 px-2"
-                        >
-                          <Wand2 className="h-3.5 w-3.5 mr-1" />
-                          AI
-                        </Button>
-                      </div>
-                      {showSocialCopyAI && (
-                        <div className="space-y-2 p-3 bg-muted/50 rounded-md border">
-                          <Input
-                            placeholder="Optional: Add custom instructions..."
-                            value={socialCopyAIPrompt}
-                            onChange={(e) => setSocialCopyAIPrompt(e.target.value)}
-                            className="text-sm"
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() => handleEnhanceText('social_copy')}
-                              disabled={aiLoading === 'social_copy'}
-                              className="flex-1"
-                            >
-                              {aiLoading === 'social_copy' ? (
-                                <>
-                                  <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
-                                  Generating...
-                                </>
-                              ) : (
-                                <>
-                                  <Sparkles className="h-3.5 w-3.5 mr-1" />
-                                  {socialCopyAIPrompt ? 'Generate' : 'Craft Social Copy'}
-                                </>
-                              )}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setShowSocialCopyAI(false);
-                                setSocialCopyAIPrompt('');
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        </div>
-                      )}
-                      <Textarea
-                        id="social-copy"
-                        value={socialCopyText}
-                        onChange={(e) => setSocialCopyText(e.target.value)}
-                        placeholder="Your Instagram caption here..."
-                        rows={4}
-                      />
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{socialCopyText.length} characters</span>
-                        <span>From Campaign (not on-image)</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* AI Generation */}
-                  {creative && getSVGTemplate(creative.layout_type) && (
-                    <div className="space-y-3 pt-4 border-t">
-                      <Label className="text-base">AI Generation</Label>
-                      <p className="text-sm text-muted-foreground">Generate content optimized for this template</p>
-                      <div className="flex gap-2">
-                        <Button
-                          onClick={handleAIRewriteText}
-                          disabled={generatingText}
-                          variant="outline"
-                          size="sm"
-                          className="flex-1 gap-2"
-                        >
-                          {generatingText ? (
-                            <>
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              Generating...
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="h-4 w-4" />
-                              Rewrite text with AI
-                            </>
-                          )}
-                        </Button>
-
-                        <Button
-                          onClick={handleAIGenerateImage}
-                          disabled={generatingImage}
-                          variant="outline"
-                          size="sm"
-                          className="flex-1 gap-2"
-                        >
-                          {generatingImage ? (
-                            <>
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                              Generating...
-                            </>
-                          ) : (
-                            <>
-                              <Wand2 className="h-4 w-4" />
-                              Generate image with AI
-                            </>
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-                </Card>
-              )}
-            </EditorOverlayPanel>
-          </div>
-
-          {/* Canvas Viewport - Canva-style infinite canvas */}
-        <div className="relative flex-1 min-w-0 min-h-0 overflow-hidden pb-[180px]">
+            <div
+              style={{
+                gridColumn: footerItems.length > 0 ? 2 : 1,
+                minHeight: 0,
+                minWidth: 0,
+                display: "flex",
+                flexDirection: "column",
+              }}
+              className="cep-canvas-area"
+            >
+              <div
+                className="cep-canvas-fade"
+                style={{
+                  opacity: cepCanvasOpacity,
+                  flex: 1,
+                  minHeight: 0,
+                  width: "100%",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "stretch",
+                  justifyContent: "stretch",
+                }}
+              >
+          {/* Canvas Viewport - fills grid cell; format pills adjust preview zoom only */}
+        <div className="cep-canvas-viewport-wrap relative min-h-0 flex-1 w-full">
+              <button
+                type="button"
+                className="cep-canvas-nav cep-prev"
+                disabled={activeCreativeIndexEarly <= 0}
+                onClick={goPrevCreative}
+                aria-label="Previous post"
+              >
+                ‹
+              </button>
+              <button
+                type="button"
+                className="cep-canvas-nav cep-next"
+                disabled={
+                  activeCreativeIndexEarly < 0 ||
+                  activeCreativeIndexEarly >= campaignCreatives.length - 1
+                }
+                onClick={goNextCreative}
+                aria-label="Next post"
+              >
+                ›
+              </button>
             <CanvasViewport
-              canvasWidth={1080}
-              canvasHeight={usePublicRenderer && publicTemplate?.format === 'story' ? 1920 : 1350}
+              key={`${creative?.id ?? "cv"}-${cepPreviewFormat}`}
+              canvasWidth={cepCanvasDimensions.width}
+              canvasHeight={cepCanvasDimensions.height}
               zoom={zoom}
               onZoomChange={setZoom}
               minZoom={0.1}
               maxZoom={3}
-              fitPadding={60}
+              fitPadding={cepPreviewFormat === "1:1" ? 40 : cepPreviewFormat === "9:16" ? 100 : 56}
               onFitZoomCalculated={setFitZoom}
-              className="h-full"
+              panEnabled={false}
+              flatFrame
+              className="cep-canvas-viewport h-full"
             >
-              {usePublicRenderer && publicCampaign && publicTemplateId && publicTemplateFile ? (
+              {!isDraft && showAiHtmlMainPanel ? (
+                aiHtmlPreviewSrcDoc.trim() === "" ? (
+                  <div
+                    className="flex h-full min-h-[200px] w-full items-center justify-center px-6 text-center text-[13px] leading-snug text-[var(--cep-text-2)]"
+                    role="status"
+                  >
+                    {toggledCanonical ? (
+                      <>Loading preview… If this stays empty, try reloading the page.</>
+                    ) : (
+                      <>
+                        Preview couldn&apos;t be loaded. Try{" "}
+                        <strong className="text-[var(--cep-text)]">Auto-fix</strong> or reload the page.
+                      </>
+                    )}
+                  </div>
+                ) : (
+                <iframe
+                  key={`${creative?.id ?? "ai-html"}-${cepPreviewFormat}`}
+                  ref={aiHtmlIframeRef}
+                  srcDoc={aiHtmlPreviewSrcDoc}
+                  onLoad={() => {
+                    iframeReady.current = true;
+                    const iframe = aiHtmlIframeRef.current;
+                    if (!iframe?.contentDocument) return;
+                    syncAiHtmlIframeTextFields(iframe.contentDocument);
+                    syncAiHtmlIframeTextColors(iframe.contentDocument);
+                  }}
+                  title="Creative preview"
+                  sandbox={AI_HTML_IFRAME_SANDBOX}
+                  style={{
+                    width: `${cepCanvasDimensions.width}px`,
+                    height: `${cepCanvasDimensions.height}px`,
+                    border: 'none',
+                  }}
+                />
+                )
+              ) : usePublicRenderer && publicCampaign && publicTemplateId && publicTemplateFile ? (
                 <PublicCampaignRenderer
                   campaignId={publicCampaign.id}
                   templateId={publicTemplateId as any}
@@ -3289,7 +4704,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   fields={{
                     headline: showHeader ? headerText : '',
                     subheading: showDescription ? descriptionText : '',
-                    text_1: showBody ? contentText : '',
                     cta: showCta ? ctaText : '',
                   }}
                   image={needsBeforeAfter ? undefined : publicImage || undefined}
@@ -3298,9 +4712,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   imageCropOffsets={imageCropOffsets}
                   positioningSlot={positioningSlot}
                   onPositionChange={handleImagePositionChange}
-                  className="w-[1080px] h-auto"
+                  className="w-[1080px]"
+                  style={{ height: `${cepCanvasDimensions.height}px` }}
                   onRenderedSvg={setPublicRenderedSvg}
-                  onFieldClick={(field) => setActivePublicField(field as any)}
                   onImageClick={handleImageSlotClick}
                   brandLogoUrl={resolvedBrandLogoUrl}
                   showLogo={showLogo}
@@ -3309,7 +4723,6 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   fieldColors={{
                     headline: headerColor,
                     subheading: descriptionColor,
-                    text_1: contentColor,
                     cta: ctaTextColor,
                   }}
                 />
@@ -3318,7 +4731,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                   <UnifiedCreativeRenderer
                     creative={previewCreative}
                     brandLogoUrl={resolvedBrandLogoUrl}
-                    editable={true}
+                    // Disable on-canvas drag/resize for layer/JSON templates (they snap back).
+                    // Keep SVG templates editable.
+                    editable={Boolean(getSVGTemplate(previewCreative.layout_type))}
                     layerOverrides={layerOverrides}
                     onTextEdit={handleInlineTextEdit}
                     onTextColorChange={handleInlineTextColorChange}
@@ -3333,29 +4748,1479 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
               )}
             </CanvasViewport>
             {isRefreshing && (
-              <div className="pointer-events-none absolute right-4 top-4 z-30 flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-xs text-muted-foreground shadow">
-                <Loader2 className="h-3 w-3 animate-spin text-primary" />
-                Loading updates...
+              <div className="pointer-events-none absolute right-4 top-4 z-30 flex items-center gap-2 rounded-full bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow border border-border">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+                <Loader2 className="h-3 w-3 animate-spin text-accent" />
+                Loading updates…
               </div>
             )}
           </div>
+              </div>
+              <div className="cep-canvas-bottom">
+                <button
+                  type="button"
+                  className="cep-fix-btn"
+                  disabled={fixLayoutBusy || !showAiHtmlMainPanel || isDraft || saving}
+                  onClick={() => void handleFixLayout()}
+                  aria-label="Auto-fix layout"
+                >
+                  {fixLayoutBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <>✦ Auto-fix</>
+                  )}
+                </button>
+                <div className="cep-fmt-row">
+                  {(["4:5", "9:16"] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      className={`cep-fmt-pill ${cepPreviewFormat === fmt ? "cep-on" : ""}`}
+                      onClick={() => setCepPreviewFormat(fmt)}
+                      aria-pressed={cepPreviewFormat === fmt}
+                    >
+                      {fmt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="cep-right-panel"
+              style={{
+                gridColumn: footerItems.length > 0 ? 3 : 2,
+                minHeight: 0,
+                minWidth: 0,
+                display: "flex",
+                flexDirection: "column",
+              }}
+            >
+            <EditorOverlayPanel
+              embedded
+              className="cep-rp-scroll cep-rp-stack w-full flex-1 min-h-0 overflow-y-auto opacity-100"
+              onMouseEnter={() => {
+                if (!sidebarPanelCollapsed) setSidebarPanelVisible(true);
+              }}
+            >
+              <div className="cep-rp-accordion">
+              <div className={`cep-sec ${cepSecOpen.brand ? "cep-open" : ""}`}>
+                <div className="cep-sec-hdr">
+                  <button
+                    type="button"
+                    className="cep-sec-hdr-toggle"
+                    onClick={() => toggleCepSection("brand")}
+                  >
+                    <div className="cep-sec-left">
+                      <ChevronDown className="cep-chevron h-3.5 w-3.5 shrink-0" />
+                      <span className="cep-sec-title">Logo & Brand</span>
+                    </div>
+                  </button>
+                </div>
+                <div className="cep-sec-body">
+                  <div className="cep-sec-body-inner">
+                  <div className="cep-sec-stack">
+                    <div className="flex items-center gap-3">
+                      <Popover
+                        open={logoPickerOpen}
+                        onOpenChange={(open) => {
+                          setLogoPickerOpen(open);
+                          if (open) void loadAvailableLogos();
+                        }}
+                      >
+                        <PopoverTrigger asChild>
+                          <button
+                            type="button"
+                            className="group relative h-10 w-10 shrink-0 overflow-hidden rounded border border-[var(--cep-border)] bg-[var(--cep-input)] p-1"
+                            title="Change logo"
+                          >
+                            {resolvedBrandLogoUrl ? (
+                              <img
+                                src={resolvedBrandLogoUrl}
+                                alt="Brand logo"
+                                className="h-full w-full object-contain"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center text-[10px] font-semibold text-[var(--cep-text-2)]">
+                                {fallbackInstagramHandle}
+                              </div>
+                            )}
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                              <span className="text-[10px] font-semibold text-white">
+                                {resolvedBrandLogoUrl ? "Change" : "Add"}
+                              </span>
+                            </div>
+                          </button>
+                        </PopoverTrigger>
+                        <PopoverContent align="start" className="w-80">
+                          <div className="space-y-3">
+                            <div className="text-sm font-semibold">Logo</div>
+                            {logosLoading ? (
+                              <p className="text-xs text-muted-foreground">Loading logos…</p>
+                            ) : availableLogoUrls.length > 0 ? (
+                              <div className="grid grid-cols-5 gap-2">
+                                {availableLogoUrls.map((url) => (
+                                  <button
+                                    key={url}
+                                    type="button"
+                                    className={`h-12 w-12 overflow-hidden rounded border bg-muted p-1 hover:border-primary ${
+                                      resolvedBrandLogoUrl === url
+                                        ? "border-primary ring-2 ring-primary/20"
+                                        : "border-border"
+                                    }`}
+                                    onClick={() => {
+                                      void persistLogoUrl(url);
+                                      setLogoPickerOpen(false);
+                                    }}
+                                    title="Use this logo"
+                                  >
+                                    <img src={url} alt="Logo option" className="h-full w-full object-contain" />
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-muted-foreground">No logos yet. Upload one below.</p>
+                            )}
+                            <div className="space-y-2 border-t pt-2">
+                              <Label className="text-xs">Upload new logo</Label>
+                              <Input
+                                type="file"
+                                accept="image/*"
+                                disabled={logoUploading}
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (file) void handleLogoUpload(file);
+                                  e.target.value = "";
+                                }}
+                              />
+                              {logoUploading && (
+                                <p className="text-xs text-muted-foreground">Uploading…</p>
+                              )}
+                            </div>
+                          </div>
+                        </PopoverContent>
+                      </Popover>
+                      <p className="min-w-0 truncate text-sm font-semibold text-[var(--cep-text)]">
+                        {brandSettings?.brand_name || currentWorkspace?.name || "Brand"}
+                      </p>
+                    </div>
+
+                    <div className="cep-tog-row">
+                      <span className="cep-tog-lbl">Show logo</span>
+                      <Switch
+                        id="show-logo"
+                        checked={showLogo}
+                        onCheckedChange={(v) => {
+                          if (isDraft) void ensureDraftCreated();
+                          setShowLogo(v);
+                        }}
+                      />
+                    </div>
+                    <div className="cep-tog-row">
+                      <span className="cep-tog-lbl">Show Instagram handle</span>
+                      <Switch
+                        id="show-instagram-handle"
+                        checked={showInstagramHandle}
+                        onCheckedChange={(v) => {
+                          if (isDraft) void ensureDraftCreated();
+                          setShowInstagramHandle(v);
+                        }}
+                      />
+                    </div>
+
+                    <div>
+                      <span className="cep-tog-lbl mb-1 block">Accent</span>
+                      <div className="cep-ca-row">
+                        <button
+                          type="button"
+                          title="Original"
+                          className={`cep-ca-dot ${!useBrandColors ? "cep-on" : ""}`}
+                          style={{
+                            background: "linear-gradient(135deg, #EC4899 50%, #F9A8D4 50%)",
+                          }}
+                          onClick={() => {
+                            setUseBrandColors(false);
+                            setCtaBgColor(null);
+                            if (usePublicRenderer) {
+                              const fallback =
+                                publicCampaign?.uiOptions?.shared?.primary?.[0] ?? "#111111";
+                              setPublicPrimary(fallback);
+                            }
+                          }}
+                        />
+                        {brandSettings?.primary_colour && (
+                          <button
+                            type="button"
+                            title="Primary"
+                            className={`cep-ca-dot ${
+                              useBrandColors && ctaBgColor === brandSettings.primary_colour ? "cep-on" : ""
+                            }`}
+                            style={{ backgroundColor: brandSettings.primary_colour }}
+                            onClick={() => {
+                              setUseBrandColors(true);
+                              handleCtaBgColorChange(brandSettings.primary_colour);
+                              if (usePublicRenderer) setPublicPrimary(brandSettings.primary_colour);
+                            }}
+                          />
+                        )}
+                        {brandSettings?.secondary_colour && (
+                          <button
+                            type="button"
+                            title="Secondary"
+                            className={`cep-ca-dot ${
+                              useBrandColors && ctaBgColor === brandSettings.secondary_colour ? "cep-on" : ""
+                            }`}
+                            style={{ backgroundColor: brandSettings.secondary_colour }}
+                            onClick={() => {
+                              setUseBrandColors(true);
+                              handleCtaBgColorChange(brandSettings.secondary_colour);
+                              if (usePublicRenderer) setPublicPrimary(brandSettings.secondary_colour);
+                            }}
+                          />
+                        )}
+                        {uniqueBrandColors
+                          .filter(
+                            (color) =>
+                              color !== brandSettings?.primary_colour &&
+                              color !== brandSettings?.secondary_colour,
+                          )
+                          .map((color, index) => (
+                            <button
+                              key={`${color}-${index}`}
+                              type="button"
+                              title={`Color ${index + 1}`}
+                              className={`cep-ca-dot ${
+                                useBrandColors && ctaBgColor === color ? "cep-on" : ""
+                              }`}
+                              style={{ backgroundColor: color }}
+                              onClick={() => {
+                                setUseBrandColors(true);
+                                handleCtaBgColorChange(color);
+                                if (usePublicRenderer) setPublicPrimary(color);
+                              }}
+                            />
+                          ))}
+                        <label
+                          className={`cep-ca-dot relative flex cursor-pointer items-center justify-center p-0 ${
+                            useBrandColors &&
+                            ctaBgColor &&
+                            !uniqueBrandColors.includes(ctaBgColor) &&
+                            ctaBgColor !== brandSettings?.primary_colour &&
+                            ctaBgColor !== brandSettings?.secondary_colour
+                              ? "cep-on"
+                              : ""
+                          }`}
+                          title="Custom"
+                          style={{
+                            background:
+                              ctaBgColor &&
+                              !uniqueBrandColors.includes(ctaBgColor) &&
+                              ctaBgColor !== brandSettings?.primary_colour &&
+                              ctaBgColor !== brandSettings?.secondary_colour
+                                ? ctaBgColor
+                                : "conic-gradient(from 0deg, red, yellow, lime, aqua, blue, magenta, red)",
+                          }}
+                        >
+                          <input
+                            type="color"
+                            value={ctaBgColor || "#EC4899"}
+                            className="absolute h-0 w-0 opacity-0"
+                            onChange={(e) => {
+                              setUseBrandColors(true);
+                              handleCtaBgColorChange(e.target.value);
+                              if (usePublicRenderer) setPublicPrimary(e.target.value);
+                            }}
+                            aria-label="Custom accent colour"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {!creative?.ai_html && (
+                      <div className="cep-sec-stack-tight space-y-2">
+                        <span className="cep-tog-lbl">Logo position</span>
+                        <div className="cep-logo-pos-grid">
+                          {(
+                            [
+                              { id: "top-left", label: "Top Left" },
+                              { id: "top-right", label: "Top Right" },
+                              { id: "bottom-left", label: "Bottom Left" },
+                              { id: "bottom-right", label: "Bottom Right" },
+                            ] as const
+                          ).map((option) => (
+                            <Button
+                              key={option.id}
+                              type="button"
+                              variant={logoPosition === option.id ? "secondary" : "outline"}
+                              size="sm"
+                              className="h-8 text-[10px]"
+                              disabled={!showLogo}
+                              onClick={() => handleLogoPositionChange(option.id as any)}
+                            >
+                              {option.label}
+                            </Button>
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8"
+                            disabled={!showLogo || logoSize <= 0.5}
+                            onClick={() => handleLogoSizeChange(logoSize - 0.1)}
+                          >
+                            <ChevronDown className="h-4 w-4" />
+                          </Button>
+                          <div className="flex-1 text-center text-xs font-medium tabular-nums text-[var(--cep-text)]">
+                            {Math.round(logoSize * 100)}%
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-8 w-8"
+                            disabled={!showLogo || logoSize >= 2.0}
+                            onClick={() => handleLogoSizeChange(logoSize + 0.1)}
+                          >
+                            <ChevronUp className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isDraft && showAiHtmlMainPanel && creativeId && (
+                      <div className="cep-adv-block">
+                        <p className="text-[10px] leading-snug text-[var(--cep-text-2)]">
+                          Adjust how large your logo appears on the post.
+                        </p>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="cep-tog-lbl">Logo size (canvas)</span>
+                            <span className="text-[10px] tabular-nums text-[var(--cep-text-2)]">
+                              {aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ??
+                                DEFAULT_AI_HTML_LOGO_SCALE_PCT}
+                              %
+                            </span>
+                          </div>
+                          <Slider
+                            min={50}
+                            max={150}
+                            step={1}
+                            value={[
+                              aiHtmlLogoPrefsByCreative[creativeId]?.scalePct ??
+                                DEFAULT_AI_HTML_LOGO_SCALE_PCT,
+                            ]}
+                            onValueChange={(vals) => {
+                              const scalePct = vals[0] ?? DEFAULT_AI_HTML_LOGO_SCALE_PCT;
+                              setAiHtmlLogoPrefsByCreative((prev) => ({
+                                ...prev,
+                                [creativeId]: { scalePct },
+                              }));
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className={`cep-sec ${cepSecOpen.image ? "cep-open" : ""}`}>
+                <div className="cep-sec-hdr">
+                  <button
+                    type="button"
+                    className="cep-sec-hdr-toggle"
+                    onClick={() => toggleCepSection("image")}
+                  >
+                    <div className="cep-sec-left">
+                      <ChevronDown className="cep-chevron h-3.5 w-3.5 shrink-0" />
+                      <span className="cep-sec-title">Image</span>
+                    </div>
+                  </button>
+                </div>
+                <div className="cep-sec-body">
+                  <div className="cep-sec-body-inner">
+                  <div className="cep-sec-stack">
+                    {activeImageSlot && (
+                      <p className="text-[11px] font-medium text-[var(--cep-text)]">
+                        Selecting for:{" "}
+                        {activeImageSlot === "image"
+                          ? "Main Image"
+                          : activeImageSlot === "image_1"
+                            ? "Before Image"
+                            : activeImageSlot === "image_2"
+                              ? "After Image"
+                              : activeImageSlot === "background"
+                                ? "Background Image"
+                                : activeImageSlot === "image_a"
+                                  ? templateImageSlots.templateId === "before_after"
+                                    ? "Before Image"
+                                    : templateImageSlots.templateId.includes("stacked")
+                                      ? "Top Image"
+                                      : "Left Image"
+                                  : activeImageSlot === "image_b"
+                                    ? templateImageSlots.templateId === "before_after"
+                                      ? "After Image"
+                                      : templateImageSlots.templateId.includes("stacked")
+                                        ? "Bottom Image"
+                                        : "Right Image"
+                                    : "Image"}
+                      </p>
+                    )}
+                    {!usePublicRenderer && (templateImageSlots.hasImageA || templateImageSlots.hasImageB) && (
+                      <div className="cep-sec-stack-tight">
+                        <span className="cep-tog-lbl">Image slot</span>
+                        <div className="flex flex-wrap gap-1">
+                          {templateImageSlots.hasBackground && (
+                            <Button
+                              type="button"
+                              variant={activeImageSlot === "background" ? "default" : "outline"}
+                              size="sm"
+                              className="h-7 text-[10px]"
+                              onClick={() =>
+                                setActiveImageSlot(activeImageSlot === "background" ? null : "background")
+                              }
+                            >
+                              Background
+                            </Button>
+                          )}
+                          {templateImageSlots.hasImageA && (
+                            <Button
+                              type="button"
+                              variant={activeImageSlot === "image_a" ? "default" : "outline"}
+                              size="sm"
+                              className="h-7 text-[10px]"
+                              onClick={() =>
+                                setActiveImageSlot(activeImageSlot === "image_a" ? null : "image_a")
+                              }
+                            >
+                              {templateImageSlots.templateId === "before_after"
+                                ? "Before"
+                                : templateImageSlots.templateId.includes("stacked")
+                                  ? "Top"
+                                  : "Left"}
+                            </Button>
+                          )}
+                          {templateImageSlots.hasImageB && (
+                            <Button
+                              type="button"
+                              variant={activeImageSlot === "image_b" ? "default" : "outline"}
+                              size="sm"
+                              className="h-7 text-[10px]"
+                              onClick={() =>
+                                setActiveImageSlot(activeImageSlot === "image_b" ? null : "image_b")
+                              }
+                            >
+                              {templateImageSlots.templateId === "before_after"
+                                ? "After"
+                                : templateImageSlots.templateId.includes("stacked")
+                                  ? "Bottom"
+                                  : "Right"}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="cep-sec-stack-tight">
+                      <span className="cep-tog-lbl">Upload</span>
+                      <input
+                        ref={imageUploadInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="cep-hidden-file-input"
+                        disabled={uploadsLoading}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleUserImageUpload(file);
+                          e.target.value = "";
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 w-full gap-2 text-[11px]"
+                        disabled={uploadsLoading}
+                        onClick={() => imageUploadInputRef.current?.click()}
+                      >
+                        {uploadsLoading ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Uploading…
+                          </>
+                        ) : (
+                          <>
+                            <Upload className="h-3.5 w-3.5" />
+                            Upload image
+                          </>
+                        )}
+                      </Button>
+                    </div>
+
+                    {brandDnaImages.length > 0 && (
+                      <div className="cep-sec-stack-tight">
+                        <span className="cep-tog-lbl">Brand photos</span>
+                        <div className="cep-thumb-grid max-h-56 overflow-y-auto">
+                          {brandDnaImages.map((url) => (
+                            <button
+                              key={url}
+                              type="button"
+                              onClick={() => handleBackgroundImageSelect(url)}
+                              className="cep-tg group relative overflow-hidden p-0"
+                              title="Use brand photo"
+                            >
+                              <img src={url} alt="" className="h-full w-full object-cover" />
+                              <div className="absolute inset-0 bg-primary/10 opacity-0 transition-opacity group-hover:opacity-100" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {creative && getSVGTemplate(creative.layout_type) && (
+                      <div className="mt-1 flex flex-col gap-2 border-t border-[var(--cep-border-light)] pt-3">
+                        <Button
+                          type="button"
+                          onClick={handleAIRewriteText}
+                          disabled={generatingText}
+                          variant="outline"
+                          size="sm"
+                          className="h-8 w-full gap-2 text-[11px]"
+                        >
+                          {generatingText ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Generating...
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5" />
+                              Rewrite text with AI
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={handleAIGenerateImage}
+                          disabled={generatingImage}
+                          variant="outline"
+                          size="sm"
+                          className="h-8 w-full gap-2 text-[11px]"
+                        >
+                          {generatingImage ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              Generating...
+                            </>
+                          ) : (
+                            <>
+                              <Wand2 className="h-3.5 w-3.5" />
+                              Generate image with AI
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className={`cep-sec ${cepSecOpen.text ? "cep-open" : ""}`}>
+                <div className="cep-sec-hdr">
+                  <button
+                    type="button"
+                    className="cep-sec-hdr-toggle"
+                    onClick={() => toggleCepSection("text")}
+                  >
+                    <div className="cep-sec-left">
+                      <ChevronDown className="cep-chevron h-3.5 w-3.5 shrink-0" />
+                      <span className="cep-sec-title">Text</span>
+                    </div>
+                  </button>
+                </div>
+                <div className="cep-sec-body">
+                  <div className="cep-sec-body-inner">
+                  {showTextIntroBlock && !usePublicRenderer && !svgTextTemplate && (
+                  <div className="cep-text-block">
+                    <div className="cep-text-block-hdr">
+                      <span className="cep-field-lbl">{toggledIntroFieldLabel}</span>
+                    </div>
+                    <textarea
+                      className="cep-rp-ta"
+                      rows={2}
+                      value={introText}
+                      onChange={(e) => {
+                        if (isDraft) void ensureDraftCreated();
+                        setIntroText(e.target.value);
+                      }}
+                    />
+                  </div>
+                  )}
+                  {showTextHeaderBlock && (
+                  <div className="cep-text-block">
+                    <div className="cep-text-block-hdr">
+                      <span className="cep-field-lbl">Header</span>
+                      <div className="cep-text-block-hdr-actions">
+                        {usePublicRenderer && (
+                          <>
+                            <TextColorPicker
+                              value={headerColor}
+                              onChange={handleHeaderColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => setShowHeaderAI(!showHeaderAI)}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!usePublicRenderer && svgTextTemplate && creative &&
+                          svgTextTemplate.editableText.some((t) => t.bind === "header_text") && (
+                          <>
+                            <TextColorPicker
+                              value={headerColor}
+                              onChange={handleHeaderColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => void handleEnhanceText("header")}
+                                disabled={aiLoading === "header"}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!usePublicRenderer && !svgTextTemplate && (
+                          <>
+                            <TextColorPicker
+                              value={headerColor}
+                              onChange={handleHeaderColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => setShowHeaderAI(!showHeaderAI)}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <Switch
+                          id="show-header"
+                          checked={showHeader}
+                          aria-label={showHeader ? "Hide headline on creative" : "Show headline on creative"}
+                          onCheckedChange={(v) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setShowHeader(v);
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="cep-sec-stack">
+                    {usePublicRenderer && (
+                      <>
+                        {creative && showHeaderAI && (
+                          <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                            <Input
+                              placeholder="Optional instructions…"
+                              value={headerAIPrompt}
+                              onChange={(e) => setHeaderAIPrompt(e.target.value)}
+                              className="cep-rp-inp h-8 text-[11px]"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 flex-1 text-[11px]"
+                                onClick={() => void handleEnhanceText("header")}
+                                disabled={aiLoading === "header"}
+                              >
+                                {aiLoading === "header" ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  "Generate"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => {
+                                  setShowHeaderAI(false);
+                                  setHeaderAIPrompt("");
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        <textarea
+                          className="cep-rp-ta"
+                          rows={3}
+                          value={headerText}
+                          onChange={(e) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setHeaderText(e.target.value);
+                          }}
+                        />
+                        <div className="cep-chip-row">
+                          {(publicCampaign?.uiOptions?.[publicIndustry || ""]?.headline?.[
+                            publicTemplateId || ""
+                          ] || []).map((opt: string) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              className="cep-chip"
+                              onClick={() => setHeaderText(normalizePresetText(opt))}
+                            >
+                              {opt.replace(/\\n/g, " ")}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {!usePublicRenderer && svgTextTemplate && creative ? (
+                      svgTextTemplate.editableText.some((t) => t.bind === "header_text") ? (
+                        svgTextTemplate.editableText.map((entry) => {
+                          if (entry.bind !== "header_text") return null;
+                          const rawVal = (creative as Record<string, unknown>)[entry.bind];
+                          const textValue =
+                            rawVal === undefined || rawVal === null
+                              ? entry.defaultValue
+                              : String(rawVal);
+                          return (
+                            <div key={entry.id} className="cep-sec-stack-tight">
+                              <textarea
+                                className="cep-rp-ta"
+                                rows={3}
+                                value={textValue}
+                                onChange={(e) =>
+                                  void persistCreativeTextBind(entry.bind, e.target.value)
+                                }
+                              />
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <p className="text-[10px] text-[var(--cep-text-2)]">
+                          No headline field in this template.
+                        </p>
+                      )
+                    ) : !usePublicRenderer && !svgTextTemplate ? (
+                      <>
+                        {creative && showHeaderAI && (
+                          <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                            <Input
+                              placeholder="Optional instructions…"
+                              value={headerAIPrompt}
+                              onChange={(e) => setHeaderAIPrompt(e.target.value)}
+                              className="cep-rp-inp h-8 text-[11px]"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 flex-1 text-[11px]"
+                                onClick={() => void handleEnhanceText("header")}
+                                disabled={aiLoading === "header"}
+                              >
+                                {aiLoading === "header" ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  "Generate"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => {
+                                  setShowHeaderAI(false);
+                                  setHeaderAIPrompt("");
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        <textarea
+                          className="cep-rp-ta"
+                          rows={3}
+                          value={headerText}
+                          onChange={(e) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setHeaderText(e.target.value);
+                          }}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                  </div>
+                  )}
+                  {showTextDescriptionBlock && (
+                  <div className="cep-text-block">
+                    <div className="cep-text-block-hdr">
+                      <span className="cep-field-lbl">Description</span>
+                      <div className="cep-text-block-hdr-actions">
+                        {usePublicRenderer && (
+                          <>
+                            <TextColorPicker
+                              value={descriptionColor}
+                              onChange={handleDescriptionColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => setShowDescriptionAI(!showDescriptionAI)}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!usePublicRenderer && svgTextTemplate && creative &&
+                          svgTextTemplate.editableText.some((t) => t.bind === "description_text") && (
+                          <>
+                            <TextColorPicker
+                              value={descriptionColor}
+                              onChange={handleDescriptionColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => void handleEnhanceText("description")}
+                                disabled={aiLoading === "description"}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!usePublicRenderer && !svgTextTemplate && (
+                          <>
+                            <TextColorPicker
+                              value={descriptionColor}
+                              onChange={handleDescriptionColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => setShowDescriptionAI(!showDescriptionAI)}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <Switch
+                          id="show-description"
+                          checked={showDescription}
+                          aria-label={
+                            showDescription ? "Hide subheading on creative" : "Show subheading on creative"
+                          }
+                          onCheckedChange={(v) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setShowDescription(v);
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="cep-sec-stack">
+                    {usePublicRenderer && (
+                      <>
+                        {creative && showDescriptionAI && (
+                          <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                            <Input
+                              placeholder="Optional instructions…"
+                              value={descriptionAIPrompt}
+                              onChange={(e) => setDescriptionAIPrompt(e.target.value)}
+                              className="cep-rp-inp h-8 text-[11px]"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 flex-1 text-[11px]"
+                                onClick={() => void handleEnhanceText("description")}
+                                disabled={aiLoading === "description"}
+                              >
+                                {aiLoading === "description" ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  "Generate"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => {
+                                  setShowDescriptionAI(false);
+                                  setDescriptionAIPrompt("");
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        <textarea
+                          className="cep-rp-ta"
+                          rows={3}
+                          value={descriptionText}
+                          onChange={(e) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setDescriptionText(e.target.value);
+                          }}
+                        />
+                        <div className="cep-chip-row">
+                          {(publicCampaign?.uiOptions?.[publicIndustry || ""]?.subheading?.[
+                            publicTemplateId || ""
+                          ] || []).map((opt: string) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              className="cep-chip"
+                              onClick={() => setDescriptionText(normalizePresetText(opt))}
+                            >
+                              {opt}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {!usePublicRenderer && svgTextTemplate && creative ? (
+                      svgTextTemplate.editableText.some((t) => t.bind === "description_text") ? (
+                        svgTextTemplate.editableText.map((entry) => {
+                          if (entry.bind !== "description_text") return null;
+                          const rawVal = (creative as Record<string, unknown>)[entry.bind];
+                          const textValue =
+                            rawVal === undefined || rawVal === null
+                              ? entry.defaultValue
+                              : String(rawVal);
+                          return (
+                            <div key={entry.id} className="cep-sec-stack-tight">
+                              <textarea
+                                className="cep-rp-ta"
+                                rows={3}
+                                value={textValue}
+                                onChange={(e) =>
+                                  void persistCreativeTextBind(entry.bind, e.target.value)
+                                }
+                              />
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <p className="text-[10px] text-[var(--cep-text-2)]">
+                          No subheading field in this template.
+                        </p>
+                      )
+                    ) : !usePublicRenderer && !svgTextTemplate ? (
+                      <>
+                        {creative && showDescriptionAI && (
+                          <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                            <Input
+                              placeholder="Optional instructions…"
+                              value={descriptionAIPrompt}
+                              onChange={(e) => setDescriptionAIPrompt(e.target.value)}
+                              className="cep-rp-inp h-8 text-[11px]"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 flex-1 text-[11px]"
+                                onClick={() => void handleEnhanceText("description")}
+                                disabled={aiLoading === "description"}
+                              >
+                                {aiLoading === "description" ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  "Generate"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => {
+                                  setShowDescriptionAI(false);
+                                  setDescriptionAIPrompt("");
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        <textarea
+                          className="cep-rp-ta"
+                          rows={3}
+                          value={descriptionText}
+                          onChange={(e) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setDescriptionText(e.target.value);
+                          }}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                  </div>
+                  )}
+                  {showTextCtaBlock && (
+                  <div className="cep-text-block">
+                    <div className="cep-text-block-hdr">
+                      <span className="cep-field-lbl">Call To Action</span>
+                      <div className="cep-text-block-hdr-actions">
+                        {usePublicRenderer && (
+                          <>
+                            <TextColorPicker
+                              value={ctaTextColor}
+                              onChange={handleCtaTextColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => setShowCtaAI(!showCtaAI)}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!usePublicRenderer && svgTextTemplate && creative &&
+                          svgTextTemplate.editableText.some(
+                            (t) => t.bind === "cta_text" || t.bind === "cta_message",
+                          ) && (
+                          <>
+                            <TextColorPicker
+                              value={ctaTextColor}
+                              onChange={handleCtaTextColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative &&
+                              svgTextTemplate.editableText.some((t) => t.bind === "cta_text") && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => void handleEnhanceText("cta")}
+                                disabled={aiLoading === "cta"}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        {!usePublicRenderer && !svgTextTemplate && (
+                          <>
+                            <TextColorPicker
+                              value={ctaTextColor}
+                              onChange={handleCtaTextColorChange}
+                              brandColors={uniqueBrandColors}
+                            />
+                            {creative && (
+                              <button
+                                type="button"
+                                className="cep-gen-btn"
+                                onClick={() => setShowCtaAI(!showCtaAI)}
+                              >
+                                Generate
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <Switch
+                          id="show-cta"
+                          checked={showCta}
+                          aria-label={showCta ? "Hide CTA on creative" : "Show CTA on creative"}
+                          onCheckedChange={(v) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setShowCta(v);
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <div className="cep-sec-stack">
+                    {usePublicRenderer && (
+                      <>
+                        {creative && showCtaAI && (
+                          <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                            <Input
+                              placeholder="Optional instructions…"
+                              value={ctaAIPrompt}
+                              onChange={(e) => setCtaAIPrompt(e.target.value)}
+                              className="cep-rp-inp h-8 text-[11px]"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 flex-1 text-[11px]"
+                                onClick={() => void handleEnhanceText("cta")}
+                                disabled={aiLoading === "cta"}
+                              >
+                                {aiLoading === "cta" ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  "Generate"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => {
+                                  setShowCtaAI(false);
+                                  setCtaAIPrompt("");
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        <input
+                          className="cep-rp-inp"
+                          value={ctaText}
+                          onChange={(e) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setCtaText(e.target.value);
+                          }}
+                        />
+                        <div className="cep-chip-row">
+                          {(publicCampaign?.uiOptions?.[publicIndustry || ""]?.cta?.[
+                            publicTemplateId || ""
+                          ] || []).map((opt: string) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              className="cep-chip"
+                              onClick={() => setCtaText(normalizePresetText(opt))}
+                            >
+                              {opt}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                    {!usePublicRenderer && svgTextTemplate && creative ? (
+                      svgTextTemplate.editableText.some(
+                        (t) => t.bind === "cta_text" || t.bind === "cta_message",
+                      ) ? (
+                        svgTextTemplate.editableText.map((entry) => {
+                          if (entry.bind !== "cta_text" && entry.bind !== "cta_message") return null;
+                          const rawVal = (creative as Record<string, unknown>)[entry.bind];
+                          const textValue =
+                            rawVal === undefined || rawVal === null
+                              ? entry.defaultValue
+                              : String(rawVal);
+                          return (
+                            <div key={entry.id} className="cep-sec-stack-tight">
+                              <textarea
+                                className="cep-rp-ta"
+                                rows={2}
+                                value={textValue}
+                                onChange={(e) =>
+                                  void persistCreativeTextBind(entry.bind, e.target.value)
+                                }
+                              />
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <p className="text-[10px] text-[var(--cep-text-2)]">
+                          No CTA fields in this template.
+                        </p>
+                      )
+                    ) : !usePublicRenderer && !svgTextTemplate ? (
+                      <>
+                        {creative && showCtaAI && (
+                          <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                            <Input
+                              placeholder="Optional instructions…"
+                              value={ctaAIPrompt}
+                              onChange={(e) => setCtaAIPrompt(e.target.value)}
+                              className="cep-rp-inp h-8 text-[11px]"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-7 flex-1 text-[11px]"
+                                onClick={() => void handleEnhanceText("cta")}
+                                disabled={aiLoading === "cta"}
+                              >
+                                {aiLoading === "cta" ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  "Generate"
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[11px]"
+                                onClick={() => {
+                                  setShowCtaAI(false);
+                                  setCtaAIPrompt("");
+                                }}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        <input
+                          className="cep-rp-inp"
+                          value={ctaText}
+                          onChange={(e) => {
+                            if (isDraft) void ensureDraftCreated();
+                            setCtaText(e.target.value);
+                          }}
+                        />
+                      </>
+                    ) : null}
+                  </div>
+                  </div>
+                  )}
+                  {toggledTextExtrasPanel}
+                  </div>
+                </div>
+              </div>
+
+              {svgTextTemplate && creative && svgExtraEditableEntries.length > 0 && (
+                <div className={`cep-sec ${cepSecOpen.svgExtra ? "cep-open" : ""}`}>
+                  <div className="cep-sec-hdr">
+                    <button
+                      type="button"
+                      className="cep-sec-hdr-toggle"
+                      onClick={() => toggleCepSection("svgExtra")}
+                    >
+                      <div className="cep-sec-left">
+                        <ChevronDown className="cep-chevron h-3.5 w-3.5 shrink-0" />
+                        <span className="cep-sec-title">Additional on-image text</span>
+                      </div>
+                    </button>
+                  </div>
+                  <div className="cep-sec-body">
+                    <div className="cep-sec-body-inner">
+                    <div className="cep-sec-stack">
+                      {svgExtraEditableEntries.map((entry) => {
+                        const rawVal = (creative as Record<string, unknown>)[entry.bind];
+                        const textValue =
+                          rawVal === undefined || rawVal === null
+                            ? entry.defaultValue
+                            : String(rawVal);
+                        return (
+                          <div
+                            key={entry.id}
+                            className="cep-sec-stack-tight border-b border-[var(--cep-border-light)] pb-3 last:border-0"
+                          >
+                            <div className="cep-sec-toolbar">
+                              <span className="cep-tog-lbl">{entry.label}</span>
+                              <TextColorPicker
+                                value={sanitizeColor(
+                                  layerTextColorsMap[entry.id] || "#374151",
+                                  "#374151",
+                                )}
+                                onChange={(c) => void persistLayerStyleTextColorForElement(entry.id, c)}
+                                brandColors={uniqueBrandColors}
+                              />
+                            </div>
+                            <textarea
+                              className="cep-rp-ta"
+                              rows={2}
+                              value={textValue}
+                              onChange={(e) =>
+                                void persistCreativeTextBind(entry.bind, e.target.value)
+                              }
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {creative && (
+                <div className={`cep-sec ${cepSecOpen.cap ? "cep-open" : ""}`}>
+                  <div className="cep-sec-hdr">
+                    <button
+                      type="button"
+                      className="cep-sec-hdr-toggle"
+                      onClick={() => toggleCepSection("cap")}
+                    >
+                      <div className="cep-sec-left">
+                        <ChevronDown className="cep-chevron h-3.5 w-3.5 shrink-0" />
+                        <span className="cep-sec-title">Caption (Instagram)</span>
+                      </div>
+                    </button>
+                  </div>
+                  <div className="cep-sec-body">
+                    <div className="cep-sec-body-inner">
+                    <div className="cep-sec-stack">
+                      <div className="cep-sec-toolbar">
+                        <button
+                          type="button"
+                          className="cep-gen-btn"
+                          onClick={() => setShowSocialCopyAI(!showSocialCopyAI)}
+                        >
+                          Generate
+                        </button>
+                      </div>
+                      {showSocialCopyAI && (
+                        <div className="space-y-2 rounded-md border border-[var(--cep-border-light)] bg-[var(--cep-c3)] p-2">
+                          <Input
+                            placeholder="Optional instructions…"
+                            value={socialCopyAIPrompt}
+                            onChange={(e) => setSocialCopyAIPrompt(e.target.value)}
+                            className="cep-rp-inp h-8 text-[11px]"
+                          />
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 flex-1 text-[11px]"
+                              onClick={() => handleEnhanceText("social_copy")}
+                              disabled={aiLoading === "social_copy"}
+                            >
+                              {aiLoading === "social_copy" ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                "Generate"
+                              )}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-[11px]"
+                              onClick={() => {
+                                setShowSocialCopyAI(false);
+                                setSocialCopyAIPrompt("");
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      <textarea
+                        id="social-copy"
+                        className="cep-rp-ta"
+                        rows={4}
+                        value={socialCopyText}
+                        onChange={(e) => setSocialCopyText(e.target.value)}
+                        placeholder="Write a caption for this creative…"
+                      />
+                      <div className="flex justify-between text-[10px] text-[var(--cep-text-2)]">
+                        <span>{socialCopyText.length} characters</span>
+                        <span>Saved per creative</span>
+                      </div>
+                    </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className={`cep-sec ${cepSecOpen.layout ? "cep-open" : ""}`}>
+                <div className="cep-sec-hdr">
+                  <button
+                    type="button"
+                    className="cep-sec-hdr-toggle"
+                    onClick={() => toggleCepSection("layout")}
+                  >
+                    <div className="cep-sec-left">
+                      <ChevronDown className="cep-chevron h-3.5 w-3.5 shrink-0" />
+                      <span className="cep-sec-title">Layout</span>
+                    </div>
+                  </button>
+                </div>
+                <div className="cep-sec-body">
+                  <div className="cep-sec-body-inner">
+                  <div className="cep-sec-stack space-y-2">
+                    {!isDraft && toggledCanonical && toggledLayoutSwitcherFields && toggledMarkers && (
+                      <ToggledLayoutSwitcher
+                        currentLayout={toggledMarkers.layout}
+                        theme={TOGGLED_THEME_MAP[toggledMarkers.theme]}
+                        fieldsByLayout={toggledLayoutSwitcherFields}
+                        onSelect={(layout) => void handleToggledLayoutSelect(layout)}
+                        busy={layoutSwitchBusy}
+                        sectionOpen={cepSecOpen.layout}
+                      />
+                    )}
+                    {!isDraft && creative && !creative.ai_html && !toggledCanonical && layoutVariantOptions.length > 0 && (
+                      <div>
+                        <p className="cep-tog-lbl mb-2">Switch structure (saved to this creative).</p>
+                        <div className="cep-lv-row">
+                          {layoutVariantOptions.map((lt) => (
+                            <button
+                              key={lt}
+                              type="button"
+                              className={`cep-lv ${creative.layout_type === lt ? "cep-on" : ""}`}
+                              onClick={() => void handleLayoutVariantSelect(lt)}
+                              title={lt}
+                              aria-label={`Layout ${lt}`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                </div>
+              </div>
+              </div>
+            </EditorOverlayPanel>
+            </div>
+          </div>
         </div>
       </div>
-      {totalCreatives > 0 && footerItems.length > 0 && (
+      {false && totalCreatives > 0 && footerItems.length > 0 && (
         <EditorFooter
-          zoom={zoom}
-          onZoomChange={(value) => setZoom(value)}
-          fitZoom={fitZoom}
           items={footerItems}
           activeIndex={activeIndex >= 0 ? activeIndex : 0}
           total={totalCreatives}
-          minZoom={0.1}
-          maxZoom={3}
         />
       )}
 
       {/* Positioning Mode Overlay with Instructions */}
-      {positioningSlot && (
+      {usePublicRenderer && positioningSlot && (
         <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3">
           {/* Instruction text */}
           <div className="bg-card/95 backdrop-blur px-4 py-2 rounded-full shadow-lg border border-border">
@@ -3374,6 +6239,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           </Button>
         </div>
       )}
+
+      <ExportDialog
+        open={exportDialogOpen}
+        onOpenChange={setExportDialogOpen}
+        creatives={campaignCreatives.length > 0 ? campaignCreatives : creative ? [creative] : []}
+        onExport={handleBatchExportAiPng}
+      />
     </AppLayout>
   );
 }

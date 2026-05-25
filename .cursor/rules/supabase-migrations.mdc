@@ -1,0 +1,199 @@
+---
+globs: supabase/migrations/**
+alwaysApply: false
+description: Rules for writing Supabase migration files
+---
+
+# Supabase Migration Rules
+
+Read this file **every time** you create or modify a migration.
+
+---
+
+## Critical Warnings
+
+### ⚠️ `workspace_members` Does NOT Exist
+Do NOT reference `workspace_members` in any migration or query. That table does not exist in this schema.
+
+For ownership checks, use:
+```sql
+EXISTS (
+  SELECT 1 FROM public.workspaces
+  WHERE workspaces.id = <table>.workspace_id
+    AND workspaces.owner_id = auth.uid()
+)
+```
+
+### ⚠️ Use `owner_id`, NOT `user_id`
+The `workspaces` table has `owner_id` as the column for the owning user.
+`user_id` was renamed — using it will cause silent query failures.
+
+---
+
+## SQL Syntax Rules
+
+### Policies
+- **NEVER use `CREATE POLICY IF NOT EXISTS`** — not valid PostgreSQL. Use:
+  ```sql
+  DROP POLICY IF EXISTS "policy name" ON table_name;
+  CREATE POLICY "policy name" ON table_name
+    FOR SELECT USING (...);
+  ```
+- Every policy needs an `AS PERMISSIVE` or `AS RESTRICTIVE` clause if ambiguous.
+- UPDATE policies must have both `USING` and `WITH CHECK` clauses:
+  ```sql
+  CREATE POLICY "users can update own workspaces" ON public.workspaces
+    FOR UPDATE
+    USING (owner_id = auth.uid())
+    WITH CHECK (owner_id = auth.uid());
+  ```
+
+### Tables & Columns
+- Use `IF NOT EXISTS` for `CREATE TABLE`:
+  ```sql
+  CREATE TABLE IF NOT EXISTS public.my_table (
+    id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+    workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+    created_at timestamptz DEFAULT now()
+  );
+  ```
+- Use `IF NOT EXISTS` for `ADD COLUMN`:
+  ```sql
+  ALTER TABLE public.my_table
+    ADD COLUMN IF NOT EXISTS new_column text;
+  ```
+- Use `IF NOT EXISTS` for `CREATE INDEX`:
+  ```sql
+  CREATE INDEX IF NOT EXISTS idx_my_table_workspace
+    ON public.my_table(workspace_id);
+  ```
+
+### Conditional Logic
+Wrap operations on tables that might not exist in `DO $$ ... END $$` blocks:
+```sql
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.tables
+             WHERE table_schema = 'public' AND table_name = 'my_table') THEN
+    ALTER TABLE public.my_table ADD COLUMN IF NOT EXISTS extra_col text;
+  END IF;
+END $$;
+```
+
+---
+
+## Correct Migration Patterns
+
+### Pattern 1: Adding a column to an existing table
+```sql
+-- 20260220000001_add_status_to_campaigns.sql
+ALTER TABLE public.campaigns
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'active', 'archived'));
+
+CREATE INDEX IF NOT EXISTS idx_campaigns_status ON public.campaigns(status);
+```
+
+### Pattern 2: Creating a new table with RLS
+```sql
+-- 20260220000002_create_content_templates.sql
+CREATE TABLE IF NOT EXISTS public.content_templates (
+  id          uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  workspace_id uuid NOT NULL REFERENCES public.workspaces(id) ON DELETE CASCADE,
+  name        text NOT NULL,
+  body        text,
+  created_at  timestamptz DEFAULT now()
+);
+
+ALTER TABLE public.content_templates ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS idx_content_templates_workspace
+  ON public.content_templates(workspace_id);
+
+DROP POLICY IF EXISTS "workspace owner can select content_templates" ON public.content_templates;
+CREATE POLICY "workspace owner can select content_templates"
+  ON public.content_templates FOR SELECT
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = content_templates.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "workspace owner can insert content_templates" ON public.content_templates;
+CREATE POLICY "workspace owner can insert content_templates"
+  ON public.content_templates FOR INSERT
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = content_templates.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "workspace owner can update content_templates" ON public.content_templates;
+CREATE POLICY "workspace owner can update content_templates"
+  ON public.content_templates FOR UPDATE
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = content_templates.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = content_templates.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "workspace owner can delete content_templates" ON public.content_templates;
+CREATE POLICY "workspace owner can delete content_templates"
+  ON public.content_templates FOR DELETE
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = content_templates.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  );
+```
+
+### Pattern 3: Fixing an existing policy
+```sql
+-- 20260220000003_fix_brand_settings_update_policy.sql
+DROP POLICY IF EXISTS "Users can update their brand settings" ON public.brand_settings;
+CREATE POLICY "Users can update their brand settings"
+  ON public.brand_settings FOR UPDATE
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = brand_settings.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.workspaces
+      WHERE workspaces.id = brand_settings.workspace_id
+        AND workspaces.owner_id = auth.uid()
+    )
+  );
+```
+
+---
+
+## Process
+
+1. **One logical change per migration file** — don't bundle unrelated changes.
+2. **File naming:** `YYYYMMDDHHMMSS_description.sql` (e.g., `20260220130000_add_tags_to_campaigns.sql`)
+3. **Self-contained:** Each migration must work on its own — no dependency on other pending migrations.
+4. **Never modify existing migration files** — they've already run in production. Create a NEW file.
+5. **Test before committing:**
+   ```bash
+   npx supabase db push --dry-run
+   ```
+6. **Migrations auto-deploy** via GitHub Actions when pushed to `main` — they run against the live database immediately.

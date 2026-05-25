@@ -5,6 +5,7 @@ import { Separator } from "@/components/ui/separator";
 import { Copy, Download, Video } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { SchedulePostDialog } from "./SchedulePostDialog";
+import { useInstagramConnection } from "@/hooks/useInstagramConnection";
 
 interface ContentDetailModalProps {
   open: boolean;
@@ -15,6 +16,7 @@ interface ContentDetailModalProps {
 
 export function ContentDetailModal({ open, onClose, content, type }: ContentDetailModalProps) {
   const { toast } = useToast();
+  const { isInstagramConnected } = useInstagramConnection();
 
   if (!content) return null;
 
@@ -143,14 +145,16 @@ export function ContentDetailModal({ open, onClose, content, type }: ContentDeta
           <Separator />
 
           {/* Actions */}
-          <div className="space-y-3">
-            <p className="text-sm font-semibold">Schedule Post</p>
-            <SchedulePostDialog
-              contentId={content.id}
-              contentType={type}
-              isVideo={type === "video"}
-            />
-          </div>
+          {isInstagramConnected && (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">Schedule Post</p>
+              <SchedulePostDialog
+                contentId={content.id}
+                contentType={type}
+                isVideo={type === "video"}
+              />
+            </div>
+          )}
         </div>
       </DialogContent>
     </Dialog>

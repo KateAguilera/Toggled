@@ -1,9 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const cleanString = (value?: string | null) => (typeof value === 'string' ? value.trim() : '');
 const toArray = (value: unknown) => {
@@ -20,7 +18,7 @@ const toArray = (value: unknown) => {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -68,6 +66,13 @@ Deno.serve(async (req) => {
       audience: cleanString(body?.audience) || null,
       primary_colour: cleanString(body?.primary_colour) || null,
       secondary_colour: cleanString(body?.secondary_colour) || null,
+      preferred_on_image_text_colour: cleanString(body?.preferred_on_image_text_colour) || null,
+      font_family: cleanString(body?.font_family) || null,
+      brand_vibe: cleanString(body?.brand_vibe) || null,
+      industry: cleanString(body?.industry) || null,
+      business_name: cleanString(body?.business_name) || null,
+      instagram_handle: cleanString(body?.instagram_handle) || null,
+      location: cleanString(body?.location) || null,
       colours,
       values,
       content_examples: contentExamples,
@@ -92,8 +97,19 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('update-brand-settings error:', error);
+
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'workspace_id is required',
+      'Workspace not found or you do not have access',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : 'Unexpected error' }),
+      JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   }

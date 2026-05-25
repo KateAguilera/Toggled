@@ -167,15 +167,15 @@ export function LayeredEditor({ creative, brandSettings, onSave }: LayeredEditor
   const getLayerTypeColor = (type: string) => {
     switch (type) {
       case 'background':
-        return 'bg-blue-100 text-blue-800';
+        return 'bg-accent/20 text-foreground';
       case 'person':
-        return 'bg-green-100 text-green-800';
+        return 'bg-accent/30 text-foreground';
       case 'object':
-        return 'bg-purple-100 text-purple-800';
+        return 'bg-muted text-foreground';
       case 'text_area':
-        return 'bg-yellow-100 text-yellow-800';
+        return 'bg-accent/15 text-foreground';
       default:
-        return 'bg-gray-100 text-gray-800';
+        return 'bg-muted text-muted-foreground';
     }
   };
 
@@ -183,7 +183,7 @@ export function LayeredEditor({ creative, brandSettings, onSave }: LayeredEditor
     return (
       <Card className="p-6">
         <div className="flex flex-col items-center justify-center py-12">
-          <Loader2 className="w-12 h-12 animate-spin text-primary mb-4" />
+          <Loader2 className="w-12 h-12 animate-spin text-accent mb-4" />
           <h3 className="text-lg font-semibold mb-2">Processing Image Layers</h3>
           <p className="text-sm text-muted-foreground">
             AI is extracting editable elements from your image...
@@ -197,7 +197,7 @@ export function LayeredEditor({ creative, brandSettings, onSave }: LayeredEditor
     return (
       <Card className="p-6">
         <div className="flex flex-col items-center justify-center py-12">
-          <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mb-4">
+          <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
             <span className="text-2xl">⚠️</span>
           </div>
           <h3 className="text-lg font-semibold mb-2">Segmentation Failed</h3>

@@ -22,7 +22,5 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-
 -- The trigger already exists from the previous migration (20251120183648),
--- so we just update the function above. The trigger will automatically use the updated function.
-
+-- so we just update the function above. The trigger will automatically use the updated function.;

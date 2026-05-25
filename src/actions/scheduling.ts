@@ -23,10 +23,11 @@ export async function resizeCreativeForPlatform(
       request
     );
     return result;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to resize creative";
     return {
       success: false,
-      error: error.message || "Failed to resize creative",
+      error: message,
     };
   }
 }
@@ -55,7 +56,6 @@ export async function scheduleCreativeToPlatform(
     }
 
     // Parse date and time
-    const scheduledDateTime = new Date(`${request.scheduledDate}T${request.scheduledTime}`);
     const scheduledDate = request.scheduledDate;
     const scheduledTime = request.scheduledTime;
 
@@ -83,11 +83,11 @@ export async function scheduleCreativeToPlatform(
       success: true,
       scheduledPostId: data.id,
     };
-  } catch (error: any) {
-    console.error("Error scheduling creative:", error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to schedule creative";
     return {
       success: false,
-      error: error.message || "Failed to schedule creative",
+      error: message,
     };
   }
 }
@@ -101,17 +101,18 @@ export async function scheduleCampaign(
   workspaceId: string
 ): Promise<{ success: boolean; scheduled: number; failed: number; errors: string[] }> {
   try {
-    // Fetch campaign with social copy
+    // Fetch campaign with social copy, scoped to the workspace
     const { data: campaign, error: campaignError } = await supabase
       .from("campaigns")
       .select("*")
       .eq("id", request.campaignId)
+      .eq("workspace_id", workspaceId)
       .single();
 
     if (campaignError) throw campaignError;
 
     // Parse social copy from JSONB
-    const socialCopyArray = (campaign?.social_copy as any[]) || [];
+    const socialCopyArray = (campaign?.social_copy as SocialCopy[] | null) || [];
 
     // Fetch all creatives in the campaign
     const { data: creatives, error: creativesError } = await supabase
@@ -138,7 +139,7 @@ export async function scheduleCampaign(
       for (const platformConfig of request.platforms) {
         // Find social copy for this platform
         const socialCopy = socialCopyArray.find(
-          (copy: any) => copy.platform === platformConfig.platform
+          (copy) => copy.platform === platformConfig.platform
         );
         const caption = socialCopy?.text || "";
 
@@ -190,13 +191,13 @@ export async function scheduleCampaign(
       failed,
       errors,
     };
-  } catch (error: any) {
-    console.error("Error scheduling campaign:", error);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to schedule campaign";
     return {
       success: false,
       scheduled: 0,
       failed: 0,
-      errors: [error.message || "Failed to schedule campaign"],
+      errors: [message],
     };
   }
 }
@@ -215,8 +216,8 @@ export async function getIntegrationStatus(
 
     if (error) throw error;
 
-    const platforms: Platform[] = ["instagram", "facebook", "linkedin"];
-    
+    const platforms: Platform[] = ["instagram", "facebook"];
+
     return platforms.map((platform) => {
       const integration = integrations?.find((i) => i.platform === platform);
       return {
@@ -227,26 +228,27 @@ export async function getIntegrationStatus(
       };
     });
   } catch (error) {
-    console.error("Error fetching integrations:", error);
+    console.error('[getIntegrationStatus] Failed to fetch integrations:', error);
     return [];
   }
 }
 
 /**
- * Get scheduled posts for a creative
+ * Get scheduled posts for a creative (scoped to the current user)
  */
-export async function getScheduledPostsForCreative(creativeId: string) {
+export async function getScheduledPostsForCreative(creativeId: string, userId: string) {
   try {
     const { data, error } = await supabase
       .from("scheduled_posts")
       .select("*")
       .eq("creative_id", creativeId)
+      .eq("user_id", userId)
       .order("scheduled_date", { ascending: true });
 
     if (error) throw error;
     return data || [];
   } catch (error) {
-    console.error("Error fetching scheduled posts:", error);
+    console.error('[getScheduledPostsForCreative] Failed to fetch posts:', error);
     return [];
   }
 }
@@ -254,19 +256,19 @@ export async function getScheduledPostsForCreative(creativeId: string) {
 /**
  * Cancel a scheduled post
  */
-export async function cancelScheduledPost(postId: string): Promise<boolean> {
+export async function cancelScheduledPost(postId: string, userId: string): Promise<boolean> {
   try {
     const { error } = await supabase
       .from("scheduled_posts")
       .delete()
       .eq("id", postId)
+      .eq("user_id", userId)
       .eq("status", "pending"); // Only allow canceling pending posts
 
     if (error) throw error;
     return true;
   } catch (error) {
-    console.error("Error canceling scheduled post:", error);
+    console.error('[cancelScheduledPost] Failed to cancel post:', error);
     return false;
   }
 }
-

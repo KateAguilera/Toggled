@@ -1,9 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { validateUUID } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 // Platform size configurations
 const PLATFORM_SIZES = {
@@ -15,9 +14,6 @@ const PLATFORM_SIZES = {
   facebook: {
     square: { width: 1080, height: 1080 },
     link: { width: 1200, height: 630 }
-  },
-  linkedin: {
-    standard: { width: 1200, height: 627 }
   }
 };
 
@@ -52,7 +48,7 @@ function scaleTemplate(template: any, targetWidth: number, targetHeight: number)
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -86,14 +82,16 @@ Deno.serve(async (req) => {
       throw new Error('Missing required parameters: creativeId, platform, variantType');
     }
 
+    validateUUID(creativeId, 'creativeId');
+
     // Validate platform and variant
     if (!PLATFORM_SIZES[platform as keyof typeof PLATFORM_SIZES]) {
-      throw new Error(`Invalid platform: ${platform}`);
+      throw new Error('Invalid platform');
     }
     
     const platformSizes = PLATFORM_SIZES[platform as keyof typeof PLATFORM_SIZES];
     if (!platformSizes[variantType as keyof typeof platformSizes]) {
-      throw new Error(`Invalid variant type: ${variantType} for platform: ${platform}`);
+      throw new Error('Invalid variant type');
     }
 
     const targetSize = platformSizes[variantType as keyof typeof platformSizes];
@@ -105,8 +103,33 @@ Deno.serve(async (req) => {
       .eq('id', creativeId)
       .single();
 
-    if (creativeError) throw creativeError;
+    if (creativeError) {
+      console.error('Creative fetch error:', creativeError);
+      throw new Error('Creative not found');
+    }
     if (!creative) throw new Error('Creative not found');
+
+    // Fetch campaign to get workspace_id for ownership verification
+    const { data: campaign, error: campaignError } = await supabase
+      .from('campaigns')
+      .select('workspace_id')
+      .eq('id', creative.campaign_id)
+      .single();
+
+    if (campaignError || !campaign) {
+      throw new Error('Campaign not found');
+    }
+
+    // Verify user owns the workspace
+    const { data: workspace, error: wsError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', campaign.workspace_id)
+      .single();
+
+    if (wsError || !workspace || workspace.owner_id !== user.id) {
+      throw new Error('Access denied: you do not own this workspace');
+    }
 
     // Note: In a real implementation, we would:
     // 1. Fetch the template definition from the templates config
@@ -152,7 +175,10 @@ Deno.serve(async (req) => {
       .select()
       .single();
 
-    if (variantError) throw variantError;
+    if (variantError) {
+      console.error('Variant insert error:', variantError);
+      throw new Error('Failed to save variant');
+    }
 
     return new Response(
       JSON.stringify({ 
@@ -164,19 +190,26 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('resize-creative error:', error);
-    
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
-    console.error('resize-creative error message:', errorMessage);
-    
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Missing required parameters: creativeId, platform, variantType',
+      'Invalid creativeId format',
+      'Creative not found',
+      'Campaign not found',
+      'Access denied: you do not own this workspace',
+      'Failed to save variant',
+      'Invalid platform',
+      'Invalid variant type',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const isSafe = safeMessages.includes(rawMessage);
+    const errorMessage = isSafe ? rawMessage : 'An error occurred. Please try again.';
+
+    console.error('resize-creative error message:', rawMessage);
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },

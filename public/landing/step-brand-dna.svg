@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#dddcdd"/>
+  <rect x="24" y="24" width="752" height="552" rx="14" fill="#d4d3d6" stroke="#bfbdc4"/>
+  <text x="48" y="72" font-family="system-ui,sans-serif" font-size="22" font-weight="700" fill="#575464">Brand DNA</text>
+  <text x="48" y="98" font-family="system-ui,sans-serif" font-size="13" fill="#a6a3b1">Tell us about your beauty business</text>
+  <rect x="48" y="120" width="704" height="56" rx="10" fill="#cccace" stroke="#bfbdc4"/>
+  <text x="64" y="154" font-family="system-ui,sans-serif" font-size="14" fill="#575464">https://your-salon.com</text>
+  <rect x="48" y="196" width="340" height="120" rx="10" fill="#cccace" stroke="#bfbdc4"/>
+  <text x="64" y="228" font-family="system-ui,sans-serif" font-size="12" fill="#a6a3b1">Logo</text>
+  <circle cx="120" cy="268" r="28" fill="#575464"/>
+  <rect x="408" y="196" width="344" height="120" rx="10" fill="#cccace" stroke="#bfbdc4"/>
+  <text x="424" y="228" font-family="system-ui,sans-serif" font-size="12" fill="#a6a3b1">Brand colours</text>
+  <circle cx="448" cy="268" r="18" fill="#575464"/>
+  <circle cx="488" cy="268" r="18" fill="#c8f53c"/>
+  <circle cx="528" cy="268" r="18" fill="#d4d3d6"/>
+  <rect x="48" y="336" width="704" height="160" rx="10" fill="#cccace" stroke="#bfbdc4"/>
+  <text x="64" y="368" font-family="system-ui,sans-serif" font-size="12" fill="#a6a3b1">Brand photos</text>
+  <rect x="64" y="384" width="100" height="88" rx="8" fill="#a6a3b1" opacity="0.35"/>
+  <rect x="180" y="384" width="100" height="88" rx="8" fill="#a6a3b1" opacity="0.35"/>
+  <rect x="296" y="384" width="100" height="88" rx="8" fill="#a6a3b1" opacity="0.35"/>
+  <rect x="412" y="384" width="100" height="88" rx="8" fill="#a6a3b1" opacity="0.25" stroke="#a6a3b1" stroke-dasharray="4 4"/>
+  <rect x="48" y="516" width="160" height="40" rx="20" fill="#c8f53c"/>
+  <text x="88" y="542" font-family="system-ui,sans-serif" font-size="13" font-weight="600" fill="#1c1b21" text-anchor="middle">Analyse brand</text>
+</svg>

@@ -11,13 +11,11 @@ import {
   uploadVariantsToStorage,
   type VariantResult
 } from '../_shared/flux-image-utils.ts';
+import { validateExternalUrl, validateUUID, requireActiveSubscription } from '../_shared/auth-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
-const OPENAI_TEXT_MODEL = 'gpt-4o-mini';
+const corsHeaders = getCorsHeaders();
 
 // Normalized Brand DNA structure for AI generation
 interface NormalizedBrandDNA {
@@ -73,7 +71,7 @@ function normalizeBrandDNA(brandSettings: any): NormalizedBrandDNA {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -96,13 +94,36 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
+    await requireActiveSubscription(supabase, user.id);
+
     const body = await req.json();
     const workspaceId = body?.workspaceId ?? body?.workspace_id;
-    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
+    const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 2000) : '';
     const userReferenceImage = body?.referenceImageUrl || null; // Optional user-selected reference
 
+    // Validate user-provided reference image URL to prevent SSRF
+    if (userReferenceImage) {
+      try {
+        validateExternalUrl(userReferenceImage);
+      } catch (e) {
+        throw new Error('Invalid reference image URL');
+      }
+    }
+
     if (!workspaceId) throw new Error('workspaceId is required');
+    validateUUID(workspaceId, 'workspaceId');
     if (!prompt) throw new Error('prompt is required');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
+    }
 
     console.log(`[generate-image-lab] 🚀 Starting CLEAN PIPELINE generation for workspace: ${workspaceId}`);
     console.log(`[generate-image-lab] User prompt: "${prompt}"`);
@@ -152,26 +173,12 @@ Deno.serve(async (req) => {
     // ===================================================================
     // STEP 2: Generate marketing copy (headline, body, CTA)
     // ===================================================================
-    console.log(`[generate-image-lab] Step 2: Generating marketing copy with ${OPENAI_TEXT_MODEL}...`);
+    console.log(`[generate-image-lab] Step 2: Generating marketing copy with Anthropic...`);
     console.log(`[generate-image-lab] Campaign concept: "${prompt}"`);
     
     const normalizedBrand = normalizeBrandDNA(brandSettings);
 
-    const systemMessage = {
-      role: 'system',
-      content: `You are a senior marketing copywriter.
-
-Your goal: Create compelling marketing copy for a social media campaign.
-
-IMPORTANT: You are creating COPY ONLY (headline, subheadline, CTA). 
-The visual/image will be generated separately, so do NOT include image descriptions.
-
-Return ONLY valid JSON, no markdown fences.`
-    };
-
-    const userMessage = {
-      role: 'user',
-      content: `
+    const userMessage = `
 Brand: ${normalizedBrand.brand_name}
 Tone: ${normalizedBrand.tone_of_voice}
 Audience: ${normalizedBrand.audience}
@@ -204,31 +211,19 @@ Return this EXACT JSON structure:
     "text_primary": "#000000",
     "text_inverse": "#FFFFFF"
   }
-}`.trim()
-    };
+}`.trim();
 
-    const messages = [systemMessage, userMessage];
+    const rawContent = await callAnthropic({
+      system: `You are a senior marketing copywriter.
 
-    const textModelResponse = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${openaiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: OPENAI_TEXT_MODEL,
-        temperature: 0.7,
-        messages,
-      }),
+Your goal: Create compelling marketing copy for a social media campaign.
+
+IMPORTANT: You are creating COPY ONLY (headline, subheadline, CTA). 
+The visual/image will be generated separately, so do NOT include image descriptions.
+
+Return ONLY valid JSON, no markdown fences.`,
+      userMessage,
     });
-
-    if (!textModelResponse.ok) {
-      const errText = await textModelResponse.text();
-      throw new Error(`OpenAI text model error: ${errText}`);
-    }
-
-    const completion = await textModelResponse.json();
-    const rawContent = completion.choices?.[0]?.message?.content ?? '';
 
     console.log(`[generate-image-lab] Raw GPT response: ${rawContent.substring(0, 300)}...`);
 
@@ -245,7 +240,8 @@ Return this EXACT JSON structure:
     } catch (parseError) {
       console.error('[generate-image-lab] JSON parse failed:', parseError);
       console.error('[generate-image-lab] Raw content:', rawContent);
-      throw new Error(`Failed to parse GPT response as JSON: ${parseError.message}`);
+      const msg = parseError instanceof Error ? parseError.message : 'Unknown parse error';
+      throw new Error(`Failed to parse AI response as JSON: ${msg}`);
     }
 
     // ===================================================================
@@ -323,9 +319,9 @@ Return this EXACT JSON structure:
         scene_description: sceneDescription,
         source: 'image-lab-v4-clean',
         models_used: {
-          text: OPENAI_TEXT_MODEL,
+          text: 'gpt-4o',
           image: 'flux-dev',
-          scene_transform: 'gpt-4o-mini'
+          scene_transform: 'gpt-4o'
         },
         clean_pipeline: true,
         total_variants: uploadedVariants.length
@@ -378,18 +374,25 @@ Return this EXACT JSON structure:
   } catch (error) {
     console.error('[generate-image-lab] Error:', error);
     
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
-    console.error('[generate-image-lab] Error message:', errorMessage);
-    
+    // SECURITY: Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'workspaceId is required',
+      'Invalid workspaceId format',
+      'prompt is required',
+      'Workspace not found or access denied',
+      'Brand settings not found for workspace',
+      'OPENAI_API_KEY is not configured',
+      'REPLICATE_API_TOKEN is not configured',
+      'AI generation failed. Please try again.',
+      'Invalid reference image URL',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
+    console.error('[generate-image-lab] Error message:', rawMessage);
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

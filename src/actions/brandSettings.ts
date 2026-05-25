@@ -8,6 +8,12 @@ export interface BrandSettingsPayload {
   logo_url: string | null;
   primary_colour: string | null;
   secondary_colour: string | null;
+  font_family?: string | null;
+  brand_vibe?: string | null;
+  industry?: string | null;
+  business_name?: string | null;
+  instagram_handle?: string | null;
+  location?: string | null;
   audience: string | null;
   colours: string[];
   values: string[];
@@ -30,11 +36,8 @@ export async function updateBrandSettings(
     });
 
     return response?.brandSettings ?? null;
-  } catch (error: any) {
-    console.error("updateBrandSettings error:", error);
-    // Re-throw so the UI can handle it with toast
-    throw new Error(error.message || "Failed to update brand settings");
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to update brand settings";
+    throw new Error(message);
   }
 }
-
-

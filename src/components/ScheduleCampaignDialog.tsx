@@ -16,7 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
-import { Calendar, Clock, Instagram, Facebook, Linkedin, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
+import { Calendar, Clock, Instagram, Facebook, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import {
   scheduleCampaign,
   getIntegrationStatus,
@@ -43,13 +43,11 @@ interface PlatformSelection {
 const PLATFORM_ICONS = {
   instagram: Instagram,
   facebook: Facebook,
-  linkedin: Linkedin,
 };
 
 const PLATFORM_LABELS = {
   instagram: "Instagram",
   facebook: "Facebook",
-  linkedin: "LinkedIn",
 };
 
 export default function ScheduleCampaignDialog({
@@ -71,7 +69,6 @@ export default function ScheduleCampaignDialog({
   const [platformSelections, setPlatformSelections] = useState<PlatformSelection[]>([
     { platform: "instagram", selected: false, variants: new Set(["portrait"]) },
     { platform: "facebook", selected: false, variants: new Set(["square"]) },
-    { platform: "linkedin", selected: false, variants: new Set(["standard"]) },
   ]);
 
   // Date and time
@@ -220,7 +217,7 @@ export default function ScheduleCampaignDialog({
 
       if (result.success) {
         toast({
-          title: "Campaign scheduled!",
+          title: "Recipe scheduled!",
           description: `${result.scheduled} creatives scheduled successfully`,
         });
       } else {
@@ -234,7 +231,7 @@ export default function ScheduleCampaignDialog({
       console.error("Error scheduling campaign:", error);
       toast({
         title: "Scheduling failed",
-        description: error.message || "Failed to schedule campaign",
+        description: error.message || "Failed to schedule recipe",
         variant: "destructive",
       });
     } finally {
@@ -259,7 +256,7 @@ export default function ScheduleCampaignDialog({
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Schedule Campaign</DialogTitle>
+          <DialogTitle>Schedule Recipe</DialogTitle>
           <DialogDescription>
             Schedule "{campaignTitle}" to social media platforms
           </DialogDescription>
@@ -438,7 +435,7 @@ export default function ScheduleCampaignDialog({
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Scheduling campaign...</span>
+                  <span>Scheduling recipe...</span>
                 </div>
                 <Progress value={scheduleProgress} />
               </div>
@@ -490,7 +487,7 @@ export default function ScheduleCampaignDialog({
           )}
           {step === 4 && !scheduling && !scheduleResults && (
             <Button onClick={handleSchedule}>
-              Schedule Campaign
+              Schedule Recipe
             </Button>
           )}
           {scheduleResults && (

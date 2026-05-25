@@ -1,25 +1,43 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
-    const { videoContentId, brandId, requestText, userId } = await req.json();
-    console.log('Enhancing video:', videoContentId);
+    // Verify auth
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return new Response(
+        JSON.stringify({ error: 'Missing authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const { videoContentId, brandId, requestText: rawRequestText } = await req.json();
+    const safeRequestText = typeof rawRequestText === 'string' ? rawRequestText.trim().slice(0, 5000) : '';
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    // Fetch brand with kit
+    // Verify user token
+    const token = authHeader.replace('Bearer ', '');
+    const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+    if (authError || !user) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Fetch brand with kit and verify ownership
     const { data: brand, error: brandError } = await supabase
       .from('brands')
       .select('*')
@@ -30,7 +48,12 @@ Deno.serve(async (req) => {
       throw new Error('Brand not found');
     }
 
-    // Fetch video content
+    // Verify user owns the brand
+    if (brand.user_id !== user.id) {
+      throw new Error('Brand not found or access denied');
+    }
+
+    // Fetch video content and verify ownership
     const { data: videoContent, error: videoError } = await supabase
       .from('video_content')
       .select('*')
@@ -41,9 +64,14 @@ Deno.serve(async (req) => {
       throw new Error('Video content not found');
     }
 
-    const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
-    if (!lovableApiKey) {
-      throw new Error('LOVABLE_API_KEY is not configured');
+    // Verify user owns the video content
+    if (videoContent.user_id !== user.id) {
+      throw new Error('Video content not found or access denied');
+    }
+
+    const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiApiKey) {
+      throw new Error('OPENAI_API_KEY is not configured (required for image generation)');
     }
 
     // Parse brand kit
@@ -70,7 +98,7 @@ ${brandKit ? `Brand DNA: ${JSON.stringify(brandKit)}` : ''}
 Brand Colors: ${brandColors}
 Tone of Voice: ${brand.tone_of_voice || 'Professional and engaging'}
 
-Video Context: ${requestText}
+Video Context: ${safeRequestText}
 
 Create enhancements that include:
 1. A compelling hook (opening line to grab attention, 5-10 words)
@@ -86,32 +114,10 @@ Return ONLY a JSON object with this exact structure:
   "coverImagePrompt": "A 1080x1080 square cover image with [detailed description incorporating brand colors: ${brandColors}]"
 }`;
 
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${lovableApiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
-        messages: [
-          { 
-            role: 'system', 
-            content: 'You are an expert social media video content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.' 
-          },
-          { role: 'user', content: prompt }
-        ],
-      }),
+    const messageContent = await callAnthropic({
+      system: 'You are an expert social media video content creator. Always respond with valid JSON only, without any markdown formatting or code blocks.',
+      userMessage: prompt,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AI API error:', response.status, errorText);
-      throw new Error(`AI API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    const messageContent = data.choices[0].message.content;
 
     // Strip markdown code fences if present
     let cleanedContent = messageContent.trim();
@@ -128,28 +134,24 @@ Return ONLY a JSON object with this exact structure:
     let coverImageUrl = null;
     try {
       console.log('Generating cover image with prompt:', contentJson.coverImagePrompt);
-      const imageResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+      const imageResponse = await fetch('https://api.openai.com/v1/images/generations', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${lovableApiKey}`,
+          'Authorization': `Bearer ${openaiApiKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: 'google/gemini-2.5-flash-image-preview',
-          messages: [
-            {
-              role: 'user',
-              content: contentJson.coverImagePrompt
-            }
-          ],
-          modalities: ['image', 'text']
+          model: 'gpt-image-1-mini',
+          prompt: contentJson.coverImagePrompt,
+          n: 1,
+          size: '1024x1024',
         }),
       });
 
       if (imageResponse.ok) {
         const imageData = await imageResponse.json();
-        if (imageData.choices?.[0]?.message?.images?.[0]?.image_url?.url) {
-          coverImageUrl = imageData.choices[0].message.images[0].image_url.url;
+        if (imageData.data?.[0]?.url) {
+          coverImageUrl = imageData.data[0].url;
           console.log('Cover image generated successfully');
         }
       }
@@ -158,6 +160,7 @@ Return ONLY a JSON object with this exact structure:
     }
 
     // Update video content with AI enhancements
+    // SECURITY: Scope update by both id AND user_id for defense-in-depth against TOCTOU races
     const { error: updateError } = await supabase
       .from('video_content')
       .update({
@@ -166,7 +169,8 @@ Return ONLY a JSON object with this exact structure:
         ai_hashtags: contentJson.hashtags,
         cover_image_url: coverImageUrl
       })
-      .eq('id', videoContentId);
+      .eq('id', videoContentId)
+      .eq('user_id', user.id);
 
     if (updateError) {
       console.error('Error updating video content:', updateError);
@@ -178,7 +182,7 @@ Return ONLY a JSON object with this exact structure:
       await supabase
         .from('media_assets')
         .insert({
-          user_id: userId,
+          user_id: user.id,
           file_url: coverImageUrl,
           type: 'image'
         });
@@ -188,25 +192,32 @@ Return ONLY a JSON object with this exact structure:
     await supabase
       .from('media_assets')
       .insert({
-        user_id: userId,
+        user_id: user.id,
         file_url: videoContent.file_url,
         type: 'video'
       });
 
     console.log('Successfully enhanced video');
 
+    // SECURITY: Only extract known safe fields from AI-parsed JSON to prevent
+    // prototype pollution or unexpected properties from being spread into the response.
+    const safeResponse = {
+      success: true,
+      videoContentId,
+      hook: typeof contentJson.hook === 'string' ? contentJson.hook : '',
+      caption: typeof contentJson.caption === 'string' ? contentJson.caption : '',
+      hashtags: typeof contentJson.hashtags === 'string' ? contentJson.hashtags : '',
+      coverImagePrompt: typeof contentJson.coverImagePrompt === 'string' ? contentJson.coverImagePrompt : '',
+    };
+
     return new Response(
-      JSON.stringify({ 
-        success: true,
-        videoContentId,
-        ...contentJson
-      }),
+      JSON.stringify(safeResponse),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     console.error('Error in enhance-video:', error);
     return new Response(
-      JSON.stringify({ error: error instanceof Error ? error.message : 'Unknown error' }),
+      JSON.stringify({ error: 'An error occurred. Please try again.' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

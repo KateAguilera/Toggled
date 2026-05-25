@@ -10,11 +10,14 @@
  * - V1 templates render unchanged (backwards compatible)
  */
 
+import DOMPurify from 'dompurify';
 import { CreativeRenderer } from './CreativeRenderer/CreativeRenderer';
 import { SVGTemplateRenderer } from './SVGTemplateRenderer';
 import { getTemplateById, CreativeTemplate } from '@/config/creativeTemplates';
 import { getSVGTemplate, SVGTemplate } from '@/config/svgTemplates';
+import { resolveToggledMarkers } from '@/lib/toggledFields';
 import { applyBrandToTemplate } from '@/utils/branding';
+import { AI_HTML_SRCDOC_PURIFY_CONFIG } from '@/lib/ai-html-purify-config';
 import type { BrandSettings as BrandSettingsV2 } from '@/types/campaign';
 import type { Database } from '@/integrations/supabase/types';
 
@@ -41,6 +44,8 @@ interface Creative {
   description_font_size: number | null;
   cta_font_size: number | null;
   font_family: string | null;
+  /** Full HTML from generate-creative-ai; when set, layout_type is a prose brief only — render HTML, not SVG/json template. */
+  ai_html?: string | null;
 }
 
 type Campaign = Database['public']['Tables']['campaigns']['Row'];
@@ -89,17 +94,6 @@ export function UnifiedCreativeRenderer({
   brandSettings,
 }: UnifiedCreativeRendererProps) {
   
-  console.log('[UnifiedCreativeRenderer] Rendering creative:', {
-    layout_type: creative.layout_type,
-    campaign_version: campaign?.templates_version || 'unknown',
-    colors: {
-      header_color: creative.header_color,
-      description_color: creative.description_color,
-      cta_bg_color: creative.cta_bg_color,
-      cta_text_color: creative.cta_text_color,
-    }
-  });
-  
   // Helper to convert database BrandSettings to v2 BrandSettings type
   const getBrandSettingsV2 = (): BrandSettingsV2 | null => {
     if (!brandSettings) return null;
@@ -116,8 +110,8 @@ export function UnifiedCreativeRenderer({
         if (Array.isArray(parsed)) {
           colorsArray = parsed;
         }
-      } catch (e) {
-        console.warn('Failed to parse colours:', e);
+      } catch {
+        // Failed to parse colours, using empty array
       }
     }
     
@@ -138,12 +132,46 @@ export function UnifiedCreativeRenderer({
   // Check if this is a v2 campaign
   const isV2Campaign = campaign?.templates_version === 'v2';
   const brandV2 = getBrandSettingsV2();
-  
-  // Try SVG template first (new system)
+
+  const aiHtml =
+    typeof creative.ai_html === 'string' ? creative.ai_html.trim() : '';
+  if (aiHtml) {
+    return (
+      <div
+        className={`relative overflow-hidden ${className}`}
+        style={{ width: '1080px', height: '1350px' }}
+      >
+        <iframe
+          title="AI-generated creative"
+          srcDoc={DOMPurify.sanitize(aiHtml, AI_HTML_SRCDOC_PURIFY_CONFIG)}
+          sandbox="allow-same-origin"
+          className="block"
+          style={{ width: '1080px', height: '1350px', border: 'none' }}
+        />
+      </div>
+    );
+  }
+
+  // Toggled feed layouts are HTML/SSR — never SVG or JSON templates.
+  if (resolveToggledMarkers(creative)) {
+    return (
+      <div
+        className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-muted/40 p-4 text-center ${className}`}
+      >
+        <p className="text-sm font-medium text-muted-foreground">toggled. layout</p>
+        <p className="max-w-[280px] text-xs text-muted-foreground">
+          Preview HTML is not on this row yet. Open the creative in the editor or regenerate — it will load
+          from stored <span className="font-mono">ai_html</span> or live SSR.
+        </p>
+        <p className="font-mono text-[10px] text-muted-foreground/80">{creative.layout_type}</p>
+      </div>
+    );
+  }
+
+  // Try SVG template first (new system) — layout_type must be a registered template id
   const svgTemplate = getSVGTemplate(creative.layout_type);
   
   if (svgTemplate) {
-    console.log('[UnifiedCreativeRenderer] Using SVGTemplateRenderer for:', creative.layout_type);
     return (
       <SVGTemplateRenderer
         template={svgTemplate}
@@ -169,10 +197,7 @@ export function UnifiedCreativeRenderer({
   if (layerTemplate) {
     // Apply branding for v2 templates
     if (isV2Campaign && layerTemplate.templateVersion === 'v2' && brandV2) {
-      console.log('[UnifiedCreativeRenderer] Applying brand colors to v2 template:', creative.layout_type);
       layerTemplate = applyBrandToTemplate(layerTemplate, brandV2);
-    } else {
-      console.log('[UnifiedCreativeRenderer] Using CreativeRenderer (v1 or no branding) for:', creative.layout_type);
     }
     
     return (
@@ -193,7 +218,7 @@ export function UnifiedCreativeRenderer({
       <div>
         <p className="text-red-600 font-bold mb-2">Template Not Found</p>
         <p className="text-sm text-red-500">layout_type: {creative.layout_type}</p>
-        <p className="text-xs text-gray-500 mt-2">Check svgTemplates.ts or creativeTemplates.ts</p>
+        <p className="text-xs text-muted-foreground mt-2">Check svgTemplates.ts or creativeTemplates.ts</p>
       </div>
     </div>
   );

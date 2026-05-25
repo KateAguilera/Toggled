@@ -29,16 +29,6 @@ export interface GenerateBrandPostResponse {
   [key: string]: any;
 }
 
-export interface GeneratePostSuggestionsPayload {
-  brand_id: string;
-  count?: number;
-}
-
-export interface GeneratePostSuggestionsResponse {
-  suggestions: string[];
-  [key: string]: any;
-}
-
 export interface EnhanceVideoPayload {
   video_url: string;
   brand_id?: string;
@@ -90,11 +80,24 @@ export interface GenerateContentLabResponse {
 }
 
 export interface EnhanceTextPayload {
-  workspaceId: string;
+  workspaceId?: string;
+  creativeId?: string;
   currentText?: string;
-  fieldType: 'header' | 'social_copy' | 'text';
+  fieldType: 'header' | 'social_copy' | 'text' | 'description' | 'cta';
   customPrompt?: string;
   templateContext?: string;
+  creativeContext?: {
+    layoutType?: string;
+    role?: string;
+    headerText?: string;
+    descriptionText?: string;
+    ctaText?: string;
+    campaignTitle?: string;
+    campaignDescription?: string;
+    campaignCreativeDirection?: string | null;
+    industry?: string | null;
+    instagramHandle?: string | null;
+  };
   constraints?: {
     exactWords?: number;
     maxChars?: number;
@@ -122,13 +125,6 @@ export async function generateContent(payload: GenerateContentPayload) {
  */
 export async function generateBrandPost(payload: GenerateBrandPostPayload) {
   return callEdgeFunction<GenerateBrandPostResponse>("generate-brand-post", payload);
-}
-
-/**
- * Generate post suggestions for a brand
- */
-export async function generatePostSuggestions(payload: GeneratePostSuggestionsPayload) {
-  return callEdgeFunction<GeneratePostSuggestionsResponse>("generate-post-suggestions", payload);
 }
 
 /**

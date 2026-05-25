@@ -2,6 +2,7 @@ import React, { Component, ErrorInfo, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertTriangle } from "lucide-react";
+import { ToggledWordmark } from "@/components/ToggledWordmark";
 
 interface Props {
   children: ReactNode;
@@ -28,7 +29,6 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private handleReset = () => {
     this.setState({ hasError: false, error: undefined });
-    window.location.reload();
   };
 
   public render() {
@@ -38,7 +38,8 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background p-4">
+          <ToggledWordmark size="lg" />
           <Card className="max-w-md w-full">
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -50,21 +51,21 @@ export class ErrorBoundary extends Component<Props, State> {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {this.state.error && (
+              {this.state.error && import.meta.env.DEV && (
                 <div className="p-3 bg-muted rounded text-sm font-mono overflow-auto max-h-40">
                   {this.state.error.message}
                 </div>
               )}
               <div className="flex gap-2">
                 <Button onClick={this.handleReset} className="flex-1">
-                  Refresh Page
+                  Try Again
                 </Button>
                 <Button
                   variant="outline"
-                  onClick={() => window.history.back()}
+                  onClick={() => window.location.reload()}
                   className="flex-1"
                 >
-                  Go Back
+                  Reload Page
                 </Button>
               </div>
             </CardContent>
@@ -76,7 +77,3 @@ export class ErrorBoundary extends Component<Props, State> {
     return this.props.children;
   }
 }
-
-
-
-

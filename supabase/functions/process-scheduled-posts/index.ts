@@ -1,10 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.84.0';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
-
 interface ScheduledPost {
   id: string;
   user_id: string;
@@ -25,12 +20,40 @@ interface Integration {
   expires_at: string | null;
 }
 
-// Platform publishing order
-const PLATFORM_ORDER = ['Instagram', 'Facebook', 'LinkedIn'];
+// Platform publishing order (Instagram before Facebook)
+const PLATFORM_ORDER = ['Instagram', 'Facebook'];
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+  // Verify this is called by an authorized source (cron job)
+  const authHeader = req.headers.get('Authorization');
+  const cronSecret = Deno.env.get('CRON_SECRET');
+  if (!cronSecret || !authHeader) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+
+  // Constant-time comparison to prevent timing attacks on the cron secret
+  const expected = `Bearer ${cronSecret}`;
+  const encoder = new TextEncoder();
+  const a = encoder.encode(authHeader);
+  const b = encoder.encode(expected);
+  if (a.byteLength !== b.byteLength) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+  let mismatch = 0;
+  for (let i = 0; i < a.byteLength; i++) {
+    mismatch |= a[i] ^ b[i];
+  }
+  if (mismatch !== 0) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
   }
 
   try {
@@ -70,7 +93,7 @@ Deno.serve(async (req) => {
     if (dueScheduledPosts.length === 0) {
       return new Response(
         JSON.stringify({ message: 'No posts to process', processed: 0 }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        { headers: { 'Content-Type': 'application/json' }, status: 200 }
       );
     }
 
@@ -128,13 +151,13 @@ Deno.serve(async (req) => {
         failed,
         results,
       }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      { headers: { 'Content-Type': 'application/json' }, status: 200 }
     );
   } catch (error: any) {
     console.error('❌ Error in process-scheduled-posts:', error);
     return new Response(
-      JSON.stringify({ error: error.message }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 500 }
+      JSON.stringify({ error: 'Internal processing error' }),
+      { headers: { 'Content-Type': 'application/json' }, status: 500 }
     );
   }
 });
@@ -294,8 +317,6 @@ async function publishToPlatform(
 
   try {
     switch (platform.toLowerCase()) {
-      case 'linkedin':
-        return await publishToLinkedIn(accessToken, content, brand);
       case 'instagram':
         return await publishToInstagram(accessToken, content, brand);
       case 'facebook':
@@ -313,75 +334,6 @@ async function publishToPlatform(
   }
 }
 
-async function publishToLinkedIn(accessToken: string, content: any, brand: any) {
-  console.log('📱 Publishing to LinkedIn...');
-  
-  // Get user profile first
-  const profileResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!profileResponse.ok) {
-    const error = await profileResponse.text();
-    console.error('LinkedIn profile fetch error:', error);
-    return { 
-      success: false, 
-      tokenError: profileResponse.status === 401,
-      error: `Failed to fetch LinkedIn profile: ${error}` 
-    };
-  }
-
-  const profile = await profileResponse.json();
-  const authorUrn = `urn:li:person:${profile.sub}`;
-
-  // Prepare post text
-  const postText = content.isVideo 
-    ? `${content.ai_hook || ''}\n\n${content.ai_caption || ''}\n\n${content.ai_hashtags || ''}`
-    : `${content.headline || ''}\n\n${content.caption || ''}\n\n${content.hashtags || ''}`;
-
-  // Create post
-  const postData = {
-    author: authorUrn,
-    lifecycleState: 'PUBLISHED',
-    specificContent: {
-      'com.linkedin.ugc.ShareContent': {
-        shareCommentary: {
-          text: postText,
-        },
-        shareMediaCategory: 'NONE',
-      },
-    },
-    visibility: {
-      'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC',
-    },
-  };
-
-  const postResponse = await fetch('https://api.linkedin.com/v2/ugcPosts', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      'X-Restli-Protocol-Version': '2.0.0',
-    },
-    body: JSON.stringify(postData),
-  });
-
-  if (!postResponse.ok) {
-    const error = await postResponse.text();
-    console.error('LinkedIn post error:', error);
-    return { 
-      success: false,
-      tokenError: postResponse.status === 401,
-      error: `Failed to publish to LinkedIn: ${error}` 
-    };
-  }
-
-  console.log('✅ LinkedIn post published successfully');
-  return { success: true };
-}
-
 async function publishToInstagram(accessToken: string, content: any, brand: any) {
   console.log('📷 Publishing to Instagram...');
   
@@ -389,11 +341,10 @@ async function publishToInstagram(accessToken: string, content: any, brand: any)
   // For now, return success for demo purposes
   // In production, this would use Instagram Graph API
   
-  console.log('⚠️ Instagram publishing not yet implemented (placeholder)');
-  return { 
-    success: true,
-    // success: false, 
-    // error: 'Instagram API integration pending'
+  console.log('⚠️ Instagram publishing not yet implemented');
+  return {
+    success: false,
+    error: 'Instagram API integration not yet implemented'
   };
 }
 
@@ -404,11 +355,10 @@ async function publishToFacebook(accessToken: string, content: any, brand: any) 
   // For now, return success for demo purposes
   // In production, this would use Facebook Graph API
   
-  console.log('⚠️ Facebook publishing not yet implemented (placeholder)');
-  return { 
-    success: true,
-    // success: false, 
-    // error: 'Facebook API integration pending'
+  console.log('⚠️ Facebook publishing not yet implemented');
+  return {
+    success: false,
+    error: 'Facebook API integration not yet implemented'
   };
 }
 
@@ -426,8 +376,6 @@ async function refreshToken(
 
   try {
     switch (integration.platform.toLowerCase()) {
-      case 'linkedin':
-        return await refreshLinkedInToken(supabase, integration, userId);
       default:
         console.error(`⚠️ Token refresh not implemented for ${integration.platform}`);
         return false;
@@ -436,59 +384,6 @@ async function refreshToken(
     console.error(`❌ Error refreshing token:`, error);
     return false;
   }
-}
-
-async function refreshLinkedInToken(supabase: any, integration: Integration, userId: string): Promise<boolean> {
-  const clientId = Deno.env.get('LINKEDIN_CLIENT_ID');
-  const clientSecret = Deno.env.get('LINKEDIN_CLIENT_SECRET');
-
-  if (!clientId || !clientSecret) {
-    console.error('❌ LinkedIn credentials not configured');
-    return false;
-  }
-
-  const response = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: integration.refresh_token!,
-      client_id: clientId,
-      client_secret: clientSecret,
-    }),
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    console.error('❌ LinkedIn token refresh failed:', error);
-    return false;
-  }
-
-  const data = await response.json();
-
-  // Update integration with new tokens
-  const expiresAt = new Date(Date.now() + data.expires_in * 1000).toISOString();
-  
-  const { error: updateError } = await supabase
-    .from('user_integrations')
-    .update({
-      access_token: data.access_token,
-      refresh_token: data.refresh_token || integration.refresh_token,
-      expires_at: expiresAt,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('user_id', userId)
-    .eq('platform', integration.platform);
-
-  if (updateError) {
-    console.error('❌ Error updating integration:', updateError);
-    return false;
-  }
-
-  console.log('✅ LinkedIn token refreshed successfully');
-  return true;
 }
 
 async function updatePostStatus(

@@ -1,13 +1,39 @@
+/*
+ * URL Structure — UUID vs Slug Assessment
+ * ========================================
+ * Routes like /workspaces/:workspaceId/home use UUID v4 identifiers, e.g.
+ *   /workspaces/f148c0dd-6eea-467e-9e72-d73ac92410f8/home
+ *
+ * Security: NOT an issue. UUID v4 values are 122 bits of randomness — not sequential
+ * and not guessable by enumeration. All workspace routes are additionally protected by
+ * <ProtectedRoute>, so even knowing a UUID grants no access without authentication.
+ *
+ * UX: Minor aesthetic issue only. These are authenticated app routes (not public pages),
+ * so SEO and link-sharing are not concerns. Users rarely see or type these URLs directly.
+ *
+ * Future improvement (not urgent): Human-readable slugs (e.g. /workspaces/acme-inc/home)
+ * would be nicer for bookmarks, support tickets, and debugging. This would require:
+ *   1. A unique 'slug' column on the workspaces table (with DB uniqueness constraint)
+ *   2. A slug-generation strategy on workspace creation (handle collisions)
+ *   3. Lookup-by-slug in WorkspaceContext instead of lookup-by-id
+ *   4. A migration that backfills slugs for existing workspaces
+ * Recommend tackling this as a dedicated feature ticket, not as part of a bug fix.
+ */
+import { ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as SonnerToaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { WorkspaceProvider } from "@/contexts/WorkspaceContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { OnboardingCompleteGate } from "@/components/OnboardingCompleteGate";
+import { SubscriptionGate } from "@/components/SubscriptionGate";
+import { PostAuthRedirect } from "@/components/PostAuthRedirect";
+import { AdminProtectedRoute } from "@/components/AdminProtectedRoute";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Auth from "./pages/Auth";
-import Dashboard from "./pages/Dashboard";
 import Create from "./pages/Create";
 import Content from "./pages/Content";
 import ContentDetail from "./pages/ContentDetail";
@@ -25,62 +51,325 @@ import BrandDNA from "./pages/BrandDNA";
 import WorkspaceSettings from "./pages/WorkspaceSettings";
 import ContentLab from "./pages/ContentLab";
 import Home from "./pages/Home";
-import CampaignDetail from "./pages/CampaignDetail";
+import BrandTemplateSetup from "./pages/BrandTemplateSetup";
+import CampaignEditorRedirect from "./pages/CampaignEditorRedirect";
 import CreativeEditor from "./pages/CreativeEditor";
 import PublicCampaigns from "./pages/PublicCampaigns";
 import PublicCreativeDraft from "./pages/PublicCreativeDraft";
+import TemplatePreviewPage from "./pages/TemplatePreviewPage";
+import FeedPreviewPage from "./pages/FeedPreviewPage";
 import NotFound from "./pages/NotFound";
+import Onboarding from "./pages/Onboarding";
+import Pricing from "./pages/Pricing";
+import Landing from "./pages/Landing";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
+import { AdminLayout } from "./layouts/AdminLayout";
 
 const queryClient = new QueryClient();
+
+function Gate({ children }: { children: ReactNode }) {
+  return (
+    <ProtectedRoute>
+      <OnboardingCompleteGate>
+        <SubscriptionGate>{children}</SubscriptionGate>
+      </OnboardingCompleteGate>
+    </ProtectedRoute>
+  );
+}
+
+function OnboardingGate({ children }: { children: ReactNode }) {
+  return (
+    <ProtectedRoute>
+      <OnboardingCompleteGate>{children}</OnboardingCompleteGate>
+    </ProtectedRoute>
+  );
+}
+
+/** Safe redirect that uses React Router params instead of raw window.location */
+function VideoContentRedirect() {
+  const { id } = useParams<{ id: string }>();
+  return <Navigate to={`/video/${id ?? ""}`} replace />;
+}
+
+/** Main app routes; wrapped in WorkspaceProvider (admin at `/admin` is outside this tree). */
+function WorkspaceAppRoutes() {
+  return (
+    <WorkspaceProvider>
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/terms" element={<TermsOfService />} />
+        <Route
+          path="/app"
+          element={
+            <ProtectedRoute>
+              <PostAuthRedirect />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/auth" element={<Auth />} />
+        <Route
+          path="/onboarding/:workspaceId"
+          element={
+            <ProtectedRoute>
+              <Onboarding />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/pricing"
+          element={
+            <OnboardingGate>
+              <Pricing />
+            </OnboardingGate>
+          }
+        />
+
+        {/* Content Creation & Management */}
+        <Route
+          path="/create"
+          element={
+            <Gate>
+              <Create />
+            </Gate>
+          }
+        />
+        <Route
+          path="/content"
+          element={
+            <Gate>
+              <Content />
+            </Gate>
+          }
+        />
+        <Route
+          path="/content/:id"
+          element={
+            <Gate>
+              <ContentDetail />
+            </Gate>
+          }
+        />
+        <Route
+          path="/history"
+          element={
+            <Gate>
+              <MyRequests />
+            </Gate>
+          }
+        />
+        <Route path="/requests" element={<Navigate to="/history" replace />} />
+
+        {/* Templates */}
+        <Route
+          path="/templates"
+          element={
+            <Gate>
+              <VisualTemplates />
+            </Gate>
+          }
+        />
+        <Route
+          path="/templates/:id"
+          element={
+            <Gate>
+              <VisualTemplateDetail />
+            </Gate>
+          }
+        />
+        <Route
+          path="/ai-templates"
+          element={
+            <Gate>
+              <Templates />
+            </Gate>
+          }
+        />
+        <Route
+          path="/ai-templates/:id"
+          element={
+            <Gate>
+              <TemplateDetail />
+            </Gate>
+          }
+        />
+
+        {/* Video */}
+        <Route
+          path="/upload-video"
+          element={
+            <Gate>
+              <UploadVideo />
+            </Gate>
+          }
+        />
+        <Route
+          path="/video/:id"
+          element={
+            <Gate>
+              <VideoContentDetail />
+            </Gate>
+          }
+        />
+        <Route path="/video-content/:id" element={<VideoContentRedirect />} />
+
+        {/* Planning & Settings — Calendar kept for future Instagram scheduling; hidden from sidebar */}
+        <Route
+          path="/calendar"
+          element={
+            <Gate>
+              <Calendar />
+            </Gate>
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <OnboardingGate>
+              <Settings />
+            </OnboardingGate>
+          }
+        />
+        <Route
+          path="/logs"
+          element={
+            <Gate>
+              <PublishingLogs />
+            </Gate>
+          }
+        />
+        <Route
+          path="/brand-dna"
+          element={
+            <Gate>
+              <BrandDNA />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/brand-dna"
+          element={
+            <Gate>
+              <BrandDNA />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/brand-templates"
+          element={
+            <Gate>
+              <BrandTemplateSetup />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/content-lab"
+          element={
+            <Gate>
+              <ContentLab />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/home"
+          element={
+            <Gate>
+              <Home />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/create-content"
+          element={
+            <Gate>
+              <Navigate to="../home" replace />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/public-campaigns"
+          element={
+            <Gate>
+              <PublicCampaigns />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/public-campaigns/draft/:draftId"
+          element={
+            <Gate>
+              <PublicCreativeDraft />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/campaigns/:campaignId"
+          element={
+            <Gate>
+              <CampaignEditorRedirect />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/campaigns/:campaignId/creatives/:creativeId"
+          element={
+            <Gate>
+              <CreativeEditor />
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspace-settings"
+          element={
+            <Gate>
+              <WorkspaceSettings />
+            </Gate>
+          }
+        />
+        <Route
+          path="/template-preview"
+          element={
+            <AdminProtectedRoute>
+              <TemplatePreviewPage />
+            </AdminProtectedRoute>
+          }
+        />
+        <Route
+          path="/feed-preview"
+          element={
+            <AdminProtectedRoute>
+              <FeedPreviewPage />
+            </AdminProtectedRoute>
+          }
+        />
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </WorkspaceProvider>
+  );
+}
 
 const App = () => (
   <ErrorBoundary>
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
+        <SonnerToaster />
         <BrowserRouter>
           <AuthProvider>
-            <WorkspaceProvider>
-              <Routes>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/auth" element={<Auth />} />
-              <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-              
-              {/* Content Creation & Management */}
-              <Route path="/create" element={<ProtectedRoute><Create /></ProtectedRoute>} />
-              <Route path="/content" element={<ProtectedRoute><Content /></ProtectedRoute>} />
-              <Route path="/content/:id" element={<ProtectedRoute><ContentDetail /></ProtectedRoute>} />
-              <Route path="/history" element={<ProtectedRoute><MyRequests /></ProtectedRoute>} />
-              <Route path="/requests" element={<Navigate to="/history" replace />} />
-              
-              {/* Templates */}
-              <Route path="/templates" element={<ProtectedRoute><VisualTemplates /></ProtectedRoute>} />
-              <Route path="/templates/:id" element={<ProtectedRoute><VisualTemplateDetail /></ProtectedRoute>} />
-              <Route path="/ai-templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
-              <Route path="/ai-templates/:id" element={<ProtectedRoute><TemplateDetail /></ProtectedRoute>} />
-              
-              {/* Video */}
-              <Route path="/upload-video" element={<ProtectedRoute><UploadVideo /></ProtectedRoute>} />
-              <Route path="/video/:id" element={<ProtectedRoute><VideoContentDetail /></ProtectedRoute>} />
-              <Route path="/video-content/:id" element={<Navigate to={`/video/${window.location.pathname.split('/').pop()}`} replace />} />
-
-              {/* Planning & Settings */}
-              <Route path="/calendar" element={<ProtectedRoute><Calendar /></ProtectedRoute>} />
-              <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
-              <Route path="/logs" element={<ProtectedRoute><PublishingLogs /></ProtectedRoute>} />
-              <Route path="/brand-dna" element={<ProtectedRoute><BrandDNA /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/brand-dna" element={<ProtectedRoute><BrandDNA /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/content-lab" element={<ProtectedRoute><ContentLab /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/public-campaigns" element={<ProtectedRoute><PublicCampaigns /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/public-campaigns/draft/:draftId" element={<ProtectedRoute><PublicCreativeDraft /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/campaigns/:campaignId" element={<ProtectedRoute><CampaignDetail /></ProtectedRoute>} />
-              <Route path="/workspaces/:workspaceId/campaigns/:campaignId/creatives/:creativeId" element={<ProtectedRoute><CreativeEditor /></ProtectedRoute>} />
-              <Route path="/workspace-settings" element={<ProtectedRoute><WorkspaceSettings /></ProtectedRoute>} />
-              
-              <Route path="*" element={<NotFound />} />
-              </Routes>
-            </WorkspaceProvider>
+            <Routes>
+              <Route
+                path="/admin"
+                element={
+                  <AdminProtectedRoute>
+                    <AdminLayout />
+                  </AdminProtectedRoute>
+                }
+              />
+              <Route path="*" element={<WorkspaceAppRoutes />} />
+            </Routes>
           </AuthProvider>
         </BrowserRouter>
       </TooltipProvider>

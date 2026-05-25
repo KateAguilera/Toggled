@@ -6,7 +6,7 @@ import { generateWithAI } from "@/services/aiGeneration";
 import type { AIGenerationRequest, AIGenerationResponse } from "@/types/brandDNA";
 
 interface UseAIGenerationOptions {
-  type: 'content' | 'image' | 'suggestions' | 'enhancement' | 'template';
+  type: 'content' | 'image' | 'enhancement' | 'template';
   onSuccess?: (response: AIGenerationResponse) => void;
   onError?: (error: string) => void;
 }
@@ -87,8 +87,8 @@ export function useAIGeneration(options: UseAIGenerationOptions) {
       }
 
       return response;
-    } catch (error: any) {
-      const errorMsg = error.message || "An unexpected error occurred";
+    } catch (error: unknown) {
+      const errorMsg = error instanceof Error ? error.message : "An unexpected error occurred";
       setError(errorMsg);
       options.onError?.(errorMsg);
       return {

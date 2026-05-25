@@ -59,11 +59,11 @@ export function DownloadButton({
         description: "Your creative is being downloaded",
       });
 
-    } catch (error: any) {
-      console.error('Download error:', error);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Failed to download creative";
       toast({
         title: "Download failed",
-        description: error.message || "Failed to download creative",
+        description: message,
         variant: "destructive",
       });
     } finally {

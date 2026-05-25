@@ -1,14 +1,12 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
+
+  const corsHeaders = getCorsHeaders();
 
   try {
     const url = new URL(req.url);
@@ -32,7 +30,45 @@ Deno.serve(async (req) => {
       throw new Error('Missing authorization code or state');
     }
 
-    const userId = state;
+    // SECURITY: Extract userId from compound "csrfToken:userId" or raw UUID format.
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let userId: string;
+    if (state.includes(':')) {
+      const parts = state.split(':');
+      userId = parts[parts.length - 1];
+    } else {
+      userId = state;
+    }
+
+    if (!UUID_REGEX.test(userId)) {
+      console.error('Invalid state parameter format (expected UUID):', state);
+      const appUrl = Deno.env.get('APP_URL') || 'http://localhost:8080';
+      return new Response(null, {
+        status: 302,
+        headers: {
+          'Location': `${appUrl}/settings?integration=error&platform=instagram&message=${encodeURIComponent('Invalid authentication state')}`,
+        },
+      });
+    }
+
+    // Verify the userId from state is a real user
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    );
+
+    const { data: userCheck, error: userCheckError } = await supabase.auth.admin.getUserById(userId);
+    if (userCheckError || !userCheck?.user) {
+      console.error('Invalid user ID in OAuth state:', userId);
+      const appUrl = Deno.env.get('APP_URL') || 'http://localhost:8080';
+      return new Response(null, {
+        status: 302,
+        headers: {
+          'Location': `${appUrl}/settings?integration=error&platform=instagram&message=${encodeURIComponent('Invalid authentication state')}`,
+        },
+      });
+    }
+
     const clientId = Deno.env.get('INSTAGRAM_CLIENT_ID');
     const clientSecret = Deno.env.get('INSTAGRAM_CLIENT_SECRET');
     const redirectUri = `${Deno.env.get('SUPABASE_URL')}/functions/v1/instagram-oauth-callback`;
@@ -69,7 +105,9 @@ Deno.serve(async (req) => {
     console.log('Token exchange successful');
 
     // Get user profile
-    const profileResponse = await fetch(`https://graph.instagram.com/me?fields=id,username&access_token=${tokenData.access_token}`);
+    const profileResponse = await fetch('https://graph.instagram.com/me?fields=id,username', {
+      headers: { 'Authorization': `Bearer ${tokenData.access_token}` },
+    });
     
     if (!profileResponse.ok) {
       const errorText = await profileResponse.text();
@@ -79,12 +117,6 @@ Deno.serve(async (req) => {
 
     const profileData = await profileResponse.json();
     console.log('Profile fetched successfully:', profileData.username);
-
-    // Store in database
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-    );
 
     // Instagram access tokens don't expire in the short-term, but we'll set a long expiry
     const expiresAt = new Date(Date.now() + (60 * 24 * 60 * 60 * 1000)).toISOString(); // 60 days
@@ -105,7 +137,7 @@ Deno.serve(async (req) => {
     if (dbError) {
       console.error('Database error:', dbError);
       return new Response(
-        JSON.stringify({ error: 'Failed to save integration', details: dbError.message }),
+        JSON.stringify({ error: 'Failed to save integration' }),
         { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -126,7 +158,7 @@ Deno.serve(async (req) => {
     console.error('Unexpected error:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return new Response(
-      JSON.stringify({ error: 'Internal server error', details: errorMessage }),
+      JSON.stringify({ error: 'Internal server error' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

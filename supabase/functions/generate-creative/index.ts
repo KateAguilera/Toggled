@@ -2,15 +2,14 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getLayoutTemplate } from '../_shared/layout-templates.ts';
 import { generateWithFlux, uploadImageToSupabaseStorage, generateStorageFilename } from '../_shared/flux-image-utils.ts';
 import { buildBrandStyleDescription } from '../_shared/brand-style-utils.ts';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { validateUUID } from '../_shared/auth-utils.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -34,18 +33,30 @@ Deno.serve(async (req) => {
     );
 
     const body = await req.json();
-    const { 
-      workspaceId, 
-      headline, 
-      subheadline, 
-      bodyCopy, 
-      ctaText, 
-      postType = 'default', 
-      aspectRatio = '4:5' 
+    const {
+      workspaceId,
+      headline,
+      subheadline,
+      bodyCopy,
+      ctaText,
+      postType = 'default',
+      aspectRatio = '4:5'
     } = body;
 
     if (!workspaceId) throw new Error('workspaceId is required');
+    validateUUID(workspaceId, 'workspaceId');
     if (!headline) throw new Error('headline is required');
+
+    // Verify user owns this workspace
+    const { data: wsCheck, error: wsCheckError } = await supabase
+      .from('workspaces')
+      .select('id, owner_id')
+      .eq('id', workspaceId)
+      .single();
+
+    if (wsCheckError || !wsCheck || wsCheck.owner_id !== user.id) {
+      throw new Error('Workspace not found or access denied');
+    }
 
     console.log('[generate-creative] Starting creative generation:', {
       workspaceId,
@@ -102,8 +113,8 @@ Deno.serve(async (req) => {
       .single();
 
     if (insertError) {
-      console.error('[generate-creative] Database insert error:', insertError);
-      throw new Error(`Failed to save creative: ${insertError.message}`);
+      console.error('Insert error:', insertError);
+      throw new Error('Failed to save creative');
     }
 
     console.log('[generate-creative] ✅ Creative created successfully:', creative.id);
@@ -118,19 +129,22 @@ Deno.serve(async (req) => {
 
   } catch (error) {
     console.error('[generate-creative] Error:', error);
-    
-    let errorMessage = 'Unexpected error';
-    
-    if (error instanceof Error) {
-      errorMessage = error.message;
-    } else if (typeof error === 'object' && error !== null) {
-      errorMessage = JSON.stringify(error);
-    } else if (typeof error === 'string') {
-      errorMessage = error;
-    }
-    
-    console.error('[generate-creative] Error message:', errorMessage);
-    
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'workspaceId is required',
+      'headline is required',
+      'Workspace not found or access denied',
+      'Failed to fetch brand settings',
+      'Failed to save creative',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
+    console.error('[generate-creative] Error message:', rawMessage);
+
     return new Response(
       JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

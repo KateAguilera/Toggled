@@ -1,6 +1,9 @@
 /// <reference path="../global.d.ts" />
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { load } from 'npm:cheerio@1.0.0-rc.12';
+import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { pickLogo } from '../_shared/logo-detection.ts';
 
 declare const Deno: {
   env: {
@@ -12,10 +15,7 @@ declare const Deno: {
   ) => void;
 };
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+const corsHeaders = getCorsHeaders();
 
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
@@ -30,6 +30,7 @@ interface ScrapeResult {
   palette: string[];
   primary_colour: string | null;
   secondary_colour: string | null;
+  fonts: string[];
   images: { src: string; alt: string }[];
   potentialLogos: string[];
 }
@@ -52,8 +53,24 @@ function normalizeUrl(url: string) {
   let normalized = url.trim();
   if (!/^https?:\/\//i.test(normalized)) normalized = `https://${normalized}`;
   try {
-    return new URL(normalized).href;
-  } catch {
+    const parsedUrl = new URL(normalized);
+
+    // SSRF protection: Only allow http/https protocols
+    if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
+      throw new Error('URLs pointing to internal networks are not allowed');
+    }
+
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const blocked = /^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.|metadata\.google)/i;
+    // Also block IPv6 private/loopback addresses (hostname is without brackets after URL parsing)
+    const blockedIPv6 = /^(::1|fc|fd|fe80)/i;
+    if (blocked.test(hostname) || blockedIPv6.test(hostname) || hostname === '[::1]') {
+      throw new Error('URLs pointing to internal networks are not allowed');
+    }
+
+    return parsedUrl.href;
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('internal networks')) throw e;
     throw new Error('Invalid website URL');
   }
 }
@@ -91,13 +108,59 @@ function collectPalette(source: string, target: Set<string>) {
   });
 }
 
+const GENERIC_FONT_FAMILIES = new Set([
+  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy',
+  'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded',
+  'inherit', 'initial', 'unset', 'revert', 'normal', 'none',
+  'apple-system', '-apple-system', 'blinkmacsystemfont', 'segoe ui',
+]);
+
+function collectFontsFromCSS(source: string, target: Set<string>) {
+  // Match font-family declarations
+  const fontFamilyRegex = /font-family\s*:\s*([^;}]+)/gi;
+  let match;
+  while ((match = fontFamilyRegex.exec(source)) !== null) {
+    const families = match[1].split(',').map(f => f.trim().replace(/^['"]|['"]$/g, ''));
+    for (const family of families) {
+      const clean = family.trim();
+      if (!clean || GENERIC_FONT_FAMILIES.has(clean.toLowerCase())) continue;
+      target.add(clean);
+    }
+  }
+
+  // Match @font-face declarations
+  const fontFaceRegex = /@font-face\s*\{[^}]*font-family\s*:\s*['"]?([^'";}\n]+)['"]?/gi;
+  while ((match = fontFaceRegex.exec(source)) !== null) {
+    const clean = match[1].trim().replace(/^['"]|['"]$/g, '');
+    if (clean && !GENERIC_FONT_FAMILIES.has(clean.toLowerCase())) {
+      target.add(clean);
+    }
+  }
+}
+
+function extractGoogleFonts($: ReturnType<typeof load>): string[] {
+  const fonts: string[] = [];
+  $('link[href*="fonts.googleapis.com"]').each((_, el) => {
+    const href = $(el).attr('href') || '';
+    const familyMatches = href.matchAll(/family=([^&:]+)/g);
+    for (const m of familyMatches) {
+      const fontName = decodeURIComponent(m[1]).replace(/\+/g, ' ').trim();
+      if (fontName) fonts.push(fontName);
+    }
+  });
+  return fonts;
+}
+
 async function fetchStylesheet(href: string) {
   try {
+    // SECURITY: Validate stylesheet URL to prevent SSRF via attacker-controlled HTML
+    const { validateExternalUrl } = await import('../_shared/auth-utils.ts');
+    validateExternalUrl(href);
     const res = await fetch(href, { headers: { 'User-Agent': USER_AGENT, Accept: 'text/css,*/*;q=0.1' } });
     if (!res.ok) return '';
     return await res.text();
   } catch (error) {
-    console.warn('Failed to fetch stylesheet', href, error);
+    console.warn('Failed to fetch stylesheet', href);
     return '';
   }
 }
@@ -146,6 +209,10 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     .join('\n');
   collectPalette(inlineStyles, paletteSet);
 
+  // === Font extraction ===
+  const fontSet = new Set<string>();
+  collectFontsFromCSS(inlineStyles, fontSet);
+
   const stylesheetLinks = $('link[rel="stylesheet"]').toArray().slice(0, MAX_STYLESHEETS);
   for (const link of stylesheetLinks) {
     const href = $(link).attr('href');
@@ -153,28 +220,50 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     const resolved = new URL(href, baseUrl).href;
     const css = await fetchStylesheet(resolved);
     collectPalette(css, paletteSet);
+    collectFontsFromCSS(css, fontSet);
   }
 
+  // Google Fonts from <link> tags
+  for (const gf of extractGoogleFonts($)) {
+    fontSet.add(gf);
+  }
+
+  console.log(`[scrapeBrandFromUrl] Fonts found: ${Array.from(fontSet).join(', ')}`);
+
   const palette = Array.from(paletteSet).slice(0, 6);
-  const selectors = ['img[src*="logo"]', 'img[alt*="logo" i]', 'img[class*="logo" i]'];
-  let logoUrl: string | null = null;
-  for (const selector of selectors) {
-    const img = $(selector).first();
-    if (img.length) {
-      const src = img.attr('src') || img.attr('data-src');
-      if (src) {
-        logoUrl = new URL(src, baseUrl).href;
-        break;
-      }
+
+  // Logo detection: home link approach — img inside header/nav link to homepage
+  const isHomeLink = (href: string): boolean => {
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.origin !== baseUrl.origin) return false;
+      const path = resolved.pathname.replace(/\/$/, '') || '/';
+      return path === '/' || path === '/index' || path === '/index.html';
+    } catch {
+      return false;
     }
-  }
-  if (!logoUrl) {
-    const iconLink = $('link[rel~="icon"], link[rel~="shortcut icon"]').first();
-    if (iconLink.length) {
-      const href = iconLink.attr('href');
-      if (href) logoUrl = new URL(href, baseUrl).href;
+  };
+  let homeLinkLogoUrl: string | null = null;
+  $('header a[href], nav a[href]').each((_, el) => {
+    if (homeLinkLogoUrl) return;
+    const $a = $(el);
+    const href = $a.attr('href');
+    if (!href || !isHomeLink(href)) return;
+    const $imgs = $a.find('img');
+    if ($imgs.length !== 1) return; // exactly one img — skip if 0 or 2+
+    const src = $imgs.first().attr('src') || $imgs.first().attr('data-src');
+    if (!src || src.startsWith('data:')) return;
+    try {
+      homeLinkLogoUrl = new URL(src, baseUrl).href;
+    } catch {
+      // Invalid URL
     }
-  }
+  });
+  const appleTouchIconHref = $('link[rel="apple-touch-icon"]').first().attr('href');
+  const appleTouchIconUrl = appleTouchIconHref ? (() => { try { return new URL(appleTouchIconHref, baseUrl).href; } catch { return null; } })() : null;
+  const faviconHref = $('link[rel="icon"], link[rel="shortcut icon"]').first().attr('href');
+  const faviconUrl = faviconHref ? (() => { try { return new URL(faviconHref, baseUrl).href; } catch { return null; } })() : null;
+  const logoUrl = pickLogo({ homeLinkLogoUrl, appleTouchIconUrl, faviconUrl });
 
   // === Extract ALL images from the website (up to 30) ===
   // Separate content images from icons to prioritize content
@@ -432,26 +521,154 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     if (bgMatch && bgMatch[1]) addImage(bgMatch[1], '');
   });
 
-  // Combine images: content images first, then icons (up to 30 total)
-  // Prioritize content images heavily
+  // === Multi-page crawl: follow internal links for more images ===
+  console.log(`[scrapeBrandFromUrl] Homepage images so far — content: ${contentImages.length}, icons: ${iconImages.length}`);
+
+  const priorityPaths = ['about', 'team', 'gallery', 'portfolio', 'products', 'services', 'blog', 'work', 'projects', 'clients', 'case-stud'];
+  const internalLinks = new Set<string>();
+
+  $('a[href]').each((_, el) => {
+    const href = $(el).attr('href');
+    if (!href) return;
+    try {
+      const resolved = new URL(href, baseUrl);
+      if (resolved.hostname !== baseUrl.hostname) return;
+      if (resolved.pathname === '/' || resolved.pathname === baseUrl.pathname) return;
+      if (/\.(pdf|zip|png|jpg|jpeg|gif|svg|webp|mp4|mp3|css|js)$/i.test(resolved.pathname)) return;
+      internalLinks.add(resolved.origin + resolved.pathname);
+    } catch {
+      // invalid URL — skip
+    }
+  });
+
+  // Sort: priority pages first
+  const sortedLinks = Array.from(internalLinks).sort((a, b) => {
+    const aPath = new URL(a).pathname.toLowerCase();
+    const bPath = new URL(b).pathname.toLowerCase();
+    const aPriority = priorityPaths.some(p => aPath.includes(p));
+    const bPriority = priorityPaths.some(p => bPath.includes(p));
+    if (aPriority && !bPriority) return -1;
+    if (!aPriority && bPriority) return 1;
+    return 0;
+  });
+
+  const pagesToCrawl = sortedLinks.slice(0, 5);
+  console.log(`[scrapeBrandFromUrl] Found ${internalLinks.size} internal links, crawling ${pagesToCrawl.length}: ${pagesToCrawl.join(', ')}`);
+
+  for (const pageUrl of pagesToCrawl) {
+    try {
+      const pageRes = await fetch(pageUrl, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        signal: AbortSignal.timeout(8000), // 8 second timeout per sub-page
+      });
+      if (!pageRes.ok) continue;
+      const pageHtml = await pageRes.text();
+      if (!pageHtml) continue;
+
+      const sub$ = load(pageHtml);
+      const subBase = new URL(pageUrl);
+
+      // Extract images from this sub-page (resolve URLs against sub-page base)
+      sub$('img').each((_, el) => {
+        const $img = sub$(el);
+        const src = $img.attr('src') || $img.attr('data-src') || $img.attr('data-lazy-src');
+        if (!src) return;
+        try {
+          const resolved = new URL(src, subBase).href;
+          const alt = $img.attr('alt') || '';
+          const width = parseInt($img.attr('width') || '0', 10);
+          const height = parseInt($img.attr('height') || '0', 10);
+          const className = $img.attr('class') || '';
+          addImage(resolved, alt, width, height, className);
+        } catch { /* skip bad URL */ }
+
+        // srcset — get largest
+        const srcset = $img.attr('srcset');
+        if (srcset) {
+          let largestSrc = '';
+          let largestWidth = 0;
+          for (const part of srcset.split(',').map(s => s.trim())) {
+            const [partUrl, descriptor] = part.split(/\s+/);
+            const w = parseInt(descriptor?.replace('w', '') || '0', 10);
+            if (w > largestWidth) { largestWidth = w; largestSrc = partUrl; }
+          }
+          if (largestSrc) {
+            try { addImage(new URL(largestSrc, subBase).href, ''); } catch { /* skip */ }
+          }
+        }
+      });
+
+      // Picture/source elements
+      sub$('picture source').each((_, el) => {
+        const srcset = sub$(el).attr('srcset');
+        if (srcset) {
+          const firstSrc = srcset.split(',')[0]?.trim().split(' ')[0];
+          if (firstSrc) {
+            try { addImage(new URL(firstSrc, subBase).href, ''); } catch { /* skip */ }
+          }
+        }
+      });
+
+      // Background images
+      sub$('[style*="background"]').each((_, el) => {
+        const style = sub$(el).attr('style') || '';
+        const bgMatch = style.match(/url\(['"]?([^'")\s]+)['"]?\)/i);
+        if (bgMatch && bgMatch[1]) {
+          try { addImage(new URL(bgMatch[1], subBase).href, ''); } catch { /* skip */ }
+        }
+      });
+
+      // OG / meta images
+      sub$('meta[property="og:image"], meta[name="twitter:image"]').each((_, el) => {
+        const content = sub$(el).attr('content');
+        if (content) {
+          try { addImage(new URL(content, subBase).href, 'Social preview'); } catch { /* skip */ }
+        }
+      });
+
+      // Figure images
+      sub$('figure img').each((_, el) => {
+        const src = sub$(el).attr('src') || sub$(el).attr('data-src');
+        const alt = sub$(el).attr('alt') || '';
+        if (src) {
+          try { addImage(new URL(src, subBase).href, alt); } catch { /* skip */ }
+        }
+      });
+
+      // Data attributes
+      sub$('[data-background], [data-bg], [data-image]').each((_, el) => {
+        const bg = sub$(el).attr('data-background') || sub$(el).attr('data-bg') || sub$(el).attr('data-image');
+        if (bg) {
+          try { addImage(new URL(bg, subBase).href, ''); } catch { /* skip */ }
+        }
+      });
+
+      console.log(`[scrapeBrandFromUrl] After crawling ${pageUrl}: content=${contentImages.length}, icons=${iconImages.length}`);
+    } catch (err) {
+      console.warn(`[scrapeBrandFromUrl] Sub-page crawl failed for ${pageUrl}:`, err);
+    }
+  }
+
+  // Combine images: content images first, then icons (up to 100 total)
   const images: { src: string; alt: string }[] = [];
-  
-  // Add all content images first
+
   for (const img of contentImages) {
-    if (images.length >= 30) break;
+    if (images.length >= 100) break;
     images.push(img);
   }
-  
+
   // Only add icons if we don't have enough content images
-  if (images.length < 10) {
+  if (images.length < 20) {
     for (const img of iconImages) {
-      if (images.length >= 30) break;
+      if (images.length >= 100) break;
       images.push(img);
     }
   }
 
-  console.log(`[scrapeBrandFromUrl] Content images: ${contentImages.length}, Icons: ${iconImages.length}`);
-  console.log(`[scrapeBrandFromUrl] Final images to return: ${images.length}`);
+  console.log(`[scrapeBrandFromUrl] Final — content: ${contentImages.length}, icons: ${iconImages.length}, total returned: ${images.length}`);
   if (contentImages.length > 0) {
     console.log(`[scrapeBrandFromUrl] Sample content images:`, contentImages.slice(0, 3).map(i => i.src));
   }
@@ -467,6 +684,7 @@ async function scrapeBrandFromUrl(url: string): Promise<ScrapeResult> {
     palette,
     primary_colour: palette[0] || null,
     secondary_colour: palette[1] || null,
+    fonts: Array.from(fontSet),
     images,
     potentialLogos,
   };
@@ -513,32 +731,14 @@ Return JSON ONLY using this schema:
 Brand name should default to "${fallbackName}" if you cannot infer it.
 `.trim();
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${openaiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      temperature: 0.4,
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a brand strategist. Respond ONLY with minified JSON. Never include markdown fences.',
-        },
-        { role: 'user', content: prompt },
-      ],
-    }),
+  const content = await callAnthropic({
+    system: 'You are a brand strategist. Respond ONLY with minified JSON. Never include markdown fences.',
+    userMessage: prompt,
+    apiKey: openaiKey,
+    model: 'gpt-4o',
+    maxTokens: 1200,
+    temperature: 0.4,
   });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`OpenAI error: ${errorText}`);
-  }
-
-  const completion = await response.json();
-  const content = completion.choices?.[0]?.message?.content ?? '';
   const cleaned = content.replace(/```json/g, '').replace(/```/g, '').trim();
 
   return JSON.parse(cleaned);
@@ -546,7 +746,7 @@ Brand name should default to "${fallbackName}" if you cannot infer it.
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return handleCorsPreFlight();
   }
 
   try {
@@ -566,55 +766,61 @@ Deno.serve(async (req) => {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const websiteInput = typeof body?.website_url === 'string' ? body.website_url.trim() : '';
     if (!name) throw new Error('Workspace name is required');
-    if (!websiteInput) throw new Error('Website URL is required');
 
-    const website_url = normalizeUrl(websiteInput);
+    let website_url: string | null = null;
+    if (websiteInput) {
+      website_url = normalizeUrl(websiteInput);
+    }
 
     const { data: workspace, error: workspaceError } = await supabase
       .from('workspaces')
-      .insert({ name, owner_id: user.id, website_url })
+      .insert({ name, owner_id: user.id, website_url, onboarding_completed: false })
       .select()
       .single();
 
     if (workspaceError || !workspace) {
-      throw new Error(`Failed to create workspace: ${workspaceError?.message ?? 'Unknown error'}`);
+      throw new Error('Failed to create workspace');
     }
 
     const warnings: string[] = [];
     let scraped: ScrapeResult | null = null;
     let aiInsights: AiBrandInsights | null = null;
 
-    try {
-      console.log(`[main] Starting scrape for: ${website_url}`);
-      scraped = await scrapeBrandFromUrl(website_url);
-      console.log(`[main] Scrape completed. Images found: ${scraped?.images?.length || 0}`);
-      console.log(`[main] Scraped data keys:`, scraped ? Object.keys(scraped) : 'null');
-    } catch (scrapeError) {
-      console.error(`[main] Scrape error:`, scrapeError);
-      const message =
-        scrapeError instanceof Error ? scrapeError.message : 'Unknown scraping error';
-      warnings.push(`Scraping failed: ${message}. Workspace created but scraping failed.`);
-    }
-
-    if (Deno.env.get('OPENAI_API_KEY')) {
+    if (website_url) {
       try {
-        aiInsights = await generateBrandInsights({
-          websiteUrl: website_url,
-          scraped,
-          fallbackName: name,
-        });
-      } catch (insightError) {
-        console.error('AI insight generation failed:', insightError);
-        warnings.push('AI enrichment failed. Please complete Brand DNA manually.');
+        console.log(`[main] Starting scrape for: ${website_url}`);
+        scraped = await scrapeBrandFromUrl(website_url);
+        console.log(`[main] Scrape completed. Images found: ${scraped?.images?.length || 0}`);
+        console.log(`[main] Scraped data keys:`, scraped ? Object.keys(scraped) : 'null');
+      } catch (scrapeError) {
+        console.error(`[main] Scrape error:`, scrapeError);
+        const message =
+          scrapeError instanceof Error ? scrapeError.message : 'Unknown scraping error';
+        warnings.push(`Scraping failed: ${message}. Workspace created but scraping failed.`);
       }
-    } else {
-      warnings.push('OPENAI_API_KEY not configured. Skipping AI brand enrichment.');
+
+      if (Deno.env.get('OPENAI_API_KEY')) {
+        try {
+          aiInsights = await generateBrandInsights({
+            websiteUrl: website_url,
+            scraped,
+            fallbackName: name,
+          });
+        } catch (insightError) {
+          console.error('AI insight generation failed:', insightError);
+          warnings.push('AI enrichment failed. Please complete Brand DNA manually.');
+        }
+      } else {
+        warnings.push('OPENAI_API_KEY not configured. Skipping AI brand enrichment.');
+      }
     }
 
     const colours = Array.from(
       new Set([...(aiInsights?.colours ?? []), ...(scraped?.palette ?? [])]),
     ).filter(Boolean);
     const values = aiInsights?.values ?? [];
+
+    const scrapedFonts = scraped?.fonts ?? [];
 
     const brandPayload = {
       workspace_id: workspace.id,
@@ -627,6 +833,7 @@ Deno.serve(async (req) => {
       secondary_colour: aiInsights?.secondary_colour || scraped?.secondary_colour || null,
       colours,
       values,
+      fonts: scrapedFonts,
     };
 
     const { data: brandSettings, error: brandError } = await supabase
@@ -639,14 +846,51 @@ Deno.serve(async (req) => {
       warnings.push(`Workspace created but brand settings failed to save: ${brandError.message}`);
     }
 
+    // Include scraped images in response
+    const scrapedImages = scraped?.images || [];
+    const scrapedLogos = scraped?.potentialLogos || [];
+
+    // Insert brand_assets row
+    try {
+      const { error: assetsError } = await supabase
+        .from('brand_assets')
+        .insert({
+          workspace_id: workspace.id,
+          logo_url: brandPayload.logo_url,
+          images: scrapedImages.map(img => img.src),
+          fonts: scrapedFonts,
+          colours: colours,
+        });
+      if (assetsError) {
+        warnings.push(`Brand assets failed to save: ${assetsError.message}`);
+      }
+    } catch (assetsErr) {
+      warnings.push(`Brand assets insert error: ${assetsErr instanceof Error ? assetsErr.message : String(assetsErr)}`);
+    }
+
+    // Insert brand_voice row
+    try {
+      const { error: voiceError } = await supabase
+        .from('brand_voice')
+        .insert({
+          workspace_id: workspace.id,
+          tone: brandPayload.tone_of_voice,
+          bio: brandPayload.summary,
+          keywords: brandPayload.values || [],
+          audience: brandPayload.audience,
+          competitors: [],
+        });
+      if (voiceError) {
+        warnings.push(`Brand voice failed to save: ${voiceError.message}`);
+      }
+    } catch (voiceErr) {
+      warnings.push(`Brand voice insert error: ${voiceErr instanceof Error ? voiceErr.message : String(voiceErr)}`);
+    }
+
     const success = !brandError && warnings.length === 0;
     const message = success
       ? 'Workspace created and brand details captured.'
       : 'Workspace created. Please complete Brand DNA manually.';
-
-    // Include scraped images in response
-    const scrapedImages = scraped?.images || [];
-    const scrapedLogos = scraped?.potentialLogos || [];
     
     console.log(`[create-workspace-with-scrape] Returning ${scrapedImages.length} images, ${scrapedLogos.length} logos`);
 
@@ -664,10 +908,21 @@ Deno.serve(async (req) => {
     );
   } catch (error) {
     console.error('create-workspace-with-scrape error:', error);
+
+    // Only expose safe, expected error messages to the client
+    const safeMessages = [
+      'Missing authorization header',
+      'Not authenticated',
+      'Workspace name is required',
+      'Invalid website URL',
+      'Failed to create workspace',
+      'URLs pointing to internal networks are not allowed',
+    ];
+    const rawMessage = error instanceof Error ? error.message : '';
+    const errorMessage = safeMessages.includes(rawMessage) ? rawMessage : 'An error occurred. Please try again.';
+
     return new Response(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : 'Unexpected error',
-      }),
+      JSON.stringify({ error: errorMessage }),
       { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   }

@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Sparkles, Check } from "lucide-react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 
 interface AIRewriteDialogProps {
   open: boolean;
@@ -76,11 +77,11 @@ export function AIRewriteDialog({
       const result = await response.json();
       setVariations(result.variations || []);
 
-    } catch (error: any) {
-      console.error('Error generating variations:', error);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "Please try again";
       toast({
         title: "Error generating variations",
-        description: error.message || "Please try again",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -133,12 +134,11 @@ export function AIRewriteDialog({
 
         {/* Loading State */}
         {loading && (
-          <div className="flex flex-col items-center justify-center py-12 space-y-4">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-sm text-muted-foreground">
-              Generating brand-aligned alternatives...
-            </p>
-          </div>
+          <BrandedLoadingScreen
+            variant="embedded"
+            className="py-12 min-h-0"
+            message="Generating brand-aligned alternatives…"
+          />
         )}
 
         {/* Variations */}

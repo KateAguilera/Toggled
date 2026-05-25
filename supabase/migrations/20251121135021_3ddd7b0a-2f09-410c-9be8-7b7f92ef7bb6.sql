@@ -7,34 +7,28 @@ CREATE TABLE public.visual_templates (
   preview_image_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
 );
-
 -- Enable Row Level Security
 ALTER TABLE public.visual_templates ENABLE ROW LEVEL SECURITY;
-
 -- Create policy to allow everyone to read templates
 CREATE POLICY "Everyone can view visual templates" 
 ON public.visual_templates 
 FOR SELECT 
 USING (true);
-
 -- Create policy to allow admins to insert templates
 CREATE POLICY "Admins can insert visual templates" 
 ON public.visual_templates 
 FOR INSERT 
 WITH CHECK (has_role(auth.uid(), 'admin'::app_role));
-
 -- Create policy to allow admins to update templates
 CREATE POLICY "Admins can update visual templates" 
 ON public.visual_templates 
 FOR UPDATE 
 USING (has_role(auth.uid(), 'admin'::app_role));
-
 -- Create policy to allow admins to delete templates
 CREATE POLICY "Admins can delete visual templates" 
 ON public.visual_templates 
 FOR DELETE 
 USING (has_role(auth.uid(), 'admin'::app_role));
-
 -- Insert 5 starter visual templates
 INSERT INTO public.visual_templates (name, category, layout) VALUES
 (

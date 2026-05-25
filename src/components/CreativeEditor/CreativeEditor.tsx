@@ -167,7 +167,9 @@ export function CreativeEditor({ creative, brandSettings, onSave, onExportToCanv
         console.error('Failed to load background image:', error);
       }
     } else {
-      console.log('No background image, using solid color background');
+      if (import.meta.env.DEV) {
+        console.log('No background image, using solid color background');
+      }
     }
 
     // Find headline element in layout

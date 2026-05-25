@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export default function BrandDetail() {
       setBrand(brandData);
     } catch (error: any) {
       toast.error("Error loading brand details");
-      navigate("/dashboard");
+      navigate("/app");
     } finally {
       setLoading(false);
     }
@@ -53,11 +54,14 @@ export default function BrandDetail() {
     if (!confirm("Are you sure you want to delete this brand?")) return;
 
     try {
-      const { error } = await supabase.from("brands").delete().eq("id", id);
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      if (!authUser) throw new Error('Not authenticated');
+
+      const { error } = await supabase.from("brands").delete().eq("id", id).eq("user_id", authUser.id);
       if (error) throw error;
       
       toast.success("Brand deleted successfully");
-      navigate("/dashboard");
+      navigate("/app");
     } catch (error: any) {
       toast.error("Error deleting brand");
     }
@@ -66,9 +70,7 @@ export default function BrandDetail() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }

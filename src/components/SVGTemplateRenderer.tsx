@@ -14,11 +14,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { SVGTemplate } from '@/config/svgTemplates';
+import { sanitizeColor, getTextColorForBackground } from '@/lib/utils';
+import { parseLayerStyleOverrides } from '@/lib/layerStyleOverrides';
 
 interface Creative {
   id: string;
   layout_type: string;
   background_image_url: string | null;
+  image_a_url?: string | null;
+  image_b_url?: string | null;
   header_text: string | null;
   description_text: string | null;
   cta_text: string | null;
@@ -73,18 +77,13 @@ function injectBrandColors(
     // If bind is 'none', always use fallback (fixed design color)
     if (bind === 'none') {
       colorReplacements[variable] = fallback;
-      console.log(`[SVGTemplateRenderer] ${variable} -> [FIXED] = ${fallback}`);
       return;
     }
-    
-    const creativeValue = (creative as any)[bind];
-    // Use creative value if it exists and is not null/empty, otherwise use fallback
-    const finalColor = (creativeValue && creativeValue.trim() !== '') ? creativeValue : fallback;
-    colorReplacements[variable] = finalColor;
-    console.log(`[SVGTemplateRenderer] ${variable} -> ${bind} = ${creativeValue} -> ${finalColor}`);
-  });
 
-  console.log('[SVGTemplateRenderer] Final color replacements:', colorReplacements);
+    const creativeValue = (creative as Record<string, unknown>)[bind];
+    const colorStr = typeof creativeValue === 'string' ? creativeValue.trim() : '';
+    colorReplacements[variable] = sanitizeColor(colorStr || fallback, fallback);
+  });
 
   // Replace the :root CSS block with brand colors
   const cssVariableBlock = Object.entries(colorReplacements)
@@ -99,16 +98,34 @@ function injectBrandColors(
       `:root {\n${cssVariableBlock}\n      }`
     );
   } else {
-    console.warn('[SVGTemplateRenderer] No :root block found in SVG');
+    if (import.meta.env.DEV) {
+      console.warn('[SVGTemplateRenderer] No :root block found in SVG');
+    }
   }
 
   return result;
 }
 
 /**
+ * Escape text for safe insertion into SVG/XML content.
+ * Prevents XSS by encoding characters that could break out of text nodes.
+ */
+function escapeXmlText(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/**
  * Replace text content in SVG by element ID
  * Handles both direct text content and <tspan> children (Figma format)
  * Also supports simple placeholder replacement like {{HEADLINE_PLACEHOLDER}}
+ *
+ * All user-supplied values are XML-escaped before injection to prevent XSS
+ * when the resulting SVG is rendered via dangerouslySetInnerHTML.
  */
 function replaceTextContent(
   svgString: string,
@@ -118,17 +135,17 @@ function replaceTextContent(
   let result = svgString;
 
   template.editableText.forEach(({ id, bind, defaultValue }) => {
-    const rawValue = (creative as any)[bind];
-    const value = rawValue === undefined || rawValue === null ? defaultValue : rawValue;
-    console.log(`[SVGTemplateRenderer] Text ${id} -> ${bind} = "${rawValue}" (using: "${value}")`);
+    const rawValue = (creative as Record<string, unknown>)[bind];
+    const value = rawValue === undefined || rawValue === null ? defaultValue : String(rawValue);
     if (value === undefined || value === null) return;
+
+    const safeValue = escapeXmlText(value);
 
     // Method 1: Simple placeholder replacement (e.g., {{HEADLINE_PLACEHOLDER}})
     // This is the easiest approach for custom templates
     const placeholderPattern = `{{${id.toUpperCase().replace(/-/g, '_')}_PLACEHOLDER}}`;
     if (result.includes(placeholderPattern)) {
-      result = result.replace(new RegExp(placeholderPattern, 'g'), value);
-      console.log(`[SVGTemplateRenderer] Replaced placeholder ${placeholderPattern} with "${value}"`);
+      result = result.replace(new RegExp(placeholderPattern, 'g'), safeValue);
       return;
     }
 
@@ -139,10 +156,10 @@ function replaceTextContent(
       `(<text[^>]*id="${id}"[^>]*>\\s*<tspan[^>]*>)([^<]*)(</tspan>\\s*</text>)`,
       'gs'
     );
-    
+
     if (tspanPattern.test(result)) {
       result = result.replace(tspanPattern, (match, opening, oldText, closing) => {
-        return `${opening}${value}${closing}`;
+        return `${opening}${safeValue}${closing}`;
       });
     } else {
       // Pattern 2: Direct text content
@@ -151,9 +168,9 @@ function replaceTextContent(
         `(<text[^>]*id="${id}"[^>]*>)([^<]*)(</text>)`,
         'gs'
       );
-      
+
       result = result.replace(textPattern, (match, opening, oldText, closing) => {
-        return `${opening}${value}${closing}`;
+        return `${opening}${safeValue}${closing}`;
       });
     }
   });
@@ -171,34 +188,67 @@ function applyTextColorOverrides(
   creative: Creative
 ): string {
   let result = svgString;
+  const hasImageBackground =
+    (typeof creative.background_image_url === 'string' && creative.background_image_url.trim() !== '') ||
+    (typeof creative.image_a_url === 'string' && creative.image_a_url.trim() !== '') ||
+    (typeof creative.image_b_url === 'string' && creative.image_b_url.trim() !== '');
 
   const getColorForBind = (bind: string): string | null => {
-    if (bind === 'header_text') return creative.header_color || null;
-    if (bind === 'description_text') return creative.description_color || null;
-    if (bind === 'cta_text') return creative.cta_text_color || null;
+    if (bind === 'header_text') {
+      const raw = creative.header_color || null;
+      if (!raw) return null;
+      return getTextColorForBackground(raw, hasImageBackground ? 'image' : 'solid');
+    }
+    if (bind === 'description_text') {
+      const raw = creative.description_color || null;
+      if (!raw) return null;
+      return getTextColorForBackground(raw, hasImageBackground ? 'image' : 'solid');
+    }
+    if (bind === 'cta_text' || bind === 'cta_message') {
+      return hasImageBackground ? '#ffffff' : (creative.cta_text_color || null);
+    }
     return null;
   };
 
+  const { textColors: layerTextColors } = parseLayerStyleOverrides(
+    (creative as { layer_style_overrides?: unknown }).layer_style_overrides,
+  );
+
+  const headerShadowStyle = ' filter: drop-shadow(0 1px 4px rgba(0,0,0,0.6));';
+  const descriptionShadowStyle = ' filter: drop-shadow(0 1px 6px rgba(0,0,0,0.85));';
+
   template.editableText.forEach(({ id, bind }) => {
+    const overrideFromLayer = layerTextColors?.[id];
     // Special-case AirDrop action labels so they can be independently colored.
     const color =
-      id === 'airdrop-ignore'
-        ? creative.airdrop_ignore_color || null
-        : id === 'airdrop-accept'
-          ? creative.airdrop_accept_color || null
-          : getColorForBind(bind);
+      overrideFromLayer && overrideFromLayer.trim()
+        ? overrideFromLayer
+        : id === 'airdrop-ignore'
+          ? creative.airdrop_ignore_color || null
+          : id === 'airdrop-accept'
+            ? creative.airdrop_accept_color || null
+            : getColorForBind(bind);
     if (!color || color.trim() === '') return;
+    const safeColor = sanitizeColor(color);
+    const needsHeaderShadow = hasImageBackground && bind === 'header_text';
+    const needsDescriptionShadow = hasImageBackground && bind === 'description_text';
+    const needsCtaShadow = hasImageBackground && (bind === 'cta_text' || bind === 'cta_message');
+    const extraStyle = needsDescriptionShadow
+      ? descriptionShadowStyle
+      : needsHeaderShadow || needsCtaShadow
+        ? headerShadowStyle
+        : '';
 
     const openTagPattern = new RegExp(`(<text\\b[^>]*\\bid="${id}"[^>]*)(>)`, 'g');
     result = result.replace(openTagPattern, (match, beforeClose, close) => {
       // If there's already a style attribute, append fill; otherwise add style.
       if (/\sstyle="[^"]*"/.test(beforeClose)) {
         return beforeClose.replace(/\sstyle="([^"]*)"/, (_m, styleVal) => {
-          const next = `${styleVal}; fill: ${color};`;
+          const next = `${styleVal}; fill: ${safeColor};${extraStyle}`;
           return ` style="${next}"`;
         }) + close;
       }
-      return `${beforeClose} style="fill: ${color};"${close}`;
+      return `${beforeClose} style="fill: ${safeColor};${extraStyle}"${close}`;
     });
   });
 
@@ -209,6 +259,32 @@ function applyTextColorOverrides(
  * Replace image hrefs in SVG by element ID or placeholder
  * Uses template-specific default image when creative.background_image_url is empty
  */
+/**
+ * Escape a string for safe use inside an XML/SVG attribute value.
+ * Prevents attribute breakout and injection.
+ */
+function escapeXmlAttr(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
+ * Validate that a URL is safe for use in an SVG image href.
+ * Blocks javascript:, data: (except known image types), and other dangerous protocols.
+ */
+function isSafeImageUrl(url: string): boolean {
+  const trimmed = url.trim().toLowerCase();
+  if (trimmed.startsWith('javascript:')) return false;
+  if (trimmed.startsWith('vbscript:')) return false;
+  // Allow data: only for known image MIME types
+  if (trimmed.startsWith('data:') && !trimmed.startsWith('data:image/')) return false;
+  return true;
+}
+
 function replaceImageHrefs(
   svgString: string,
   template: SVGTemplate,
@@ -217,29 +293,23 @@ function replaceImageHrefs(
   let result = svgString;
 
   template.editableImages.forEach(({ id, bind }) => {
-    const creativeValue = (creative as any)[bind];
+    const creativeValue = (creative as Record<string, unknown>)[bind];
+    const cvStr = typeof creativeValue === 'string' ? creativeValue.trim() : '';
     // Use creative value if provided, otherwise use template-specific default (or empty string)
-    const value = creativeValue && creativeValue.trim() !== '' 
-      ? creativeValue 
-      : template.defaultImageUrl || '';
-    
-    console.log(`[SVGTemplateRenderer] Image ${id} -> ${bind} = "${creativeValue}" (using: "${value ? value.substring(0, 50) + '...' : '(empty)'}")`);
+    const value = cvStr || template.defaultImageUrl || '';
+
+    if (!isSafeImageUrl(value)) return;
+    const safeValue = escapeXmlAttr(value);
 
     // Method 1: Simple placeholder replacement (e.g., {{IMAGE_PLACEHOLDER}})
-    // Only replace if the placeholder exists in the SVG
     const placeholderPattern = '{{IMAGE_PLACEHOLDER}}';
     if (result.includes(placeholderPattern)) {
-      result = result.replace(new RegExp(placeholderPattern, 'g'), value);
-      console.log(`[SVGTemplateRenderer] Replaced ${placeholderPattern} with image URL`);
+      result = result.replace(new RegExp(placeholderPattern, 'g'), safeValue);
       return;
     }
 
     // Method 2: ID-based regex replacement (legacy templates)
-    // Only replace if we have a value to use
-    if (!value) {
-      console.log(`[SVGTemplateRenderer] Skipping image replacement for ${id} - no image URL available`);
-      return;
-    }
+    if (!value) return;
 
     // Find image element with this ID and replace href
     // Pattern: <image id="t3-img-a" ... href="OLD_URL" />
@@ -247,9 +317,9 @@ function replaceImageHrefs(
       `(<image[^>]*id="${id}"[^>]*href=")([^"]*)(")`,
       'g'
     );
-    
+
     result = result.replace(imagePattern, (match, opening, oldUrl, closing) => {
-      return `${opening}${value}${closing}`;
+      return `${opening}${safeValue}${closing}`;
     });
 
     // Also support xlink:href
@@ -257,13 +327,45 @@ function replaceImageHrefs(
       `(<image[^>]*id="${id}"[^>]*xlink:href=")([^"]*)(")`,
       'g'
     );
-    
+
     result = result.replace(xlinkPattern, (match, opening, oldUrl, closing) => {
-      return `${opening}${value}${closing}`;
+      return `${opening}${safeValue}${closing}`;
     });
   });
 
   return result;
+}
+
+/**
+ * When background is an image, inject a semi-transparent scrim rect behind the text area
+ * so headline/description stay readable. Scrim is inserted before the earliest of ALL
+ * editable text (header, description, CTA) so it sits behind every text layer.
+ */
+function injectScrimForImageBackground(
+  svgString: string,
+  template: SVGTemplate,
+  creative: Creative
+): string {
+  const hasImageBackground =
+    (typeof creative.background_image_url === 'string' && creative.background_image_url.trim() !== '') ||
+    (typeof creative.image_a_url === 'string' && creative.image_a_url.trim() !== '') ||
+    (typeof creative.image_b_url === 'string' && creative.image_b_url.trim() !== '');
+  if (!hasImageBackground) return svgString;
+
+  const textIds = template.editableText.map((t) => t.id);
+  if (textIds.length === 0) return svgString;
+
+  let earliest = svgString.length;
+  for (const id of textIds) {
+    const pattern = new RegExp(`<text\\b[^>]*\\bid="${id}"`, 'i');
+    const match = svgString.match(pattern);
+    if (match && match.index !== undefined) earliest = Math.min(earliest, match.index);
+  }
+  if (earliest === svgString.length) return svgString;
+
+  const scrimRect =
+    '<rect x="0" y="15%" width="100%" height="70%" fill="rgba(0,0,0,0.45)" style="pointer-events:none"/>';
+  return svgString.slice(0, earliest) + scrimRect + svgString.slice(earliest);
 }
 
 /**
@@ -286,6 +388,9 @@ export function processTemplate(
 
   // 4. Replace image hrefs
   svg = replaceImageHrefs(svg, template, creative);
+
+  // 5. Scrim behind text when background is image
+  svg = injectScrimForImageBackground(svg, template, creative);
 
   return svg;
 }
@@ -323,12 +428,14 @@ export function SVGTemplateRenderer({
     setProcessedSVG(svg);
     onRendered?.(svg);
     
-    console.log('[SVGTemplateRenderer] Rendered template:', template.id);
-    console.log('[SVGTemplateRenderer] Creative colors:', {
-      cta_bg_color: creative.cta_bg_color,
-      header_color: creative.header_color,
-      cta_text_color: creative.cta_text_color,
-    });
+    if (import.meta.env.DEV) {
+      console.log('[SVGTemplateRenderer] Rendered template:', template.id);
+      console.log('[SVGTemplateRenderer] Creative colors:', {
+        cta_bg_color: creative.cta_bg_color,
+        header_color: creative.header_color,
+        cta_text_color: creative.cta_text_color,
+      });
+    }
   }, [template, creative, onRendered]);
 
   useEffect(() => {
@@ -676,7 +783,7 @@ function InlineTextEditor({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-white rounded-lg shadow-2xl border border-gray-200 p-3">
+      <div className="bg-card rounded-lg shadow-2xl border border-border p-3">
         <div className="flex items-center justify-between mb-2">
           <div
             className="flex items-center gap-2"
@@ -698,39 +805,39 @@ function InlineTextEditor({
             }}
             title="Drag"
           >
-            <span className="text-xs font-semibold text-gray-700">{label}</span>
+            <span className="text-xs font-semibold text-foreground">{label}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowColors((v) => !v)}
-              className="flex items-center justify-center w-7 h-7 rounded border border-gray-200 hover:bg-gray-50"
+              className="flex items-center justify-center w-7 h-7 rounded border border-border hover:bg-muted"
               title="Text color"
             >
-              <Palette className="w-4 h-4 text-gray-700" />
+              <Palette className="w-4 h-4 text-foreground" />
             </button>
             <button
               onClick={handleAIGenerate}
               disabled={isGenerating}
-              className="flex items-center gap-1 px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200 disabled:opacity-50"
+              className="flex items-center gap-1 px-2 py-1 text-xs bg-accent/20 text-foreground rounded hover:bg-accent/30 disabled:opacity-50"
             >
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6zM15.657 5.404a.75.75 0 10-1.06-1.06l-1.061 1.06a.75.75 0 001.06 1.06l1.06-1.06zM6.464 14.596a.75.75 0 10-1.06-1.06l-1.06 1.06a.75.75 0 001.06 1.06l1.06-1.06zM18 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 0118 10zM5 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 015 10zM14.596 15.657a.75.75 0 001.06-1.06l-1.06-1.061a.75.75 0 10-1.06 1.06l1.06 1.06zM5.404 6.464a.75.75 0 001.06-1.06l-1.06-1.06a.75.75 0 10-1.06 1.06l1.06 1.06z" />
               </svg>
-              {isGenerating ? 'Generating...' : 'AI'}
+              {isGenerating ? 'Generating…' : 'AI'}
             </button>
           </div>
         </div>
 
         {showColors && (
-          <div className="mb-2 p-2 bg-gray-50 border border-gray-200 rounded-md space-y-2">
+          <div className="mb-2 p-2 bg-muted border border-border rounded-md space-y-2">
             {uniqueBrandColors.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {uniqueBrandColors.map((c) => (
                   <button
                     key={c}
                     type="button"
-                    className="w-6 h-6 rounded-full border border-gray-300"
+                    className="w-6 h-6 rounded-full border border-border"
                     style={{ backgroundColor: c }}
                     title={c}
                     onClick={() => onColorChange?.(c)}
@@ -747,7 +854,7 @@ function InlineTextEditor({
               />
               <input
                 type="text"
-                className="flex-1 h-8 px-2 border border-gray-300 rounded text-xs font-mono"
+                className="flex-1 h-8 px-2 border border-border rounded text-xs font-mono bg-background"
                 placeholder="#000000"
                 onChange={(e) => onColorChange?.(e.target.value)}
               />
@@ -760,17 +867,17 @@ function InlineTextEditor({
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           onKeyDown={handleKeyDown}
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm resize-none"
+          className="w-full px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-accent text-sm resize-none bg-background"
           rows={3}
           style={{ minWidth: '300px' }}
         />
         
         <div className="flex items-center justify-between mt-2">
-          <span className="text-xs text-gray-500">Enter to save, Esc to cancel</span>
+          <span className="text-xs text-muted-foreground">Enter to save, Esc to cancel</span>
           <div className="flex gap-2">
             <button
               onClick={onCancel}
-              className="px-3 py-1 text-xs text-gray-600 hover:text-gray-800"
+              className="px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
             >
               Cancel
             </button>
@@ -934,7 +1041,9 @@ export async function downloadSVGAsPNG(
 
       output = ensureRootNamespaces(output, usedXlink);
       if (failedUrls.length > 0) {
-        console.warn('[downloadSVGAsPNG] Failed to inline images:', failedUrls);
+        if (import.meta.env.DEV) {
+          console.warn('[downloadSVGAsPNG] Failed to inline images:', failedUrls);
+        }
       }
       return { svg: output, hadFailures, failedUrls };
     };

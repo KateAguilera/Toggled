@@ -55,6 +55,7 @@ import { generateNewClientStarter } from "@/campaigns/generation/generateNewClie
 import type { SocialCopy, Campaign as CampaignV2 } from "@/types/campaign";
 import { getSocialCopyFromCampaign } from "@/utils/socialCopyHelpers";
 import { applyHeroImageToAiHtml } from "@/lib/applyHeroImageToAiHtml";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 import {
   AI_HTML_IFRAME_SANDBOX,
   aiHtmlIsControlledV1Shell,
@@ -96,6 +97,13 @@ import {
 } from "@/lib/creativeFormat";
 import { sanitizeColor } from "@/lib/utils";
 import { ctaTextColorForBackground, ensureContrastRatio } from "@/lib/colorContrast";
+import {
+  resolveStorageDisplayUrl,
+  resolveStorageDisplayUrls,
+  storageUploadResult,
+  toPersistStorageUrl,
+} from "@/lib/storageSignedUrl";
+import { renderToggledCreativeClientHtml } from "@/lib/renderToggledCreativeClient";
 import "@/styles/creativeEditorPage.css";
 
 type Creative = Database['public']['Tables']['creatives']['Row'];
@@ -589,7 +597,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           : prev,
       );
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to save text colour preference';
+      const message = sanitizeUserFacingMessage(
+        err instanceof Error ? err.message : 'Failed to save text colour preference',
+      );
       toast({
         title: 'Could not save colour preference',
         description: message,
@@ -1740,6 +1750,17 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
       applyCreativeData(data, finalCampaign, finalCreatives, brandData || null);
 
+      const [resolvedBg, resolvedA, resolvedB, resolvedBrandImages] = await Promise.all([
+        resolveStorageDisplayUrl(data.background_image_url),
+        resolveStorageDisplayUrl((data as { image_a_url?: string | null }).image_a_url),
+        resolveStorageDisplayUrl((data as { image_b_url?: string | null }).image_b_url),
+        resolveStorageDisplayUrls(loadedBrandImages),
+      ]);
+      if (resolvedBg) setBackgroundImageUrl(resolvedBg);
+      if (resolvedA) setImageAUrl(resolvedA);
+      if (resolvedB) setImageBUrl(resolvedB);
+      if (resolvedBrandImages.length > 0) setBrandDnaImages(resolvedBrandImages);
+
       // Auto-populate images for generic templates if the DB values are null.
       // This covers cases where the edge function didn't assign images at generation
       // time, or for campaigns generated before the image-assignment fix.
@@ -1787,7 +1808,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error loading creative:', error);
       toast({
         title: "Error loading creative",
-        description: error.message || "Failed to load creative",
+        description: sanitizeUserFacingMessage(error.message || "Failed to load creative"),
         variant: "destructive",
       });
     } finally {
@@ -1878,7 +1899,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error saving draft campaign:', error);
       toast({
         title: 'Error creating recipe',
-        description: error.message || 'Failed to create recipe',
+        description: sanitizeUserFacingMessage(error.message || 'Failed to create recipe'),
         variant: 'destructive',
       });
     } finally {
@@ -1942,9 +1963,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         cta_bg_color: isPublicCreative ? publicPrimary : ctaBgColor,
         background_image_url: usePublicRenderer
           ? (needsBeforeAfter ? (creative as any).background_image_url : (publicImage || (creative as any).background_image_url))
-          : (backgroundImageUrl ?? (creative as any).background_image_url ?? null),
-        image_a_url: imageAUrl ?? (creative as any).image_a_url ?? null,
-        image_b_url: imageBUrl ?? (creative as any).image_b_url ?? null,
+          : toPersistStorageUrl(backgroundImageUrl ?? (creative as any).background_image_url ?? null),
+        image_a_url: toPersistStorageUrl(imageAUrl ?? (creative as any).image_a_url ?? null),
+        image_b_url: toPersistStorageUrl(imageBUrl ?? (creative as any).image_b_url ?? null),
         background_variants: updatedVariants,
         show_header: showHeader,
         show_description: showDescription,
@@ -2011,109 +2032,79 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       const regenerateAiPreview = options?.regenerateAiPreview !== false;
       if (regenerateAiPreview && brandSettings && campaign) {
         try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (session) {
-            const idForIndexedCreative = creative?.id ?? creativeId;
-            const postIndexForAi =
-              idForIndexedCreative && campaignCreatives.length > 0
-                ? campaignCreatives.findIndex((c) => c.id === idForIndexedCreative)
-                : -1;
-            const aiPostNumber = postIndexForAi >= 0 ? postIndexForAi + 1 : 1;
-            const rowForLayout =
-              (idForIndexedCreative
-                ? campaignCreatives.find((c) => c.id === idForIndexedCreative)
-                : null) ?? creative;
-            const layoutTypeForAi =
-              typeof rowForLayout?.layout_type === 'string'
-                ? rowForLayout.layout_type.trim() || undefined
-                : undefined;
-            const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
-            const res = await fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${session.access_token}`,
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                brandProfile: {
-                  name: brandSettings.business_name ?? brandSettings.brand_name,
-                  primary_color: brandSettings.primary_colour ?? undefined,
-                  secondary_color: brandSettings.secondary_colour ?? undefined,
-                  accent_color: brandSettings.primary_colour ?? undefined,
-                  font_preference: brandSettings.font_family ?? undefined,
-                  brand_vibe:
-                    brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
-                  tone: brandSettings.tone ?? undefined,
-                  logo_url: brandSettings.logo_url ?? undefined,
-                  instagram_handle: brandSettings.instagram_handle ?? undefined,
-                  ...(typeof brandSettings.preferred_on_image_text_colour === 'string' &&
-                  brandSettings.preferred_on_image_text_colour.trim()
-                    ? { text_color: brandSettings.preferred_on_image_text_colour.trim() }
-                    : {}),
-                },
-                campaignData: {
-                  campaign_name: campaign.title,
-                  campaign_type: campaign.campaign_type ?? undefined,
-                  headline: headerText,
-                  subheading: descriptionText,
-                  cta_text: ctaText,
-                },
-                postNumber: aiPostNumber,
-                workspaceId: currentWorkspace?.id,
-                layout_type: layoutTypeForAi,
-                creative_direction:
-                  typeof campaign?.creative_direction === 'string'
-                    ? campaign.creative_direction.trim() || undefined
-                    : undefined,
-                campaignPresetId: (campaign as { preset_id?: string | null })?.preset_id ?? undefined,
-                offerDetails: (campaign as { offer_details?: string | null })?.offer_details ?? undefined,
-              }),
-            });
-            if (!res.ok) {
-              let bodyText = '';
-              let extractedMessage = `HTTP ${res.status} ${res.statusText}`;
-              try {
-                bodyText = await res.text();
-                if (bodyText) {
-                  const parsed = JSON.parse(bodyText) as { error?: string; message?: string };
-                  extractedMessage =
-                    typeof parsed.error === 'string'
-                      ? parsed.error
-                      : typeof parsed.message === 'string'
-                        ? parsed.message
-                        : bodyText.slice(0, 240);
-                }
-              } catch {
-                // Keep fallback HTTP message.
-              }
-              console.warn('[CreativeEditor] generate-creative-ai non-2xx after save:', {
-                status: res.status,
-                statusText: res.statusText,
-                extractedMessage,
-                bodyPreview: bodyText.slice(0, 1200),
-              });
-              toast({
-                title: "AI preview refresh failed",
-                description: extractedMessage,
-                variant: "destructive",
-              });
-              return;
-            }
+          const idForIndexedCreative = creative?.id ?? creativeId;
+          const postIndexForAi =
+            idForIndexedCreative && campaignCreatives.length > 0
+              ? campaignCreatives.findIndex((c) => c.id === idForIndexedCreative)
+              : -1;
+          const aiPostNumber = postIndexForAi >= 0 ? postIndexForAi + 1 : 1;
+          const rowForLayout =
+            (idForIndexedCreative
+              ? campaignCreatives.find((c) => c.id === idForIndexedCreative)
+              : null) ?? creative;
+          const layoutTypeForAi =
+            typeof rowForLayout?.layout_type === 'string'
+              ? rowForLayout.layout_type.trim() || undefined
+              : undefined;
 
-            const data = await res.json();
-            if (data.success && typeof data.html === 'string') {
-              const nextAiHtml = usePublicRenderer
-                ? data.html
-                : applyHeroImageToAiHtml(data.html, heroUrlForAiMerge);
-              await supabase
-                .from('creatives')
-                .update({ ai_html: nextAiHtml })
-                .eq('id', creativeId)
-                .eq('campaign_id', campaign.id);
-            }
+          const data = await callEdgeFunction<{
+            success?: boolean;
+            html?: string;
+            error?: string;
+          }>('generate-creative-ai', {
+            brandProfile: {
+              name: brandSettings.business_name ?? brandSettings.brand_name,
+              primary_color: brandSettings.primary_colour ?? undefined,
+              secondary_color: brandSettings.secondary_colour ?? undefined,
+              accent_color: brandSettings.primary_colour ?? undefined,
+              font_preference: brandSettings.font_family ?? undefined,
+              brand_vibe:
+                brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+              tone: brandSettings.tone ?? undefined,
+              logo_url: brandSettings.logo_url ?? undefined,
+              instagram_handle: brandSettings.instagram_handle ?? undefined,
+              ...(typeof brandSettings.preferred_on_image_text_colour === 'string' &&
+              brandSettings.preferred_on_image_text_colour.trim()
+                ? { text_color: brandSettings.preferred_on_image_text_colour.trim() }
+                : {}),
+            },
+            campaignData: {
+              campaign_name: campaign.title,
+              campaign_type: campaign.campaign_type ?? undefined,
+              headline: headerText,
+              subheading: descriptionText,
+              cta_text: ctaText,
+            },
+            postNumber: aiPostNumber,
+            workspaceId: currentWorkspace?.id,
+            layout_type: layoutTypeForAi,
+            creative_direction:
+              typeof campaign?.creative_direction === 'string'
+                ? campaign.creative_direction.trim() || undefined
+                : undefined,
+            campaignPresetId: (campaign as { preset_id?: string | null })?.preset_id ?? undefined,
+            offerDetails: (campaign as { offer_details?: string | null })?.offer_details ?? undefined,
+          });
+
+          if (data.success && typeof data.html === 'string') {
+            const nextAiHtml = usePublicRenderer
+              ? data.html
+              : applyHeroImageToAiHtml(data.html, heroUrlForAiMerge);
+            await supabase
+              .from('creatives')
+              .update({ ai_html: nextAiHtml })
+              .eq('id', creativeId)
+              .eq('campaign_id', campaign.id);
           }
         } catch (err: unknown) {
+          const extractedMessage =
+            err instanceof Error ? err.message : 'Preview refresh failed';
           console.warn('[CreativeEditor] generate-creative-ai failed after save:', err);
+          toast({
+            title: "Preview refresh failed",
+            description: sanitizeUserFacingMessage(extractedMessage),
+            variant: "destructive",
+          });
         }
       }
 
@@ -2133,7 +2124,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error saving:', error);
       toast({
         title: "Error saving",
-        description: error.message || "Failed to save",
+        description: sanitizeUserFacingMessage(error.message || "Failed to save"),
         variant: "destructive",
       });
     } finally {
@@ -2167,7 +2158,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       await loadCreative();
       toast({ title: "Layout updated", description: "Template applied to this creative." });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Could not update layout";
+      const message = sanitizeUserFacingMessage(
+        err instanceof Error ? err.message : "Could not update layout",
+      );
       toast({ title: "Layout update failed", description: message, variant: "destructive" });
     }
   };
@@ -2246,22 +2239,21 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         (typeof brandSettings?.brand_name === "string" ? brandSettings.brand_name.trim() : "") ||
         "Brand";
 
-      const { data, error } = await supabase.functions.invoke<{ html?: string }>("render-toggled-creative", {
-        body: {
-          workspaceId: currentWorkspace.id,
-          toggled_layout_id: nextLayout,
-          toggled_theme_id: markers.theme,
-          toggled_fields: rebuiltFields,
-          instagram_handle: brandSettings?.instagram_handle ?? null,
-          business_name: businessName,
-        },
+      const { width, height } = cepCanvasDimensions;
+      const html = renderToggledCreativeClientHtml({
+        layoutId: nextLayout,
+        themeId: markers.theme,
+        fields: rebuiltFields,
+        businessName,
+        width,
+        height,
       });
 
-      if (error || !data?.html) {
-        throw new Error(error?.message ?? "Failed to render layout preview");
+      if (!html.trim()) {
+        throw new Error("Failed to render layout preview");
       }
 
-      setToggledSsrRaw(data.html);
+      setToggledSsrRaw(html);
       const updatedAt = new Date().toISOString();
       setCreative((prev) =>
         prev
@@ -2271,7 +2263,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
               toggled_theme_id: markers.theme,
               layout_type: slug,
               toggled_fields: rebuiltFields as Creative["toggled_fields"],
-              ai_html: data.html,
+              ai_html: html,
               updated_at: updatedAt,
             }
           : prev,
@@ -2284,7 +2276,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           toggled_theme_id: markers.theme,
           layout_type: slug,
           toggled_fields: rebuiltFields,
-          ai_html: data.html,
+          ai_html: html,
           updated_at: updatedAt,
         } as Record<string, unknown>)
         .eq("id", creativeId)
@@ -2293,7 +2285,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       if (updateError) throw updateError;
     } catch (err: unknown) {
       setCreative(prevCreative);
-      const message = err instanceof Error ? err.message : "Could not switch layout";
+      const message = sanitizeUserFacingMessage(
+        err instanceof Error ? err.message : "Could not switch layout",
+      );
       toast({ title: "Layout switch failed", description: message, variant: "destructive" });
     } finally {
       setLayoutSwitchBusy(false);
@@ -2421,12 +2415,8 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
 
       if (uploadError) throw uploadError;
 
-      const { data: publicUrlData } = supabase.storage
-        .from('generated-content')
-        .getPublicUrl(filename);
-
-      const imageUrl = publicUrlData.publicUrl;
-      handleBackgroundImageSelect(imageUrl, needsBeforeAfter ? 'before' : 'main');
+      const { displayUrl } = await storageUploadResult('generated-content', filename);
+      handleBackgroundImageSelect(displayUrl, needsBeforeAfter ? 'before' : 'main');
 
       // Also add this upload to Brand DNA (brand_assets.images) by copying into the brand-assets bucket.
       // Non-blocking: if this fails, the user upload still succeeds.
@@ -2539,7 +2529,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('[CreativeEditor] Upload failed', error);
       toast({
         title: "Upload failed",
-        description: error?.message || "Could not upload image",
+        description: sanitizeUserFacingMessage(error?.message || "Could not upload image"),
         variant: "destructive",
       });
     } finally {
@@ -2565,33 +2555,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       
       toast({
         title: "Rewriting with brand voice",
-        description: "AI is personalizing your text...",
+        description: "Personalizing your text...",
       });
 
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
+      const result = await callEdgeFunction<{ creative: typeof creative }>('rewrite-creative-text', {
+        workspaceId: currentWorkspace.id,
+        creativeId: creativeId,
+      });
 
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/rewrite-creative-text`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            workspaceId: currentWorkspace.id,
-            creativeId: creativeId,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to rewrite text");
-      }
-
-      const result = await response.json();
       const updatedCreative = result.creative;
 
       // Update local state with rewritten text
@@ -2611,7 +2582,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error rewriting text:', error);
       toast({
         title: "Error rewriting text",
-        description: error.message || "Failed to rewrite text",
+        description: sanitizeUserFacingMessage(error.message || "Failed to rewrite text"),
         variant: "destructive",
       });
     } finally {
@@ -2625,31 +2596,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     
     setGeneratingText(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
-
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/enhance-text`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            creativeId: creative.id,
-            fieldType: 'text',
-            industry: campaign?.industry || 'general',
-          }),
-        }
-      );
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to generate text');
-      }
-      
-      const { creative: updated } = await response.json();
+      const { creative: updated } = await callEdgeFunction<{ creative: typeof creative }>('enhance-text', {
+        creativeId: creative.id,
+        fieldType: 'text',
+        industry: campaign?.industry || 'general',
+      });
       
       // Update local state
       setCreative(updated);
@@ -2659,13 +2610,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       
       toast({ 
         title: "Success", 
-        description: "Text regenerated with AI" 
+        description: "Text regenerated" 
       });
     } catch (error: any) {
       console.error('Error generating text:', error);
       toast({ 
         title: "Error", 
-        description: error.message || 'Failed to generate text', 
+        description: sanitizeUserFacingMessage(error.message || 'Failed to generate text'), 
         variant: "destructive" 
       });
     } finally {
@@ -2679,42 +2630,25 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     
     setGeneratingImage(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
-
       toast({
         title: "Generating image",
         description: "This may take 30-60 seconds...",
       });
 
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/regenerate-creative-background`,
+      const { creative: updated } = await callEdgeFunction<{ creative: typeof creative }>(
+        'regenerate-creative-background',
         {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            creativeId: creative.id,
-            industry: campaign?.industry || 'general',
-          }),
-        }
+          creativeId: creative.id,
+          industry: campaign?.industry || 'general',
+        },
       );
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to generate image');
-      }
-      
-      const { creative: updated } = await response.json();
       
       // Update local state
       setCreative(updated);
       
       toast({ 
         title: "Success", 
-        description: "Image generated with AI" 
+        description: "Image generated" 
       });
       
       // Reload to ensure image is displayed
@@ -2723,7 +2657,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error generating image:', error);
       toast({ 
         title: "Error", 
-        description: error.message || 'Failed to generate image', 
+        description: sanitizeUserFacingMessage(error.message || 'Failed to generate image'), 
         variant: "destructive" 
       });
     } finally {
@@ -2943,7 +2877,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error resetting creative:', error);
       toast({
         title: "Error resetting",
-        description: error.message || "Failed to reset creative",
+        description: sanitizeUserFacingMessage(error.message || "Failed to reset creative"),
         variant: "destructive",
       });
     } finally {
@@ -2960,7 +2894,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         description: "Rendering SVG to PNG...",
       });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Could not export creative";
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "Could not export creative",
+      );
       toast({
         title: "Export failed",
         description: message,
@@ -3020,7 +2956,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         });
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Could not export PNG";
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "Could not export PNG",
+      );
       toast({ title: "Export failed", description: message, variant: "destructive" });
     } finally {
       setExportingAiPng(false);
@@ -3081,8 +3019,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         completed += 1;
         onProgress(completed);
       } catch (error: unknown) {
-        const message =
-          error instanceof Error ? error.message : "Could not export PNG";
+        const message = sanitizeUserFacingMessage(
+          error instanceof Error ? error.message : "Could not export PNG",
+        );
         toast({
           title: `Export failed for post ${id.slice(0, 8)}`,
           description: message,
@@ -3160,7 +3099,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       else if (bind === 'description_text') setDescriptionText(value);
       else if (bind === 'cta_text') setCtaText(value);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to save text';
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : 'Failed to save text',
+      );
       toast({
         title: 'Error saving text',
         description: message,
@@ -3190,7 +3131,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         layer_style_overrides: merged as Creative['layer_style_overrides'],
       } as Creative);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to save color';
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : 'Failed to save color',
+      );
       toast({
         title: 'Error saving color',
         description: message,
@@ -3255,7 +3198,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       console.error('Error saving text:', error);
       toast({
         title: "Error saving text",
-        description: error.message || "Failed to save text",
+        description: sanitizeUserFacingMessage(error.message || "Failed to save text"),
         variant: "destructive",
       });
     }
@@ -3306,7 +3249,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
           layer_style_overrides: merged as Creative['layer_style_overrides'],
         } as Creative);
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : 'Failed to save color';
+        const message = sanitizeUserFacingMessage(
+          error instanceof Error ? error.message : 'Failed to save color',
+        );
         toast({
           title: 'Error saving color',
           description: message,
@@ -3354,7 +3299,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         console.log(`[CreativeEditor] Updated ${dbField} via inline editor (${textId}) to:`, colorToPersist);
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to save text color';
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : 'Failed to save text color',
+      );
       console.error('Error saving text color:', error);
       toast({
         title: "Error saving color",
@@ -3423,9 +3370,11 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       return result.text || normalized;
     } catch (error: unknown) {
       console.error('Inline AI rewrite error:', error);
-      const msg = error instanceof Error ? error.message : 'Please try again';
+      const msg = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : 'Please try again',
+      );
       toast({
-        title: "AI rewrite failed",
+        title: "Rewrite failed",
         description: msg,
         variant: "destructive",
       });
@@ -3804,7 +3753,9 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
       }
     } catch (error: unknown) {
       console.error('AI enhancement error:', error);
-      const message = error instanceof Error ? error.message : "Failed to enhance text";
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "Failed to enhance text",
+      );
       toast({
         title: "Error",
         description: message,
@@ -5298,7 +5249,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           ) : (
                             <>
                               <Sparkles className="h-3.5 w-3.5" />
-                              Rewrite text with AI
+                              Rewrite text
                             </>
                           )}
                         </Button>
@@ -5318,7 +5269,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                           ) : (
                             <>
                               <Wand2 className="h-3.5 w-3.5" />
-                              Generate image with AI
+                              Generate image
                             </>
                           )}
                         </Button>

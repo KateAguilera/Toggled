@@ -80,6 +80,19 @@ Troubleshooting connectivity:
   ```
 - A successful OPTIONS call should return status 200. If it fails, recheck `VITE_SUPABASE_URL`, your network access to Supabase, and that the edge functions are deployed.
 
+## Deploying to Vercel
+
+1. Set **Environment Variables** in Vercel (Production + Preview):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+2. Redeploy after adding env vars (Vite bakes them in at build time).
+3. Edge function calls use same-origin `/functions/v1/*` via [`vercel.json`](vercel.json) — no browser CORS setup required for generation flows.
+4. Set **`APP_URL`** on Supabase for OAuth callbacks and Stripe redirects:
+   ```bash
+   npx supabase secrets set APP_URL=https://your-app.vercel.app
+   ```
+   Use your exact Vercel origin (no trailing slash). Update when you add a custom domain.
+
 ## How can I deploy this project?
 
 Simply open [Lovable](https://lovable.dev/projects/dfbe1f6a-b8b9-4ff2-819f-aec017af9823) and click on Share -> Publish.

@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { callEdgeFunction } from "@/actions/edgeFunctions";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Sparkles, Check } from "lucide-react";
 import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
@@ -50,31 +50,11 @@ export function AIRewriteDialog({
       setVariations([]);
       setSelectedIndex(null);
 
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
-
-      const response = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/rewrite-creative-text`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session.access_token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            workspaceId,
-            currentText,
-            textType,
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to generate variations');
-      }
-
-      const result = await response.json();
+      const result = await callEdgeFunction<{ variations?: Variation[] }>('rewrite-creative-text', {
+        workspaceId,
+        currentText,
+        textType,
+      });
       setVariations(result.variations || []);
 
     } catch (error: unknown) {
@@ -115,10 +95,10 @@ export function AIRewriteDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
-            AI Rewrite - {textTypeLabel}
+            Rewrite — {textTypeLabel}
           </DialogTitle>
           <DialogDescription>
-            Choose from AI-generated alternatives that match your brand voice
+            Choose from brand-aligned alternatives that match your voice
           </DialogDescription>
         </DialogHeader>
 

@@ -4,11 +4,9 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 const IS_DEV = import.meta.env.DEV;
-// In local development we proxy `/functions/v1/*` via Vite (see `vite.config.ts`)
-// to avoid CORS issues when calling remote edge functions from localhost.
-const EDGE_FUNCTION_BASE = IS_DEV
-  ? "/functions/v1"
-  : (SUPABASE_URL ? `${SUPABASE_URL}/functions/v1` : null);
+// Same-origin `/functions/v1/*` in all environments: Vite dev proxy (vite.config.ts)
+// and Vercel rewrites (vercel.json) forward to Supabase without browser CORS.
+export const EDGE_FUNCTION_BASE = "/functions/v1";
 
 const ERROR_MESSAGES = {
   missingEnv: "Supabase URL is not configured. Please set VITE_SUPABASE_URL.",
@@ -33,7 +31,7 @@ async function getAccessToken() {
 }
 
 export async function callEdgeFunction<TResponse>(functionName: string, body: unknown) {
-  if (!EDGE_FUNCTION_BASE) {
+  if (!SUPABASE_URL) {
     throw new Error(ERROR_MESSAGES.missingEnv);
   }
 
@@ -122,7 +120,7 @@ export async function createBillingPortalSession(): Promise<{ url: string }> {
 }
 
 export async function testEdgeFunctionConnection(functionName: string) {
-  if (!EDGE_FUNCTION_BASE) {
+  if (!SUPABASE_URL) {
     throw new Error(ERROR_MESSAGES.missingEnv);
   }
 

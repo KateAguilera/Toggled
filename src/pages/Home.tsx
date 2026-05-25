@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
+import { useFirstRunTour } from "@/contexts/FirstRunTourContext";
 import { useWorkspaceRouteSync } from "@/hooks/useWorkspaceRouteSync";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -22,6 +23,9 @@ import { resolveVisualWorld, getPreviewImageForCampaign, getLayoutStyleForCampai
 import { splitTitleTwoLines } from "@/lib/splitTitleTwoLines";
 import { PhoneMockupScreen } from "@/components/phoneMockup/PhoneMockupScreen";
 import { buildCampaignEditorPath } from "@/lib/campaignEditorNavigation";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
+import { callEdgeFunction } from "@/actions/edgeFunctions";
+import { resolveStorageDisplayUrl } from "@/lib/storageSignedUrl";
 import type { Json } from "@/integrations/supabase/types";
 import { GenerationProgress, type GenerationStep } from "@/components/GenerationProgress";
 import { useGenerateCustomPostFromIdea, type CustomPostPhase } from "@/hooks/useGenerateCustomPostFromIdea";
@@ -30,14 +34,14 @@ import "@/styles/campaignsHome.css";
 const HOME_GENERATION_STEPS: GenerationStep[] = [
   { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
   { label: "Choosing the best layouts…", sublabel: "Picking templates for your recipe" },
-  { label: "Generating your content…", sublabel: "Building creatives with AI" },
+  { label: "Generating your content…", sublabel: "Building your on-brand creatives" },
   { label: "Almost ready…", sublabel: "Saving your recipe" },
 ];
 
 const AI_IDEA_GENERATION_STEPS: GenerationStep[] = [
   { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
   { label: "Choosing the best layouts…", sublabel: "Matching your idea to the right template" },
-  { label: "Generating your creative…", sublabel: "Building the finished design with AI" },
+  { label: "Generating your creative…", sublabel: "Building the finished design" },
   { label: "Almost ready…", sublabel: "Saving and opening the editor" },
 ];
 
@@ -215,6 +219,8 @@ export default function Home() {
   useWorkspaceRouteSync(workspaceId);
   const { toast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { setHomeReady, armTourFromOnboarding } = useFirstRunTour();
 
   const [generating, setGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState(0);
@@ -264,6 +270,21 @@ export default function Home() {
   useEffect(() => {
     loadCampaignDefinitions();
   }, []);
+
+  useEffect(() => {
+    const state = location.state as { showFirstRunTour?: boolean } | null;
+    if (state?.showFirstRunTour && wsId) {
+      armTourFromOnboarding(wsId);
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location.state, location.pathname, wsId, armTourFromOnboarding, navigate]);
+
+  useEffect(() => {
+    const ready =
+      Boolean(wsId) && !loadingCampaigns && !loadingDefinitions && campaignDefinitions.length > 0;
+    setHomeReady(ready);
+    return () => setHomeReady(false);
+  }, [wsId, loadingCampaigns, loadingDefinitions, campaignDefinitions.length, setHomeReady]);
 
   useEffect(() => {
     if (!wsId) return;
@@ -344,6 +365,14 @@ export default function Home() {
     () => campaignDefinitions.filter((d) => isCampaignDefinitionUpcoming(d.active_window)),
     [campaignDefinitions],
   );
+
+  const firstCreateDefId = useMemo(() => {
+    for (const { category } of CREATE_CATEGORY_SECTIONS) {
+      const defs = definitionsToCreateByCategory[category];
+      if (defs.length > 0) return defs[0]!.id;
+    }
+    return null;
+  }, [definitionsToCreateByCategory]);
 
   const hero = useMemo(() => {
     const seasonalTitle = getMonthlySeasonalTitle();
@@ -475,6 +504,15 @@ export default function Home() {
           }
           countMap[cid] = (countMap[cid] ?? 0) + 1;
         }
+
+        const resolvedEntries = await Promise.all(
+          Object.entries(thumbnailMap).map(async ([cid, url]) => {
+            if (!url) return [cid, null] as const;
+            const resolved = await resolveStorageDisplayUrl(url);
+            return [cid, resolved] as const;
+          }),
+        );
+        thumbnailMap = Object.fromEntries(resolvedEntries);
       }
 
       const enriched = campaignList.map((campaign) => ({
@@ -499,7 +537,9 @@ export default function Home() {
       const definitions = await fetchCampaignDefinitions();
       setCampaignDefinitions(definitions);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Failed to load recipe presets";
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "Failed to load recipe presets",
+      );
       toast({
         title: "Could not load recipe presets",
         description: message,
@@ -536,43 +576,35 @@ export default function Home() {
 
       setGenerationStep(1);
 
-      const baseUrl = import.meta.env.DEV ? "" : import.meta.env.VITE_SUPABASE_URL;
-      const authHeaders = {
-        Authorization: `Bearer ${session.access_token}`,
-        "Content-Type": "application/json",
+      type GenerateCampaignResult = {
+        campaign: { id: string; title: string; campaign_type?: string | null; preset_id?: string | null };
+        creatives?: Array<{
+          id: string;
+          header_text: string | null;
+          description_text: string | null;
+          cta_text: string | null;
+          layout_type?: string | null;
+          background_image_url?: string | null;
+          image_a_url?: string | null;
+          image_b_url?: string | null;
+        }>;
+        creative_direction?: string;
       };
 
-      let response: Response;
+      let result: GenerateCampaignResult;
       try {
-        response = await fetch(`${baseUrl}/functions/v1/generate-campaign`, {
-          method: "POST",
-          headers: authHeaders,
-          body: JSON.stringify({
-            workspaceId: currentWorkspace.id,
-            type: "preset",
-            presetId,
-            offerDetails: offerDetails.trim() || undefined,
-            industry: "general",
-            templatesVersion: "v1",
-          }),
+        result = await callEdgeFunction<GenerateCampaignResult>("generate-campaign", {
+          workspaceId: currentWorkspace.id,
+          type: "preset",
+          presetId,
+          offerDetails: offerDetails.trim() || undefined,
+          industry: "general",
+          templatesVersion: "v1",
         });
       } catch (fetchError: unknown) {
         const msg = fetchError instanceof Error ? fetchError.message : "Failed to connect to server";
         throw new Error(`Network error: ${msg}`);
       }
-
-      if (!response.ok) {
-        let errorData: { error?: string; message?: string } = { error: "Unknown error" };
-        try {
-          const text = await response.text();
-          errorData = JSON.parse(text) as { error?: string; message?: string };
-        } catch {
-          // ignore
-        }
-        throw new Error(errorData.error || errorData.message || `HTTP ${response.status}: ${response.statusText}`);
-      }
-
-      const result = await response.json();
 
       setGenerationStep(2);
 
@@ -667,48 +699,19 @@ export default function Home() {
           requestBody.style_profile = styleProfileOverride;
         }
 
-        const res = await fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
-          method: "POST",
-          headers: authHeaders,
-          body: JSON.stringify(requestBody),
-        });
-
-        if (!res.ok) {
-          let bodyText = "";
-          let parsedErrorMessage = "";
-          try {
-            bodyText = await res.text();
-            if (bodyText) {
-              const parsed = JSON.parse(bodyText) as { error?: string; message?: string };
-              parsedErrorMessage =
-                typeof parsed.error === "string"
-                  ? parsed.error
-                  : typeof parsed.message === "string"
-                    ? parsed.message
-                    : "";
-            }
-          } catch (readErr: unknown) {
-            console.error("[handleGenerate] generate-creative-ai: could not read error body", {
-              index,
-              creativeId: creative.id,
-              readErr,
-            });
-          }
+        try {
+          return await callEdgeFunction<GenerateCreativeAiResponse>("generate-creative-ai", requestBody);
+        } catch (err: unknown) {
           const extractedMessage =
-            parsedErrorMessage || bodyText.slice(0, 240) || `HTTP ${res.status} ${res.statusText}`;
+            err instanceof Error ? err.message : "Failed to generate creative preview";
           if (!firstAiError) firstAiError = extractedMessage;
           console.error("[handleGenerate] generate-creative-ai fetch failed", {
             index,
             creativeId: creative.id,
-            status: res.status,
-            statusText: res.statusText,
-            bodyPreview: bodyText.slice(0, 1500),
             extractedMessage,
           });
           return null;
         }
-
-        return (await res.json()) as GenerateCreativeAiResponse;
       };
 
       const applyAiResult = (
@@ -767,10 +770,10 @@ export default function Home() {
             "[handleGenerate] creativeHtmlMap is empty — ai_html will not be written for any creative (check fetch errors and response shape above).",
           );
           toast({
-            title: "AI previews unavailable",
+            title: "Previews unavailable",
             description: firstAiError
-              ? `Recipe created, but AI previews failed: ${firstAiError}`
-              : "Recipe was created but AI HTML previews could not be generated. Open a creative and save to retry, or check the browser network tab for generate-creative-ai errors.",
+              ? `Recipe created, but previews failed: ${sanitizeUserFacingMessage(firstAiError)}`
+              : "Recipe was created but layout previews could not be generated. Open a creative and save to retry.",
             variant: "destructive",
           });
         }
@@ -822,7 +825,9 @@ export default function Home() {
         navigate(`/workspaces/${currentWorkspace.id}/home`);
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Failed to generate recipe";
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "Failed to generate recipe",
+      );
       toast({
         title: "Generation failed",
         description: message,
@@ -959,11 +964,13 @@ export default function Home() {
     const windowOrRange = range || formatActiveWindowLabel(def.active_window);
     const row = def.category === "seasonal" ? "seasonal" : "newDrops";
     const postCount = def.creatives?.length ?? 0;
+    const isFirstCreateCard = def.id === firstCreateDefId;
 
     return (
       <div
         key={`create-${def.id}`}
         className="ch-card"
+        {...(isFirstCreateCard ? { "data-tour": "home-first-card" } : {})}
         onClick={() => {
           if (!generating) void handleGenerate(def.id);
         }}
@@ -1078,7 +1085,7 @@ export default function Home() {
             <div className="ch-main-column mx-auto flex w-full min-w-0 max-w-[1200px] flex-col px-5 sm:px-7">
             <div className="campaigns-home-shell">
           <div className="ch-scroll">
-            <div className="ch-hero">
+            <div className="ch-hero" data-tour="home-hero">
               <div className="ch-hero-left">
                 <div className="ch-hero-eyebrow">this season</div>
                 <h1 className="ch-hero-title">
@@ -1096,6 +1103,7 @@ export default function Home() {
                 <button
                   type="button"
                   className="ch-hero-btn"
+                  data-tour="home-hero-cta"
                   onClick={() => void onHeroCta()}
                   disabled={
                     generating ||
@@ -1185,11 +1193,12 @@ export default function Home() {
             <div className="campaigns-home">
               <form
                 className="ch-float-bar"
+                data-tour="home-float-bar"
                 onSubmit={(e) => {
                   e.preventDefault();
                   submitAiBar();
                 }}
-                aria-label="Quick AI content idea"
+                aria-label="Quick create idea"
               >
                 <div className="ch-bar-icon" aria-hidden>
                   <Sparkles className="h-3.5 w-3.5" strokeWidth={2.25} />

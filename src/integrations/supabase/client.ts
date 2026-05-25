@@ -13,20 +13,31 @@ if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
 }
 
 /**
- * In development, rewrite Supabase edge-function URLs to relative paths so they
- * go through Vite's dev-server proxy (configured in vite.config.ts).  This
- * avoids all CORS issues for /functions/v1/* calls while leaving auth, REST,
- * storage, and realtime requests untouched (they go directly to Supabase).
+ * Rewrite Supabase edge-function URLs to same-origin `/functions/v1/*` paths.
+ * Vite dev proxy (vite.config.ts) and Vercel rewrites (vercel.json) forward
+ * these to Supabase server-side, avoiding browser CORS. Auth, REST, storage,
+ * and realtime requests are unchanged (they still go directly to Supabase).
  */
-const devProxyFetch: typeof fetch = (input, init) => {
-  if (typeof input === 'string' && input.includes('/functions/v1/')) {
+const edgeFunctionProxyFetch: typeof fetch = (input, init) => {
+  const rewriteIfEdgeFunction = (urlString: string) => {
+    if (!urlString.includes('/functions/v1/')) return null;
     try {
-      const url = new URL(input);
-      // Strip origin, keep path + query → hits Vite proxy instead
+      const url = new URL(urlString, typeof window !== 'undefined' ? window.location.origin : undefined);
       return fetch(url.pathname + url.search, init);
     } catch {
-      // not a valid absolute URL — pass through unchanged
+      if (urlString.startsWith('/functions/v1/')) {
+        return fetch(urlString, init);
+      }
+      return null;
     }
+  };
+
+  if (typeof input === 'string') {
+    const rewritten = rewriteIfEdgeFunction(input);
+    if (rewritten) return rewritten;
+  } else if (input instanceof Request && input.url.includes('/functions/v1/')) {
+    const rewritten = rewriteIfEdgeFunction(input.url);
+    if (rewritten) return rewritten;
   }
   return fetch(input, init);
 };
@@ -41,7 +52,6 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     autoRefreshToken: true,
   },
   global: {
-    // In dev mode, route edge-function calls through the Vite proxy
-    fetch: import.meta.env.DEV ? devProxyFetch : undefined,
+    fetch: edgeFunctionProxyFetch,
   },
 });

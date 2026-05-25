@@ -12,24 +12,18 @@ CREATE TABLE IF NOT EXISTS public.generated_creatives (
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
-
 CREATE INDEX IF NOT EXISTS idx_generated_creatives_workspace ON public.generated_creatives(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_generated_creatives_created ON public.generated_creatives(created_at DESC);
-
 ALTER TABLE public.generated_creatives ENABLE ROW LEVEL SECURITY;
-
 CREATE POLICY "Users can view their workspace creatives"
   ON public.generated_creatives FOR SELECT
   USING (EXISTS (SELECT 1 FROM public.workspaces WHERE workspaces.id = generated_creatives.workspace_id AND workspaces.owner_id = auth.uid()));
-
 CREATE POLICY "Users can insert their workspace creatives"
   ON public.generated_creatives FOR INSERT
   WITH CHECK (EXISTS (SELECT 1 FROM public.workspaces WHERE workspaces.id = generated_creatives.workspace_id AND workspaces.owner_id = auth.uid()));
-
 CREATE POLICY "Users can update their workspace creatives"
   ON public.generated_creatives FOR UPDATE
   USING (EXISTS (SELECT 1 FROM public.workspaces WHERE workspaces.id = generated_creatives.workspace_id AND workspaces.owner_id = auth.uid()));
-
 CREATE POLICY "Users can delete their workspace creatives"
   ON public.generated_creatives FOR DELETE
   USING (EXISTS (SELECT 1 FROM public.workspaces WHERE workspaces.id = generated_creatives.workspace_id AND workspaces.owner_id = auth.uid()));

@@ -1,50 +1,52 @@
-import { ReactNode, useState } from "react";
-import { SidebarProvider, SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
-import { WorkspaceSidebar } from "@/components/WorkspaceSidebar";
-import { CreateWorkspaceModal } from "@/components/CreateWorkspaceModal";
-import { Separator } from "@/components/ui/separator";
+import { ReactNode } from "react";
+import { SidebarProvider, SidebarInset } from "@/components/ui/sidebar";
+import { WorkspaceChromeNav } from "@/components/WorkspaceChromeNav";
 
 interface AppLayoutProps {
   children: ReactNode;
+  /** Pass null to hide the top bar (e.g. full-screen creative editor). Omit for workspace chrome nav. */
   header?: ReactNode | null;
-  sidebarCollapsible?: "none" | "offcanvas" | "icon";
   sidebarDefaultOpen?: boolean;
   sidebarUseCookie?: boolean;
+  /** When false, main content is full-bleed (no p-6) for pages that manage their own padding. */
+  mainPadding?: boolean;
 }
 
-export function AppLayout({ children, header, sidebarCollapsible = "none", sidebarDefaultOpen = true, sidebarUseCookie = true }: AppLayoutProps) {
-  const [createModalOpen, setCreateModalOpen] = useState(false);
-
+export function AppLayout({
+  children,
+  header,
+  sidebarDefaultOpen = false,
+  sidebarUseCookie = false,
+  mainPadding = true,
+}: AppLayoutProps) {
   return (
-    <SidebarProvider defaultOpen={sidebarDefaultOpen} useCookie={sidebarUseCookie}>
-      <WorkspaceSidebar
-        onCreateWorkspace={() => setCreateModalOpen(true)}
-        collapsible={sidebarCollapsible}
-      />
-      <SidebarInset>
+    <SidebarProvider defaultOpen={sidebarDefaultOpen} useCookie={sidebarUseCookie} className="min-w-0 h-svh max-h-svh overflow-hidden">
+      <SidebarInset className="flex h-full min-h-0 w-full min-w-0 max-w-none flex-col overflow-hidden">
         {header !== null && (
-          <header className="sticky top-0 z-10">
-            {header ?? (
-              <div className="flex h-14 items-center gap-3 border-b border-border/70 bg-card/90 px-4 shadow-sm backdrop-blur lg:h-[60px]">
-                <SidebarTrigger className="-ml-1 rounded-[12px] border border-border/60 bg-muted/40 text-foreground hover:bg-muted/60" />
-                <Separator orientation="vertical" className="mr-2 h-4" />
-              </div>
-            )}
+          <header className="sticky top-0 z-30 w-full shrink-0 border-b border-[#cac8ce]/80 bg-[#DDDCDD] dark:bg-[#575464] dark:border-[#6b677a]/80">
+            {header ?? <WorkspaceChromeNav />}
           </header>
         )}
         <main
-          className="flex-1 p-6"
-          style={{
-            backgroundImage: "var(--gradient-primary)",
-            backgroundRepeat: "no-repeat",
-            backgroundSize: "120% 55%",
-            backgroundPosition: "50% -20%",
-          }}
+          className={
+            mainPadding
+              ? "flex min-h-0 w-full min-w-0 flex-1 flex-col p-6"
+              : "flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden p-0"
+          }
+          style={
+            mainPadding
+              ? {
+                  backgroundImage: "var(--gradient-primary)",
+                  backgroundRepeat: "no-repeat",
+                  backgroundSize: "120% 55%",
+                  backgroundPosition: "50% -20%",
+                }
+              : undefined
+          }
         >
           {children}
         </main>
       </SidebarInset>
-      <CreateWorkspaceModal open={createModalOpen} onOpenChange={setCreateModalOpen} />
     </SidebarProvider>
   );
 }

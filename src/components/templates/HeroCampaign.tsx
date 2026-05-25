@@ -16,9 +16,10 @@ export function HeroCampaign({ theme, image, title, subtitle, eyebrow }: Templat
       {/* Badge for Downtown Muse / Night Luxe */}
       {theme.heroBadge ? (
         <div
+          data-field="badge"
           className={cn("absolute z-20 top-[64px] left-[64px]", theme.heroBadge.className)}
         >
-          {theme.heroBadge.label}
+          {eyebrow?.trim() || theme.heroBadge.label}
         </div>
       ) : null}
 
@@ -47,7 +48,7 @@ export function HeroCampaign({ theme, image, title, subtitle, eyebrow }: Templat
           
           {/* Subtitle only for Night Luxe */}
           {subtitle && theme.id === "night-luxe" ? (
-            <p data-field="subheading" className="text-[16px] uppercase tracking-[0.22em] text-white/60">
+            <p data-field="subheading" className="text-[26px] uppercase tracking-[0.22em] text-white/60">
               {subtitle}
             </p>
           ) : null}

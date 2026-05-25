@@ -29,6 +29,7 @@ export interface CampaignDefinition {
   creatives: CampaignDefinitionCreative[];
   ai_prompt: string;
   creative_direction?: string | null;
+  creates_label?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -72,7 +73,8 @@ export function formatActiveWindowLabel(activeWindow: string | null): string | n
   }
 }
 
-function isCampaignDefinitionActive(activeWindow: string | null, now = new Date()): boolean {
+/** True when `active_window` includes `now` (inclusive/exclusive per bracket semantics). */
+export function isCampaignDefinitionActive(activeWindow: string | null, now = new Date()): boolean {
   if (!activeWindow) return true;
 
   const match = activeWindow.match(/^([\[\(])([^,]*),([^)\]]*)([\)\]])$/);
@@ -95,10 +97,52 @@ function isCampaignDefinitionActive(activeWindow: string | null, now = new Date(
   return true;
 }
 
+/**
+ * True when the definition window has a start date in the future (campaign not yet “live”).
+ * Expired windows (end before now) return false.
+ */
+export function isCampaignDefinitionUpcoming(activeWindow: string | null, now = new Date()): boolean {
+  if (!activeWindow) return false;
+
+  const match = activeWindow.match(/^([\[\(])([^,]*),([^)\]]*)([\)\]])$/);
+  if (!match) return false;
+
+  const [, startBoundary, rawStart] = match;
+  const rawStartTrim = rawStart?.trim() ?? "";
+  if (!rawStartTrim) return false;
+
+  const start = new Date(`${rawStartTrim}T00:00:00.000Z`);
+  if (isNaN(start.getTime())) return false;
+
+  const startsBeforeNow = startBoundary === "[" ? now >= start : now > start;
+  if (!startsBeforeNow) return true;
+
+  // Window has started — "upcoming" only before start; treat active or expired as not upcoming.
+  return false;
+}
+
+/** Short range like "Jun — Aug" for card footers; null if unparseable. */
+export function formatActiveWindowRangeShort(activeWindow: string | null): string | null {
+  if (!activeWindow) return null;
+  const match = activeWindow.match(/^[\[\(]([^,]*),([^)\]]*)[\)\]]$/);
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
+  if (!rawStart?.trim() || !rawEnd?.trim()) return null;
+  try {
+    const start = new Date(`${rawStart.trim()}T00:00:00.000Z`);
+    const end = new Date(`${rawEnd.trim()}T00:00:00.000Z`);
+    if (isNaN(start.getTime()) || isNaN(end.getTime())) return null;
+    const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "short" }).toLowerCase();
+    return `${fmt(start)} — ${fmt(end)}`;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchCampaignDefinitions(): Promise<CampaignDefinition[]> {
   const { data, error } = await supabase
     .from("campaign_definitions")
-    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, created_at, updated_at")
+    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, creates_label, created_at, updated_at")
     .order("priority", { ascending: false })
     .order("title", { ascending: true });
 
@@ -112,7 +156,7 @@ export async function fetchCampaignDefinitions(): Promise<CampaignDefinition[]> 
 export async function fetchCampaignDefinitionBySlug(slug: string): Promise<CampaignDefinition | null> {
   const { data, error } = await supabase
     .from("campaign_definitions")
-    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, created_at, updated_at")
+    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, creates_label, created_at, updated_at")
     .eq("id", slug)
     .maybeSingle();
 

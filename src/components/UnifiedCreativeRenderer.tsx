@@ -15,6 +15,7 @@ import { CreativeRenderer } from './CreativeRenderer/CreativeRenderer';
 import { SVGTemplateRenderer } from './SVGTemplateRenderer';
 import { getTemplateById, CreativeTemplate } from '@/config/creativeTemplates';
 import { getSVGTemplate, SVGTemplate } from '@/config/svgTemplates';
+import { resolveToggledMarkers } from '@/lib/toggledFields';
 import { applyBrandToTemplate } from '@/utils/branding';
 import { AI_HTML_SRCDOC_PURIFY_CONFIG } from '@/lib/ai-html-purify-config';
 import type { BrandSettings as BrandSettingsV2 } from '@/types/campaign';
@@ -151,6 +152,22 @@ export function UnifiedCreativeRenderer({
     );
   }
 
+  // Toggled feed layouts are HTML/SSR — never SVG or JSON templates.
+  if (resolveToggledMarkers(creative)) {
+    return (
+      <div
+        className={`flex h-full w-full flex-col items-center justify-center gap-2 bg-muted/40 p-4 text-center ${className}`}
+      >
+        <p className="text-sm font-medium text-muted-foreground">toggled. layout</p>
+        <p className="max-w-[280px] text-xs text-muted-foreground">
+          Preview HTML is not on this row yet. Open the creative in the editor or regenerate — it will load
+          from stored <span className="font-mono">ai_html</span> or live SSR.
+        </p>
+        <p className="font-mono text-[10px] text-muted-foreground/80">{creative.layout_type}</p>
+      </div>
+    );
+  }
+
   // Try SVG template first (new system) — layout_type must be a registered template id
   const svgTemplate = getSVGTemplate(creative.layout_type);
   
@@ -201,7 +218,7 @@ export function UnifiedCreativeRenderer({
       <div>
         <p className="text-red-600 font-bold mb-2">Template Not Found</p>
         <p className="text-sm text-red-500">layout_type: {creative.layout_type}</p>
-        <p className="text-xs text-gray-500 mt-2">Check svgTemplates.ts or creativeTemplates.ts</p>
+        <p className="text-xs text-muted-foreground mt-2">Check svgTemplates.ts or creativeTemplates.ts</p>
       </div>
     </div>
   );

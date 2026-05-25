@@ -699,8 +699,8 @@ async function generateBrandInsights({
   scraped: ScrapeResult | null;
   fallbackName: string;
 }): Promise<AiBrandInsights | null> {
-  const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
-  if (!anthropicKey || !scraped?.textSample) return null;
+  const openaiKey = Deno.env.get('OPENAI_API_KEY');
+  if (!openaiKey || !scraped?.textSample) return null;
 
   const summaryParts = [
     `Website: ${websiteUrl}`,
@@ -734,6 +734,10 @@ Brand name should default to "${fallbackName}" if you cannot infer it.
   const content = await callAnthropic({
     system: 'You are a brand strategist. Respond ONLY with minified JSON. Never include markdown fences.',
     userMessage: prompt,
+    apiKey: openaiKey,
+    model: 'gpt-4o',
+    maxTokens: 1200,
+    temperature: 0.4,
   });
   const cleaned = content.replace(/```json/g, '').replace(/```/g, '').trim();
 
@@ -762,13 +766,15 @@ Deno.serve(async (req) => {
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
     const websiteInput = typeof body?.website_url === 'string' ? body.website_url.trim() : '';
     if (!name) throw new Error('Workspace name is required');
-    if (!websiteInput) throw new Error('Website URL is required');
 
-    const website_url = normalizeUrl(websiteInput);
+    let website_url: string | null = null;
+    if (websiteInput) {
+      website_url = normalizeUrl(websiteInput);
+    }
 
     const { data: workspace, error: workspaceError } = await supabase
       .from('workspaces')
-      .insert({ name, owner_id: user.id, website_url })
+      .insert({ name, owner_id: user.id, website_url, onboarding_completed: false })
       .select()
       .single();
 
@@ -780,31 +786,33 @@ Deno.serve(async (req) => {
     let scraped: ScrapeResult | null = null;
     let aiInsights: AiBrandInsights | null = null;
 
-    try {
-      console.log(`[main] Starting scrape for: ${website_url}`);
-      scraped = await scrapeBrandFromUrl(website_url);
-      console.log(`[main] Scrape completed. Images found: ${scraped?.images?.length || 0}`);
-      console.log(`[main] Scraped data keys:`, scraped ? Object.keys(scraped) : 'null');
-    } catch (scrapeError) {
-      console.error(`[main] Scrape error:`, scrapeError);
-      const message =
-        scrapeError instanceof Error ? scrapeError.message : 'Unknown scraping error';
-      warnings.push(`Scraping failed: ${message}. Workspace created but scraping failed.`);
-    }
-
-    if (Deno.env.get('ANTHROPIC_API_KEY')) {
+    if (website_url) {
       try {
-        aiInsights = await generateBrandInsights({
-          websiteUrl: website_url,
-          scraped,
-          fallbackName: name,
-        });
-      } catch (insightError) {
-        console.error('AI insight generation failed:', insightError);
-        warnings.push('AI enrichment failed. Please complete Brand DNA manually.');
+        console.log(`[main] Starting scrape for: ${website_url}`);
+        scraped = await scrapeBrandFromUrl(website_url);
+        console.log(`[main] Scrape completed. Images found: ${scraped?.images?.length || 0}`);
+        console.log(`[main] Scraped data keys:`, scraped ? Object.keys(scraped) : 'null');
+      } catch (scrapeError) {
+        console.error(`[main] Scrape error:`, scrapeError);
+        const message =
+          scrapeError instanceof Error ? scrapeError.message : 'Unknown scraping error';
+        warnings.push(`Scraping failed: ${message}. Workspace created but scraping failed.`);
       }
-    } else {
-      warnings.push('ANTHROPIC_API_KEY not configured. Skipping AI brand enrichment.');
+
+      if (Deno.env.get('OPENAI_API_KEY')) {
+        try {
+          aiInsights = await generateBrandInsights({
+            websiteUrl: website_url,
+            scraped,
+            fallbackName: name,
+          });
+        } catch (insightError) {
+          console.error('AI insight generation failed:', insightError);
+          warnings.push('AI enrichment failed. Please complete Brand DNA manually.');
+        }
+      } else {
+        warnings.push('OPENAI_API_KEY not configured. Skipping AI brand enrichment.');
+      }
     }
 
     const colours = Array.from(
@@ -906,7 +914,6 @@ Deno.serve(async (req) => {
       'Missing authorization header',
       'Not authenticated',
       'Workspace name is required',
-      'Website URL is required',
       'Invalid website URL',
       'Failed to create workspace',
       'URLs pointing to internal networks are not allowed',

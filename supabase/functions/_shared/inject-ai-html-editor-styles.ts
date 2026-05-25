@@ -5,6 +5,33 @@
 
 import { sanitizeColor } from './sanitize-color.ts';
 
+function aiHtmlIsControlledV1Shell(html: string): boolean {
+  return /<body\b[^>]*\bdata-controlled-v1\s*=\s*["']?true/i.test(html);
+}
+
+function aiHtmlIsToggledShell(html: string): boolean {
+  return /\bdata-toggled-layout\s*=/i.test(html);
+}
+
+function aiHtmlIsToggledSsrShell(html: string): boolean {
+  return /\bdata-toggled-ssr\s*=/i.test(html);
+}
+
+/** When Controlled V1 HTML should receive creative row text colour injection (user opted in). */
+export function creativeUsesInjectedAiHtmlTextColors(creative: {
+  ai_html?: string | null;
+  layer_style_overrides?: unknown;
+}): boolean {
+  const html = creative.ai_html;
+  if (!html || typeof html !== 'string') return true;
+  if (!aiHtmlIsControlledV1Shell(html)) return true;
+  const o = creative.layer_style_overrides;
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+  const ai = (o as Record<string, unknown>).aiHtml;
+  if (!ai || typeof ai !== 'object' || Array.isArray(ai)) return false;
+  return (ai as Record<string, unknown>).userTextColors === true;
+}
+
 export interface AiHtmlEditorStylePrefs {
   showHeadline: boolean;
   showSubheading: boolean;
@@ -21,7 +48,12 @@ export type AiHtmlTextColors = {
   cta?: string | null;
 };
 
-function buildStyleInner(prefs: AiHtmlEditorStylePrefs, textColors?: AiHtmlTextColors): string {
+function buildStyleInner(
+  aiHtml: string,
+  prefs: AiHtmlEditorStylePrefs,
+  textColors?: AiHtmlTextColors,
+  applyTextColorInjects = true,
+): string {
   const lines: string[] = [];
   if (!prefs.showHeadline) {
     lines.push('[data-field="headline"] { display: none !important; }');
@@ -38,6 +70,17 @@ function buildStyleInner(prefs: AiHtmlEditorStylePrefs, textColors?: AiHtmlTextC
   if (!prefs.showInstagram) {
     lines.push('[data-field="instagram"] { display: none !important; }');
   }
+  if (aiHtmlIsToggledShell(aiHtml)) {
+    if (!prefs.showHeadline) {
+      lines.push('[data-field="moodboardTitle"] { display: none !important; }');
+    }
+    if (!prefs.showSubheading) {
+      lines.push('[data-field="eyebrow"] { display: none !important; }');
+      lines.push('[data-field="body"] { display: none !important; }');
+      lines.push('[data-field="caption"] { display: none !important; }');
+      lines.push('[data-field="moodboardEyebrow"] { display: none !important; }');
+    }
+  }
   const scale = prefs.logoScalePct;
   if (typeof scale === 'number' && scale !== 100) {
     const f = scale / 100;
@@ -45,23 +88,32 @@ function buildStyleInner(prefs: AiHtmlEditorStylePrefs, textColors?: AiHtmlTextC
       `[data-field="logo"] { transform: scale(${f}); transform-origin: top left; }`,
     );
   }
-  lines.push(`[data-field="subheading"] {
-      font-size: 30px !important;
+  const controlledShell = aiHtmlIsControlledV1Shell(aiHtml);
+  const toggledSsrShell = aiHtmlIsToggledSsrShell(aiHtml);
+  if (toggledSsrShell) {
+    lines.push(
+      '[data-field="logo"] { bottom: auto !important; left: auto !important; top: 1.5rem !important; right: 1.5rem !important; }',
+    );
+  }
+  if (!controlledShell && !toggledSsrShell) {
+    lines.push(`[data-field="subheading"] {
+      font-size: 36px !important;
       line-height: 1.35 !important;
     }`);
-  lines.push(`[data-field="cta"] {
-      font-size: 24px !important;
+    lines.push(`[data-field="cta"] {
+      font-size: 34px !important;
       line-height: 1.25 !important;
     }`);
-  if (textColors?.headline && String(textColors.headline).trim()) {
+  }
+  if (applyTextColorInjects && textColors?.headline && String(textColors.headline).trim()) {
     const c = sanitizeColor(String(textColors.headline).trim(), '#111111');
     lines.push(`[data-field="headline"] { color: ${c} !important; }`);
   }
-  if (textColors?.subheading && String(textColors.subheading).trim()) {
+  if (applyTextColorInjects && textColors?.subheading && String(textColors.subheading).trim()) {
     const c = sanitizeColor(String(textColors.subheading).trim(), '#111111');
     lines.push(`[data-field="subheading"] { color: ${c} !important; }`);
   }
-  if (textColors?.cta && String(textColors.cta).trim()) {
+  if (applyTextColorInjects && textColors?.cta && String(textColors.cta).trim()) {
     const c = sanitizeColor(String(textColors.cta).trim(), '#111111');
     lines.push(`[data-field="cta"] { color: ${c} !important; }`);
   }
@@ -72,10 +124,12 @@ export function injectAiHtmlEditorStyles(
   aiHtml: string,
   prefs: AiHtmlEditorStylePrefs,
   textColors?: AiHtmlTextColors,
+  injectOptions?: { applyTextColorInjects?: boolean },
 ): string {
+  const applyTextColorInjects = injectOptions?.applyTextColorInjects ?? true;
   const visibilityCSS = `
   <style>
-    ${buildStyleInner(prefs, textColors)}
+    ${buildStyleInner(aiHtml, prefs, textColors, applyTextColorInjects)}
   </style>
 `;
   const lower = aiHtml.toLowerCase();

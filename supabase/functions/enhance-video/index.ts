@@ -69,11 +69,7 @@ Deno.serve(async (req) => {
       throw new Error('Video content not found or access denied');
     }
 
-    const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY');
     const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!anthropicApiKey) {
-      throw new Error('ANTHROPIC_API_KEY is not configured');
-    }
     if (!openaiApiKey) {
       throw new Error('OPENAI_API_KEY is not configured (required for image generation)');
     }

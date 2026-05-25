@@ -2,6 +2,7 @@ import React, { Component, ErrorInfo, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AlertTriangle } from "lucide-react";
+import { ToggledWordmark } from "@/components/ToggledWordmark";
 
 interface Props {
   children: ReactNode;
@@ -37,7 +38,8 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center p-4">
+        <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-background p-4">
+          <ToggledWordmark size="lg" />
           <Card className="max-w-md w-full">
             <CardHeader>
               <div className="flex items-center gap-2">
@@ -75,7 +77,3 @@ export class ErrorBoundary extends Component<Props, State> {
     return this.props.children;
   }
 }
-
-
-
-

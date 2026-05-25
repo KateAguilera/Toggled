@@ -41,7 +41,7 @@ export function QuotePost({ theme, image, title, subtitle, eyebrow }: TemplateCo
           {subtitle && theme.id === "night-luxe" ? (
             <div 
               data-field="subheading" 
-              className="uppercase tracking-[0.24em] text-[14px] mt-6" 
+              className="uppercase tracking-[0.24em] text-[26px] mt-6" 
               style={{ color: theme.quoteSubtitleForeground }}
             >
               {subtitle}

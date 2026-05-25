@@ -104,11 +104,8 @@ async function main() {
     process.exit(1);
   }
 
-  console.log('\nTag returned:', body.tag);
-  console.log('\nCheck Supabase Dashboard > Edge Functions > classify-image-tag > Logs for:');
-  console.log('  - [classifyImageTag] raw response');
-  console.log('  - [classifyImageTag] parsed first word (tag)');
-  console.log('  - [classifyImageTag] VALID_IMAGE_TAGS.has(tag)');
+  console.log('\nTags returned:', body.tags);
+  console.log('\nCheck Supabase Dashboard > Edge Functions > classify-image-tag > Logs for vision output.');
 }
 
 main().catch((err) => {

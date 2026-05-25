@@ -121,7 +121,7 @@ export function CampaignSettingsPanel({
 
       toast({
         title: "Industry updated",
-        description: "Campaign industry has been updated",
+        description: "Recipe industry has been updated",
       });
 
       onUpdate();
@@ -325,7 +325,7 @@ export function CampaignSettingsPanel({
               Edit Social Copy
             </Button>
             <p className="text-xs text-muted-foreground mt-2">
-              Edit captions for Instagram, Facebook, and LinkedIn
+              Edit captions for Instagram and Facebook
             </p>
           </CardContent>
         </Card>

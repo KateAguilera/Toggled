@@ -2,6 +2,7 @@ import {
   useRef,
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   type ReactNode,
   type WheelEvent,
@@ -31,6 +32,8 @@ interface CanvasViewportProps {
   onFitZoomCalculated?: (fitZoom: number) => void;
   /** Whether panning (drag/trackpad/space) is enabled */
   panEnabled?: boolean;
+  /** Flat frame: sharp corners, no shadow, shell-matched background (Creative Editor) */
+  flatFrame?: boolean;
 }
 
 /**
@@ -55,6 +58,7 @@ export function CanvasViewport({
   className = "",
   onFitZoomCalculated,
   panEnabled = true,
+  flatFrame = false,
 }: CanvasViewportProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -109,18 +113,66 @@ export function CanvasViewport({
   // Calculate the zoom level that fits the canvas in the viewport
   const calculateFitZoom = useCallback(() => {
     if (viewportSize.width === 0 || viewportSize.height === 0) return 1;
+    if (canvasWidth <= 0 || canvasHeight <= 0) return minZoom;
 
-    const availableWidth = viewportSize.width - fitPadding * 2;
-    const availableHeight = viewportSize.height - fitPadding * 2;
+    const availableWidth = Math.max(0, viewportSize.width - fitPadding * 2);
+    const availableHeight = Math.max(0, viewportSize.height - fitPadding * 2);
+    if (availableWidth < 1 || availableHeight < 1) return minZoom;
 
-    const fitZoom = Math.min(
-      availableWidth / canvasWidth,
-      availableHeight / canvasHeight,
-      1 // Don't zoom above 100% on auto-fit
-    );
+    const fitZoom = Math.min(availableWidth / canvasWidth, availableHeight / canvasHeight, 1);
+
+    if (!Number.isFinite(fitZoom) || fitZoom <= 0) return minZoom;
 
     return Math.max(fitZoom, minZoom);
   }, [viewportSize, canvasWidth, canvasHeight, fitPadding, minZoom]);
+
+  // After layout, read real box size. ResizeObserver sometimes reports 0×0 for flex/grid
+  // children before the parent has finished layout; that leaves zoom at 1 and translates
+  // the canvas off-screen so the preview looks empty.
+  useLayoutEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    hasInitializedZoom.current = false;
+
+    const tryMeasure = (): boolean => {
+      const { width, height } = el.getBoundingClientRect();
+      if (width <= 0 || height <= 0) return false;
+      if (canvasWidth <= 0 || canvasHeight <= 0) return false;
+
+      const availableWidth = Math.max(0, width - fitPadding * 2);
+      const availableHeight = Math.max(0, height - fitPadding * 2);
+      if (availableWidth < 1 || availableHeight < 1) return false;
+
+      const rawFit = Math.min(availableWidth / canvasWidth, availableHeight / canvasHeight, 1);
+      const fitZoom = Number.isFinite(rawFit) && rawFit > 0 ? Math.max(rawFit, minZoom) : minZoom;
+
+      setViewportSize((prev) =>
+        Math.abs(prev.width - width) < 0.5 && Math.abs(prev.height - height) < 0.5
+          ? prev
+          : { width, height },
+      );
+      onFitZoomCalculated?.(fitZoom);
+      if (!hasInitializedZoom.current) {
+        onZoomChange(fitZoom);
+        hasInitializedZoom.current = true;
+      }
+      return true;
+    };
+
+    let rafId = 0;
+    const timer = setTimeout(() => {
+      if (tryMeasure()) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        tryMeasure();
+      });
+    }, 100);
+    return () => {
+      clearTimeout(timer);
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+    };
+  }, [canvasWidth, canvasHeight, fitPadding, minZoom, onZoomChange, onFitZoomCalculated]);
 
   // Observe viewport size changes
   useEffect(() => {
@@ -129,11 +181,17 @@ export function CanvasViewport({
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (entry) {
-        setViewportSize({
-          width: entry.contentRect.width,
-          height: entry.contentRect.height,
-        });
+      if (!entry) return;
+      const cr = entry.contentRect;
+      let width = cr.width;
+      let height = cr.height;
+      if (width === 0 || height === 0) {
+        const br = entry.target.getBoundingClientRect();
+        width = br.width;
+        height = br.height;
+      }
+      if (width > 0 && height > 0) {
+        setViewportSize({ width, height });
       }
     });
 
@@ -255,7 +313,7 @@ export function CanvasViewport({
   return (
     <div
       ref={viewportRef}
-      className={`canvas-viewport ${className} ${isPanning ? "is-panning" : ""}`}
+      className={`canvas-viewport ${className} ${flatFrame ? "cep-flat-frame" : ""} ${isPanning ? "is-panning" : ""}`}
       onWheel={handleWheel}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
@@ -265,8 +323,7 @@ export function CanvasViewport({
         position: "relative",
         width: "100%",
         height: "100%",
-        overflow: "hidden", // No scroll needed - we use transforms
-        backgroundColor: "hsl(var(--muted) / 0.5)",
+        overflow: flatFrame ? "visible" : "hidden",
         cursor:
           panEnabled && (isPanning || isSpaceDown)
             ? (isPanning ? "grabbing" : "grab")
@@ -275,7 +332,7 @@ export function CanvasViewport({
     >
       {/* Canvas wrapper - positioned via transform for panning */}
       <div
-        className="canvas-content"
+        className={`canvas-content${flatFrame ? " cep-canvas-artboard-shadow" : ""}`}
         style={{
           position: "absolute",
           left: 0,
@@ -283,19 +340,23 @@ export function CanvasViewport({
           width: `${scaledWidth}px`,
           height: `${scaledHeight}px`,
           transform: `translate(${centerX + clampedPanOffset.x}px, ${centerY + clampedPanOffset.y}px)`,
-          overflow: "hidden",
+          overflow: flatFrame ? "visible" : "hidden",
+          ...(flatFrame ? { boxShadow: "var(--cep-creative-shadow)" } : {}),
         }}
       >
         {/* Scaled canvas content */}
         <div
+          className={flatFrame ? "cep-canvas-artboard" : undefined}
           style={{
             width: `${canvasWidth}px`,
             height: `${canvasHeight}px`,
             transform: `scale(${zoom})`,
             transformOrigin: "top left",
-            boxShadow: "0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08)",
-            borderRadius: "8px",
-            overflow: "hidden",
+            boxShadow: flatFrame
+              ? "none"
+              : "0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.08)",
+            borderRadius: flatFrame ? 0 : "8px",
+            overflow: flatFrame ? "hidden" : "hidden",
           }}
         >
           {children}

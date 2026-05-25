@@ -29,8 +29,8 @@ export function EditorialSplit({ theme, image, title, subtitle, eyebrow }: Templ
             className={cn(
               "uppercase mb-4",
               theme.id === "downtown-muse" 
-                ? "tracking-[0.22em] text-[14px] font-normal"
-                : "tracking-[0.2em] text-[14px] font-normal"
+                ? "tracking-[0.22em] text-[26px] font-normal"
+                : "tracking-[0.2em] text-[26px] font-normal"
             )} 
             style={{ color: theme.mutedText }}
           >

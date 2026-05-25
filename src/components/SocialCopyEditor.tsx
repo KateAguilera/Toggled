@@ -4,7 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Instagram, Facebook, Linkedin, Save, Loader2 } from "lucide-react";
+import { Instagram, Facebook, Save, Loader2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import type { SocialCopy } from "@/types/campaign";
@@ -19,19 +19,16 @@ interface SocialCopyEditorProps {
 const PLATFORM_ICONS = {
   instagram: Instagram,
   facebook: Facebook,
-  linkedin: Linkedin,
 };
 
 const PLATFORM_LABELS = {
   instagram: "Instagram",
   facebook: "Facebook",
-  linkedin: "LinkedIn",
 };
 
 const PLATFORM_COLORS = {
   instagram: "bg-gradient-to-r from-purple-500 to-pink-500",
   facebook: "bg-blue-600",
-  linkedin: "bg-blue-700",
 };
 
 export function SocialCopyEditor({ campaignId, workspaceId, socialCopy, onUpdate }: SocialCopyEditorProps) {
@@ -116,9 +113,9 @@ export function SocialCopyEditor({ campaignId, workspaceId, socialCopy, onUpdate
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="instagram" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-2">
             {Object.keys(groupedByPlatform).map((platform) => {
-              const Icon = PLATFORM_ICONS[platform as keyof typeof PLATFORM_ICONS];
+              const Icon = PLATFORM_ICONS[platform as keyof typeof PLATFORM_ICONS] ?? Instagram;
               return (
                 <TabsTrigger key={platform} value={platform} className="gap-2">
                   <Icon className="h-4 w-4" />
@@ -143,7 +140,7 @@ export function SocialCopyEditor({ campaignId, workspaceId, socialCopy, onUpdate
                   <Textarea
                     value={copy.text}
                     onChange={(e) => handleTextChange(copy.id, e.target.value)}
-                    placeholder={`Enter caption for ${PLATFORM_LABELS[platform as keyof typeof PLATFORM_LABELS]} (${copy.variant})...`}
+                    placeholder={`Enter caption for ${PLATFORM_LABELS[platform as keyof typeof PLATFORM_LABELS] ?? platform} (${copy.variant})...`}
                     rows={6}
                     className="font-sans"
                   />

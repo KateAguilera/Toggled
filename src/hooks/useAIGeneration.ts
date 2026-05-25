@@ -6,7 +6,7 @@ import { generateWithAI } from "@/services/aiGeneration";
 import type { AIGenerationRequest, AIGenerationResponse } from "@/types/brandDNA";
 
 interface UseAIGenerationOptions {
-  type: 'content' | 'image' | 'suggestions' | 'enhancement' | 'template';
+  type: 'content' | 'image' | 'enhancement' | 'template';
   onSuccess?: (response: AIGenerationResponse) => void;
   onError?: (error: string) => void;
 }

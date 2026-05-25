@@ -620,7 +620,19 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { workspace_id, website_url, brand_description } = await req.json();
+    const body = await req.json();
+    const workspace_id = body?.workspace_id;
+    let website_url: string | null =
+      typeof body?.website_url === 'string' && body.website_url.trim().length > 0
+        ? body.website_url.trim()
+        : null;
+    if (website_url && !/^https?:\/\//i.test(website_url)) {
+      website_url = `https://${website_url}`;
+    }
+    const brand_description: string | null =
+      typeof body?.brand_description === 'string' && body.brand_description.trim().length > 0
+        ? body.brand_description.trim()
+        : null;
 
     // Verify auth
     const authHeader = req.headers.get('Authorization');
@@ -662,7 +674,7 @@ Deno.serve(async (req) => {
       .select('id, owner_id, name')
       .eq('id', workspace_id)
       .eq('owner_id', user.id)
-      .single();
+      .maybeSingle();
 
     if (wsError || !workspace) {
       return new Response(
@@ -671,11 +683,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY');
-    if (!anthropicApiKey) {
-      console.error('ANTHROPIC_API_KEY not configured');
+    const openaiApiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiApiKey) {
+      console.error('OPENAI_API_KEY not configured');
       return new Response(
-        JSON.stringify({ error: 'AI generation service is not configured. Set the ANTHROPIC_API_KEY secret on your Supabase project.' }),
+        JSON.stringify({ error: 'AI generation service is not configured. Set the OPENAI_API_KEY secret on your Supabase project.' }),
         { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       );
     }
@@ -723,6 +735,7 @@ Deno.serve(async (req) => {
         logo_url: null,
         images: [],
         image_tags: [],
+        image_tags_v2: [],
         colours: [],
         fonts: []
       });
@@ -761,6 +774,7 @@ Deno.serve(async (req) => {
     let uploadedLogoUrls: string[] = [];
     let uploadedImageUrls: string[] = [];
     let uploadedImageTags: string[] = [];
+    let uploadedImageTagsV2: string[][] = [];
 
     // Scrape website if URL provided
     if (website_url) {
@@ -804,14 +818,15 @@ Deno.serve(async (req) => {
             `image-${i + 1}.png`
           );
           if (uploadedUrl) {
-            let tag = 'lifestyle';
+            let tags: string[] = ['hand_lifestyle', 'minimal'];
             try {
-              tag = await classifyImageTag(uploadedUrl, anthropicApiKey);
+              tags = await classifyImageTag(uploadedUrl, openaiApiKey);
             } catch {
-              // keep lifestyle (URL heuristic fallback may still apply if Vision fails)
+              // classifier applies URL heuristics internally on failure
             }
             uploadedImageUrls.push(uploadedUrl);
-            uploadedImageTags.push(tag);
+            uploadedImageTags.push(tags[0] ?? 'hand_lifestyle');
+            uploadedImageTagsV2.push(tags);
           }
         }
 
@@ -854,6 +869,13 @@ ${scrapedData.colors.length > 0 ? `DETECTED COLOURS (use as reference): ${scrape
 ${scrapedData.fonts.length > 0 ? `DETECTED FONTS (pick the single most dominant): ${scrapedData.fonts.filter((f: string) => f !== 'unset').join(', ')}` : ''}
 
 Analyse the above and return the JSON object with exactly the fields specified. Be specific to THIS brand — no generic filler. Use the detected Instagram handle if provided.`;
+    } else if (website_url) {
+      // Scraping failed, was blocked, or returned nothing — still allow onboarding to continue from URL alone
+      prompt = `The user's business website is: ${website_url}
+
+Automated scraping could not retrieve reliable page content (common when sites block bots, require JavaScript, or are temporarily unavailable).
+
+Return the JSON object with exactly the fields specified. Infer what you can from the URL, domain name, and any public knowledge of the brand if the name is recognizable; use null for fields you truly cannot infer (especially instagram_handle). Stay specific to this URL — avoid generic filler.`;
     } else if (brand_description) {
       prompt = `Brand description: "${brand_description}"
 
@@ -957,6 +979,7 @@ Based on this, return the JSON object with exactly the fields specified. Infer w
         logo_url: uploadedLogoUrls[0] || null,
         images: uploadedImageUrls,
         image_tags: uploadedImageTags,
+        image_tags_v2: uploadedImageTagsV2,
       })
       .eq('workspace_id', workspace_id);
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Sparkles, Image as ImageIcon, Download } from "lucide-react";
 import { SchedulePostDialog } from "@/components/SchedulePostDialog";
+import { useInstagramConnection } from "@/hooks/useInstagramConnection";
 
 interface ContentDetail {
   id: string;
@@ -43,6 +45,7 @@ export default function ContentDetail() {
   const [content, setContent] = useState<ContentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [schedulingHistory, setSchedulingHistory] = useState<any[]>([]);
+  const { isInstagramConnected } = useInstagramConnection();
 
   useEffect(() => {
     if (id) {
@@ -138,9 +141,7 @@ export default function ContentDetail() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }
@@ -374,19 +375,21 @@ export default function ContentDetail() {
           )}
 
           {/* Schedule Post */}
-          <Card className="border-border/50 shadow-md">
-            <CardHeader className="border-b border-border/30">
-              <CardTitle className="text-xl">Schedule Post</CardTitle>
-              <CardDescription>Schedule this content to be posted automatically</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <SchedulePostDialog
-                contentId={content.id}
-                brandId={content.brands ? (content as any).brand_id : ""}
-                contentType={content.content_requests?.content_type as "static" | "carousel" | "video" || "static"}
-              />
-            </CardContent>
-          </Card>
+          {isInstagramConnected && (
+            <Card className="border-border/50 shadow-md">
+              <CardHeader className="border-b border-border/30">
+                <CardTitle className="text-xl">Schedule Post</CardTitle>
+                <CardDescription>Schedule this content to be posted automatically</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <SchedulePostDialog
+                  contentId={content.id}
+                  brandId={content.brands ? (content as any).brand_id : ""}
+                  contentType={content.content_requests?.content_type as "static" | "carousel" | "video" || "static"}
+                />
+              </CardContent>
+            </Card>
+          )}
 
           {/* Action Buttons */}
           <div className="flex gap-4">

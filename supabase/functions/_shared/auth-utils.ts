@@ -100,6 +100,31 @@ export function validateUUID(value: unknown, fieldName = 'id'): string {
 }
 
 /**
+ * Verifies the user has an active subscription or beta access.
+ */
+export async function requireActiveSubscription(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+): Promise<void> {
+  const { data: subscription, error } = await supabase
+    .from('user_subscriptions')
+    .select('account_status, beta_user')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) {
+    throw new AuthError('Failed to verify subscription', 500);
+  }
+
+  const hasAccess =
+    subscription?.beta_user === true || subscription?.account_status === 'subscribed';
+
+  if (!hasAccess) {
+    throw new AuthError('Active subscription required', 402);
+  }
+}
+
+/**
  * Custom error class that includes an HTTP status code.
  */
 export class AuthError extends Error {

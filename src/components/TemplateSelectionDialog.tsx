@@ -6,6 +6,7 @@ import { TemplatePreview } from "@/components/TemplatePreview";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2 } from "lucide-react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 
 interface VisualTemplate {
   id: string;
@@ -65,9 +66,7 @@ export const TemplateSelectionDialog = ({
         </DialogHeader>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
+          <BrandedLoadingScreen variant="embedded" className="py-12 min-h-0" />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-4">
             {templates.map((template) => (

@@ -1,7 +1,6 @@
 import type { AIGenerationRequest, AIGenerationResponse, BrandSettings } from "@/types/brandDNA";
 import {
   generateBrandPost,
-  generatePostSuggestions,
   enhanceVideo,
   renderTemplate
 } from "@/actions/aiGeneration";
@@ -39,8 +38,6 @@ export async function generateWithAI(
     switch (request.type) {
       case 'content':
         return await generateContent(request);
-      case 'suggestions':
-        return await generateSuggestions(request);
       case 'enhancement':
         return await generateEnhancement(request);
       case 'template':
@@ -82,27 +79,6 @@ async function generateContent(request: AIGenerationRequest): Promise<AIGenerati
     };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Content generation failed";
-    return { success: false, error: message };
-  }
-}
-
-/**
- * Generate post suggestions
- */
-async function generateSuggestions(request: AIGenerationRequest): Promise<AIGenerationResponse> {
-  try {
-    const data = await generatePostSuggestions({
-      brand_id: request.workspaceId || '',
-      count: request.additionalContext?.count || 5
-    });
-
-    return {
-      success: true,
-      data: data,
-      suggestions: data?.suggestions || []
-    };
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Suggestions generation failed";
     return { success: false, error: message };
   }
 }

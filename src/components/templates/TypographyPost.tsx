@@ -25,7 +25,7 @@ export function TypographyPost({ theme, image, title, subtitle, eyebrow }: Templ
         {topLabel ? (
           <div 
             data-field="eyebrow" 
-            className="uppercase tracking-[0.18em] text-[14px]"
+            className="uppercase tracking-[0.18em] text-[26px]"
             style={{ color: theme.mutedText }}
           >
             {topLabel}

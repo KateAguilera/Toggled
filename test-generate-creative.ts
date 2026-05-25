@@ -44,6 +44,7 @@ const brandProfile = {
   name: 'Trieu Nails London',
   primary_color: '#1c1c1c',
   secondary_color: '#c4a8d4',
+  accent_color: '#1c1c1c',
   font_preference: 'Inter',
   brand_vibe: 'bold_striking',
   logo_url: null,

@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { Calendar, Clock, Loader2, Trash2, Instagram, Facebook, Linkedin } from "lucide-react";
+import { Calendar, Clock, Loader2, Trash2, Instagram, Facebook, type LucideIcon } from "lucide-react";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 
@@ -21,10 +21,9 @@ interface EventDetailModalProps {
   onStatusChange?: (newStatus: string) => void;
 }
 
-const PLATFORM_ICONS: Record<string, any> = {
+const PLATFORM_ICONS: Record<string, LucideIcon> = {
   Instagram: Instagram,
   Facebook: Facebook,
-  LinkedIn: Linkedin,
 };
 
 export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onStatusChange }: EventDetailModalProps) {
@@ -38,7 +37,7 @@ export function EventDetailModal({ event, open, onClose, onDelete, onUpdate, onS
   const scheduledPost = event.resource.scheduledPost;
   const brand = event.resource.brand;
   const content = event.resource.content;
-  const PlatformIcon = PLATFORM_ICONS[scheduledPost.platform];
+  const PlatformIcon = PLATFORM_ICONS[scheduledPost.platform] ?? Calendar;
 
   const handleUpdate = async () => {
     setLoading(true);

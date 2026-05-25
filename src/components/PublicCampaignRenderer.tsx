@@ -538,8 +538,9 @@ export function PublicCampaignRenderer({
 
   if (!processed) {
     return (
-      <div className={cn('flex items-center justify-center p-3 text-sm text-gray-400', className)}>
-        Loading...
+      <div className={cn('flex items-center justify-center gap-2 p-3 text-sm text-muted-foreground', className)}>
+        <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+        Loading…
       </div>
     );
   }
@@ -661,9 +662,9 @@ export function PublicCampaignRenderer({
       />
 
       {isFetchingTemplate && (
-        <div className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full bg-white/90 px-3 py-1 text-xs text-muted-foreground shadow">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-primary" />
-          Loading template...
+        <div className="absolute top-3 right-3 z-30 flex items-center gap-2 rounded-full bg-card/90 px-3 py-1 text-xs text-muted-foreground shadow border border-border">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+          Loading template…
         </div>
       )}
 

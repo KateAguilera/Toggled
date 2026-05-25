@@ -90,10 +90,9 @@ serve(async (req) => {
       fontsCount: brandFonts.length
     });
 
-    const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    if (!ANTHROPIC_API_KEY) {
-      throw new Error("ANTHROPIC_API_KEY is not configured");
+    if (!OPENAI_API_KEY) {
+      throw new Error("OPENAI_API_KEY is not configured");
     }
     if (!OPENAI_API_KEY) {
       throw new Error("OPENAI_API_KEY is not configured");
@@ -125,7 +124,8 @@ Generate:
 - CTA: Action-oriented button text (2-4 words)`;
 
       const rawText = await callAnthropic({
-        apiKey: ANTHROPIC_API_KEY,
+        apiKey: OPENAI_API_KEY,
+        model: "gpt-4o-mini",
         userMessage: `${textPrompt}\n\nReturn ONLY a JSON object with keys: headline, body, cta. No markdown, no code blocks.`,
         maxTokens: 500,
       });

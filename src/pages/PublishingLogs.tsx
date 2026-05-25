@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { AppLayout } from "@/components/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -6,12 +7,11 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2, Instagram, Facebook, Linkedin, RefreshCw } from "lucide-react";
+import { Loader2, Instagram, Facebook, RefreshCw } from "lucide-react";
 
-const PLATFORM_ICONS: Record<string, any> = {
+const PLATFORM_ICONS: Record<string, typeof Instagram> = {
   Instagram: Instagram,
   Facebook: Facebook,
-  LinkedIn: Linkedin,
 };
 
 interface ScheduledPostLog {
@@ -99,9 +99,7 @@ export default function PublishingLogs() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }
@@ -195,7 +193,7 @@ export default function PublishingLogs() {
               • Posts are checked every 5-10 minutes for publishing
             </p>
             <p>
-              • Publishing order: Instagram → Facebook → LinkedIn
+              • Publishing order: Instagram → Facebook
             </p>
             <p>
               • Failed posts can be retried manually

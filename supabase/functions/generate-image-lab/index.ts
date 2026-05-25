@@ -11,7 +11,7 @@ import {
   uploadVariantsToStorage,
   type VariantResult
 } from '../_shared/flux-image-utils.ts';
-import { validateExternalUrl, validateUUID } from '../_shared/auth-utils.ts';
+import { validateExternalUrl, validateUUID, requireActiveSubscription } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
 
@@ -94,6 +94,8 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
+    await requireActiveSubscription(supabase, user.id);
+
     const body = await req.json();
     const workspaceId = body?.workspaceId ?? body?.workspace_id;
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 2000) : '';
@@ -141,9 +143,9 @@ Deno.serve(async (req) => {
     console.log(`[generate-image-lab] Colors: ${brandSettings.colours?.length || 0}`);
     console.log(`[generate-image-lab] Example images: ${brandSettings.example_images?.length || 0}`);
 
-    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
-    if (!anthropicKey) {
-      throw new Error('ANTHROPIC_API_KEY is not configured');
+    const openaiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiKey) {
+      throw new Error('OPENAI_API_KEY is not configured');
     }
 
     const replicateKey = Deno.env.get('REPLICATE_API_TOKEN');
@@ -159,7 +161,7 @@ Deno.serve(async (req) => {
     const visualStyleSummary: VisualStyleSummary = await generateVisualStyleSummary(
       brandSettings,
       brandSettings.example_images || undefined,
-      anthropicKey
+      openaiKey
     );
     
     console.log(`[generate-image-lab] ✅ Visual style summary created`);
@@ -247,7 +249,7 @@ Return ONLY valid JSON, no markdown fences.`,
     // ===================================================================
     console.log(`[generate-image-lab] Step 3: Transforming prompt to scene description...`);
     
-    const sceneDescription = await transformPromptToScene(prompt, anthropicKey);
+    const sceneDescription = await transformPromptToScene(prompt, openaiKey);
     
     console.log(`[generate-image-lab] ✅ Scene description: "${sceneDescription}"`);
 
@@ -317,9 +319,9 @@ Return ONLY valid JSON, no markdown fences.`,
         scene_description: sceneDescription,
         source: 'image-lab-v4-clean',
         models_used: {
-          text: 'claude-sonnet-4-5-20250929',
+          text: 'gpt-4o',
           image: 'flux-dev',
-          scene_transform: 'claude-sonnet-4-5-20250929'
+          scene_transform: 'gpt-4o'
         },
         clean_pipeline: true,
         total_variants: uploadedVariants.length
@@ -381,7 +383,7 @@ Return ONLY valid JSON, no markdown fences.`,
       'prompt is required',
       'Workspace not found or access denied',
       'Brand settings not found for workspace',
-      'ANTHROPIC_API_KEY is not configured',
+      'OPENAI_API_KEY is not configured',
       'REPLICATE_API_TOKEN is not configured',
       'AI generation failed. Please try again.',
       'Invalid reference image URL',

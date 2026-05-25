@@ -1,0 +1,1035 @@
+/* Campaigns home — scoped to .campaigns-home (ported from toggled-campaigns-final.html) */
+
+.campaigns-home {
+  --c1: #575464;
+  --c2: #a6a3b1;
+  --c3: #dddcdd;
+  --card: #d4d3d6;
+  --card-2: #cccace;
+  --input: #c8c6cc;
+  --border: #bfbdc4;
+  --border-light: #cac8ce;
+  --text: #575464;
+  --text-2: #a6a3b1;
+  --text-3: #a6a3b1;
+  --lime: #c8f53c;
+  --red: #c5402a;
+  --r: 14px;
+  --r-sm: 8px;
+  --r-pill: 20px;
+
+  font-family: "DM Sans", sans-serif;
+  color: var(--text);
+  background: var(--c3);
+  min-width: 0;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.campaigns-home * {
+  box-sizing: border-box;
+}
+
+.campaigns-home-shell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  animation: ch-fadeIn 0.35s ease;
+}
+
+@keyframes ch-phoneFloat {
+  from {
+    opacity: 0;
+    transform: rotate(6deg) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(6deg) translateY(-8px);
+  }
+}
+
+@keyframes ch-slideUp {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes ch-fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.campaigns-home nav.ch-nav {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: rgba(212, 211, 214, 0.92);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border-light);
+  flex-shrink: 0;
+  z-index: 30;
+  min-width: 0;
+}
+
+.campaigns-home .ch-nav-logo {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  font-family: "Britanica", sans-serif;
+  line-height: 1;
+}
+
+.campaigns-home .ch-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+
+.campaigns-home .ch-nav-link {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-weight: 400;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+}
+
+.campaigns-home .ch-nav-link:hover {
+  color: var(--text);
+}
+
+.campaigns-home .ch-nav-link.ch-active {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.campaigns-home .ch-nav-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--c1) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--c3) !important;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
+  border: none;
+  font-family: inherit;
+}
+
+.campaigns-home .ch-nav-theme-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--card-2);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.campaigns-home .ch-nav-theme-btn:hover {
+  background: var(--border-light);
+  color: var(--text);
+}
+
+.campaigns-home .ch-nav-workspace-trigger {
+  height: 32px;
+  max-width: min(168px, 32vw);
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--card);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.campaigns-home .ch-nav-workspace-trigger:hover {
+  background: var(--card-2);
+}
+
+/* Full-bleed vertical scroll — scrollbar sits on the viewport edge */
+.campaigns-home .ch-page-scroll {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.campaigns-home .ch-page-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.campaigns-home .ch-page-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+.campaigns-home .ch-page-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.campaigns-home .ch-scroll {
+  overflow-x: hidden;
+  overflow-y: visible;
+  padding-bottom: calc(24px + 88px);
+  min-width: 0;
+}
+
+.campaigns-home .ch-hero {
+  margin: 14px 0 0;
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--c1);
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 16px;
+  padding: 24px 28px 24px 36px;
+  position: relative;
+}
+
+.campaigns-home .ch-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 75% 50%, rgba(200, 245, 60, 0.07) 0%, transparent 65%);
+  pointer-events: none;
+}
+
+.campaigns-home .ch-hero-left {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: min(100%, 560px);
+}
+
+.campaigns-home .ch-hero-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9px;
+  color: rgba(200, 245, 60, 0.6);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  font-weight: 400;
+}
+
+.campaigns-home .ch-hero-eyebrow::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: rgba(200, 245, 60, 0.4);
+  display: block;
+}
+
+.campaigns-home .ch-hero-title {
+  font-family: "Britanica", sans-serif;
+  font-weight: 900;
+  font-size: clamp(34px, 6.2vw, 58px);
+  color: var(--c3);
+  line-height: 0.88;
+  letter-spacing: -0.03em;
+  text-transform: lowercase;
+  margin-bottom: 10px;
+}
+
+.campaigns-home .ch-hero-title em {
+  color: var(--lime);
+  font-style: normal;
+}
+
+.campaigns-home .ch-hero-desc {
+  font-size: 12px;
+  color: rgba(221, 220, 221, 0.45);
+  font-weight: 300;
+  line-height: 1.55;
+  margin-bottom: 18px;
+  max-width: 300px;
+}
+
+.campaigns-home .ch-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--c3);
+  color: var(--c1);
+  border: none;
+  border-radius: var(--r-pill);
+  padding: 10px 20px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: "DM Sans", sans-serif;
+  letter-spacing: 0.03em;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+
+.campaigns-home .ch-hero-btn:hover:not(:disabled) {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.campaigns-home .ch-hero-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.campaigns-home .ch-hero-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Stack hero only on very narrow viewports; nowrap keeps one slim row on tablet/desktop */
+@media (max-width: 480px) {
+  .campaigns-home .ch-hero {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 20px 16px 22px;
+    min-height: 0;
+    gap: 20px;
+  }
+
+  .campaigns-home .ch-hero-left {
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .campaigns-home .ch-hero-phone-outer-wrap {
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+.campaigns-home .ch-hero-phone-outer-wrap {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  transform: rotate(5deg) translateY(-6px);
+  filter: drop-shadow(-6px 20px 36px rgba(87, 84, 100, 0.5));
+  animation: ch-phoneFloat 0.5s ease 0.1s both;
+}
+
+/* Hero phone uses the shared ch-phone-outer/ch-phone-scr at a larger fixed size */
+.campaigns-home .ch-hero-phone-outer-wrap .ch-phone-outer {
+  width: 130px;
+}
+
+.campaigns-home .ch-library {
+  padding: 24px 0 0;
+  overflow: visible;
+  min-width: 0;
+}
+
+.campaigns-home .ch-row {
+  margin-bottom: 28px;
+  overflow: hidden;
+  padding-bottom: 4px;
+  min-width: 0;
+}
+
+.campaigns-home .ch-row-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.campaigns-home .ch-row-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+
+.campaigns-home .ch-row-link {
+  display: none;
+}
+
+.campaigns-home .ch-cards-scroll {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 6px 4px 24px;
+  margin: -6px -4px -24px;
+  min-width: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.campaigns-home .ch-cards-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.campaigns-home .ch-card {
+  flex-shrink: 0;
+  width: 164px;
+  border-radius: var(--r);
+  overflow: visible;
+  cursor: pointer;
+  transition:
+    transform 0.25s cubic-bezier(0.34, 1.3, 0.64, 1),
+    box-shadow 0.25s ease;
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(87, 84, 100, 0.06);
+  position: relative;
+}
+
+.campaigns-home .ch-card:hover:not(.ch-locked) {
+  transform: translateY(-4px);
+  box-shadow:
+    0 4px 12px rgba(87, 84, 100, 0.14),
+    0 2px 4px rgba(87, 84, 100, 0.08);
+  z-index: 10;
+}
+
+.campaigns-home .ch-card.ch-active-outline {
+  outline: 1.5px solid var(--c1);
+}
+
+.campaigns-home .ch-card.ch-locked {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.campaigns-home .ch-card-info.ch-card-info-locked {
+  pointer-events: auto;
+}
+
+.campaigns-home .ch-card-info {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: rgba(245, 243, 240, 0.92);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.campaigns-home .ch-card-info:hover {
+  background: var(--card-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.campaigns-home .ch-card-visual {
+  width: 100%;
+  aspect-ratio: 3/4;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r) var(--r) 0 0;
+}
+
+.campaigns-home .ch-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  font-size: 7px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: lowercase;
+  padding: 3px 7px;
+  border-radius: 20px;
+}
+
+.campaigns-home .ch-badge-new {
+  background: var(--c1);
+  color: var(--c3);
+}
+
+.campaigns-home .ch-badge-live {
+  background: rgba(87, 84, 100, 0.12);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+
+.campaigns-home .ch-badge-limited {
+  background: var(--red);
+  color: #f5f3f0;
+}
+
+.campaigns-home .ch-badge-evergreen {
+  background: rgba(200, 245, 60, 0.18);
+  color: #4a6b00;
+  border: 1px solid rgba(200, 245, 60, 0.3);
+}
+
+.campaigns-home .ch-badge-soon {
+  background: rgba(87, 84, 100, 0.06);
+  color: var(--text-3);
+  border: 1px solid var(--border-light);
+}
+
+.campaigns-home .ch-badge-seasonal {
+  background: rgba(197, 64, 42, 0.12);
+  color: var(--red);
+  border: 1px solid rgba(197, 64, 42, 0.25);
+}
+
+.campaigns-home .ch-lock-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  opacity: 0.5;
+}
+
+.campaigns-home .ch-phone-wrap {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 40%;
+  filter: drop-shadow(0 6px 16px rgba(87, 84, 100, 0.4));
+}
+
+.campaigns-home .ch-phone-outer {
+  background: var(--c1);
+  border-radius: 14%/8%;
+  padding: 3.5%;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.campaigns-home .ch-phone-scr {
+  border-radius: 10%/6%;
+  aspect-ratio: 9/18;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.campaigns-home .ch-p-head {
+  padding: 14% 10% 6%;
+  display: flex;
+  align-items: center;
+  gap: 8%;
+  flex-shrink: 0;
+}
+
+.campaigns-home .ch-p-av {
+  width: 18%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.campaigns-home .ch-p-handle {
+  font-size: 3.5px;
+  font-weight: 500;
+  font-family: "DM Sans", sans-serif;
+}
+
+.campaigns-home .ch-p-img {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 5%;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+}
+
+.campaigns-home .ch-p-dot {
+  position: absolute;
+  top: 8%;
+  right: 8%;
+  width: 12%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+
+.campaigns-home .ch-p-text {
+  font-family: "Britanica", sans-serif;
+  font-weight: 900;
+  font-size: 6.5px;
+  text-transform: lowercase;
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  position: relative;
+  z-index: 2;
+}
+
+.campaigns-home .ch-card-name {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 40px 10px 10px;
+  background: linear-gradient(0deg, rgba(87, 84, 100, 0.5) 0%, rgba(87, 84, 100, 0.1) 60%, transparent 100%);
+  font-family: "Britanica", sans-serif;
+  font-size: 18px;
+  text-transform: lowercase;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--c3);
+}
+
+.campaigns-home .ch-card-name.ch-dark {
+  color: var(--c1);
+  background: linear-gradient(0deg, rgba(87, 84, 100, 0.2) 0%, rgba(87, 84, 100, 0.05) 60%, transparent 100%);
+}
+
+.campaigns-home .ch-card-footer {
+  padding: 9px 11px;
+  background: var(--card);
+  border-radius: 0 0 var(--r) var(--r);
+}
+
+.campaigns-home .ch-card-footer-name {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 3px;
+  letter-spacing: 0.01em;
+}
+
+.campaigns-home .ch-card-footer-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  color: var(--text-3);
+  font-weight: 300;
+}
+
+.campaigns-home .ch-card-footer-tagline {
+  margin-top: 5px;
+  font-size: 9px;
+  color: var(--text-3);
+  font-weight: 300;
+}
+
+.campaigns-home .ch-float-bar {
+  animation: ch-slideUp 0.4s cubic-bezier(0.34, 1.3, 0.64, 1) 0.2s both;
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 56px);
+  max-width: 820px;
+  z-index: 100;
+  background: var(--c1);
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 12px 48px rgba(87, 84, 100, 0.45),
+    0 4px 12px rgba(87, 84, 100, 0.25),
+    0 0 0 1px rgba(200, 245, 60, 0.1),
+    0 0 40px rgba(200, 245, 60, 0.07);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  transition: box-shadow 0.2s;
+}
+
+.campaigns-home .ch-float-bar:focus-within {
+  box-shadow:
+    0 8px 40px rgba(87, 84, 100, 0.4),
+    0 0 0 1.5px rgba(200, 245, 60, 0.25);
+}
+
+.campaigns-home .ch-bar-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: rgba(200, 245, 60, 0.1);
+  border: 1px solid rgba(200, 245, 60, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  flex-shrink: 0;
+  color: var(--lime);
+}
+
+.campaigns-home .ch-bar-input-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.campaigns-home .ch-bar-label {
+  font-size: 8.5px;
+  color: rgba(200, 245, 60, 0.45);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 1px;
+}
+
+.campaigns-home .ch-bar-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  color: var(--c3);
+  font-family: "DM Sans", sans-serif;
+  font-weight: 300;
+  width: 100%;
+  caret-color: var(--lime);
+}
+
+.campaigns-home .ch-bar-input::placeholder {
+  color: rgba(221, 220, 221, 0.25);
+}
+
+.campaigns-home .ch-bar-btn {
+  background: var(--lime);
+  color: var(--c1);
+  border: none;
+  border-radius: 9px;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: "DM Sans", sans-serif;
+  white-space: nowrap;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+  transition: opacity 0.15s;
+}
+
+.campaigns-home .ch-bar-btn:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.campaigns-home .ch-bar-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.campaigns-home .ch-library-link {
+  margin: 8px 0 0;
+  font-size: 10.5px;
+}
+
+.campaigns-home .ch-library-link a {
+  color: var(--text-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.campaigns-home .ch-library-link a:hover {
+  color: var(--text);
+}
+
+.campaigns-home .ch-offer-details {
+  margin: 12px 0 0;
+  max-width: 520px;
+}
+
+.campaigns-home .ch-offer-details summary {
+  font-size: 10px;
+  color: var(--text-3);
+  cursor: pointer;
+  user-select: none;
+}
+
+.campaigns-home .ch-offer-textarea {
+  margin-top: 8px;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--input);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.campaigns-home .ch-loading {
+  padding: 48px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+/* App-wide chrome: only the nav strip, not a full flex page column */
+.workspace-chrome-nav-root.campaigns-home {
+  flex: 0 0 auto;
+  min-height: 0;
+  background: transparent;
+}
+
+/* ─── Phone mockup layout variants ──────────────────────────────────────── */
+
+/* SPLIT layout — top half image, bottom half coloured panel */
+.campaigns-home .ch-p-split {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.campaigns-home .ch-p-split-img {
+  flex: 1;
+  background-size: cover;
+  background-position: center;
+}
+
+.campaigns-home .ch-p-split-panel {
+  flex: 0 0 26%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 4% 6%;
+}
+
+.campaigns-home .ch-p-split-text {
+  font-family: "Britanica", sans-serif;
+  font-weight: 900;
+  font-size: 5.5px;
+  text-transform: lowercase;
+  line-height: 0.9;
+  letter-spacing: -0.01em;
+  position: relative;
+  z-index: 2;
+}
+
+/* GRID layout — 2×2 image tiles + small label row */
+.campaigns-home .ch-p-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 1.5px;
+  overflow: hidden;
+}
+
+.campaigns-home .ch-p-grid-tile {
+  background-size: cover;
+  background-position: center;
+}
+
+.campaigns-home .ch-p-grid-label {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 3% 5%;
+  gap: 5%;
+  position: relative;
+}
+
+.campaigns-home .ch-p-grid-text {
+  font-family: "Britanica", sans-serif;
+  font-weight: 900;
+  font-size: 4.5px;
+  text-transform: lowercase;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+/* PROMO layout — full-bleed image, accent dot top-right, title bottom-left (same flow as hero) */
+.campaigns-home .ch-p-promo {
+  /* inherits hero alignment — no overrides needed */
+}
+
+/* QUOTE layout — no image, centred italic quote text */
+.campaigns-home .ch-p-quote {
+  flex: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8%;
+  overflow: hidden;
+}
+
+.campaigns-home .ch-p-quote-text {
+  font-family: "DM Sans", sans-serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: 5.5px;
+  text-align: center;
+  line-height: 1.4;
+  position: relative;
+  z-index: 2;
+}
+
+/* TYPE layout — image background, dominant headline top-left */
+.campaigns-home .ch-p-type {
+  align-items: flex-start;
+}
+
+.campaigns-home .ch-p-type-text {
+  font-family: "Britanica", sans-serif;
+  font-weight: 900;
+  font-size: 8px;
+  text-transform: lowercase;
+  line-height: 0.85;
+  letter-spacing: -0.02em;
+  position: relative;
+  z-index: 2;
+  padding-top: 4%;
+}
+
+/* ─── Dark mode ──────────────────────────────────────────────────────────── */
+
+.dark .campaigns-home {
+  --c1: #dddcdd;
+  --c2: #b5b2c0;
+  --c3: #575464;
+  --card: #635f72;
+  --card-2: #6e6a7c;
+  --input: #504d5e;
+  --border: #6b677a;
+  --border-light: #625f70;
+  --text: #dddcdd;
+  --text-2: #a6a3b1;
+  --text-3: #8e8b9c;
+  --lime: #c8f53c;
+  --red: #e05540;
+}
+
+/* Nav frosted glass */
+.dark .campaigns-home nav.ch-nav {
+  background: rgba(82, 79, 95, 0.94);
+}
+
+/* Hero — step darker than the page background so it still reads as a special section */
+.dark .campaigns-home .ch-hero {
+  background: #3d3b47;
+}
+
+.dark .campaigns-home .ch-hero-title {
+  color: #dddcdd;
+}
+
+.dark .campaigns-home .ch-hero-btn {
+  background: #dddcdd;
+  color: #3d3b47;
+}
+
+/* Float bar — keep dark to contrast with page */
+.dark .campaigns-home .ch-float-bar {
+  background: #3d3b47;
+  border-color: rgba(255, 255, 255, 0.07);
+  box-shadow:
+    0 12px 48px rgba(0, 0, 0, 0.6),
+    0 4px 12px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(200, 245, 60, 0.1),
+    0 0 40px rgba(200, 245, 60, 0.07);
+}
+
+.dark .campaigns-home .ch-float-bar:focus-within {
+  box-shadow:
+    0 8px 40px rgba(0, 0, 0, 0.55),
+    0 0 0 1.5px rgba(200, 245, 60, 0.3);
+}
+
+.dark .campaigns-home .ch-bar-input {
+  color: #dddcdd;
+}
+
+.dark .campaigns-home .ch-bar-input::placeholder {
+  color: rgba(221, 220, 221, 0.25);
+}
+
+/* Card name gradient text — needs to stay light over the dark gradient */
+.dark .campaigns-home .ch-card-name {
+  color: #dddcdd;
+}
+
+/* ch-dark cards have light backgrounds — keep dark text in both modes */
+.dark .campaigns-home .ch-card-name.ch-dark {
+  color: #575464;
+}
+
+/* Card info button (hardcoded rgba in base rule) */
+.dark .campaigns-home .ch-card-info {
+  background: rgba(99, 95, 114, 0.92);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #dddcdd;
+}
+
+.dark .campaigns-home .ch-card-info:hover {
+  background: var(--card-2);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Generate button — lime bg needs dark text regardless of mode */
+.dark .campaigns-home .ch-bar-btn {
+  color: #3d3b47;
+}
+
+/* Evergreen badge — dark green text needs lightening on dark surfaces */
+.dark .campaigns-home .ch-badge-evergreen {
+  background: rgba(200, 245, 60, 0.14);
+  color: #a8d400;
+  border-color: rgba(200, 245, 60, 0.25);
+}
+
+/* Dropdown menus (account, workspace) styled to match brand palette */
+.campaigns-home [role="menu"] {
+  background-color: #d4d3d6;
+  color: #575464;
+  border-color: #bfbdc4;
+}
+
+.campaigns-home [role="menuitem"],
+.campaigns-home [role="menuitem"] a {
+  color: #575464;
+}
+
+.campaigns-home [role="menuitem"][data-highlighted],
+.campaigns-home [role="menuitem"]:focus {
+  background-color: #c8c6cc;
+  color: #575464;
+}
+
+.campaigns-home [role="separator"] {
+  background-color: #bfbdc4;
+}

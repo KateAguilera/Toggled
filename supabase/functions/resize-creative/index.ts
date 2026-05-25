@@ -14,9 +14,6 @@ const PLATFORM_SIZES = {
   facebook: {
     square: { width: 1080, height: 1080 },
     link: { width: 1200, height: 630 }
-  },
-  linkedin: {
-    standard: { width: 1200, height: 627 }
   }
 };
 

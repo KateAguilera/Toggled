@@ -216,7 +216,7 @@ export async function getIntegrationStatus(
 
     if (error) throw error;
 
-    const platforms: Platform[] = ["instagram", "facebook", "linkedin"];
+    const platforms: Platform[] = ["instagram", "facebook"];
 
     return platforms.map((platform) => {
       const integration = integrations?.find((i) => i.platform === platform);

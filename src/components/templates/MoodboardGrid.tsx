@@ -43,8 +43,8 @@ export function MoodboardGrid({ theme, images, title, image, eyebrow }: Template
       >
         <div
           data-field="moodboardTitle"
-          className={cn(
-            "uppercase tracking-[0.18em] text-[14px]",
+            className={cn(
+            "uppercase tracking-[0.18em] text-[26px]",
             theme.id === "downtown-muse" && "font-bold"
           )}
           style={{ 

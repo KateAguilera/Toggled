@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Loader2, Copy, ArrowLeft, Video } from "lucide-react";
 import { SchedulePostDialog } from "@/components/SchedulePostDialog";
+import { useInstagramConnection } from "@/hooks/useInstagramConnection";
 
 interface VideoContent {
   id: string;
@@ -28,6 +30,7 @@ export default function VideoContentDetail() {
   const [loading, setLoading] = useState(true);
   const [videoContent, setVideoContent] = useState<VideoContent | null>(null);
   const [schedulingHistory, setSchedulingHistory] = useState<any[]>([]);
+  const { isInstagramConnected } = useInstagramConnection();
 
   useEffect(() => {
     if (user && id) {
@@ -93,9 +96,7 @@ export default function VideoContentDetail() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" className="min-h-[60vh]" />
       </AppLayout>
     );
   }
@@ -287,20 +288,22 @@ export default function VideoContentDetail() {
           )}
 
           {/* Schedule Post */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Schedule Post</CardTitle>
-              <CardDescription>Schedule this video to be posted automatically</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <SchedulePostDialog
-                contentId={videoContent.id}
-                brandId={videoContent.brand_id}
-                contentType="video"
-                isVideo={true}
-              />
-            </CardContent>
-          </Card>
+          {isInstagramConnected && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Schedule Post</CardTitle>
+                <CardDescription>Schedule this video to be posted automatically</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <SchedulePostDialog
+                  contentId={videoContent.id}
+                  brandId={videoContent.brand_id}
+                  contentType="video"
+                  isVideo={true}
+                />
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </AppLayout>

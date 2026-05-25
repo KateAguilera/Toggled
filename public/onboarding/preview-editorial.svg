@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="250" viewBox="0 0 200 250" role="img" aria-label="Editorial style preview">
+  <rect width="200" height="250" fill="#fafafa" rx="12" stroke="#e5e5e5"/>
+  <line x1="32" y1="56" x2="168" y2="56" stroke="#0a0a0a" stroke-width="2"/>
+  <text x="100" y="100" text-anchor="middle" font-family="Georgia,serif" font-size="13" fill="#171717">Editorial</text>
+  <text x="100" y="128" text-anchor="middle" font-family="system-ui,sans-serif" font-size="9" fill="#737373">Clean &amp; understated</text>
+  <rect x="60" y="168" width="80" height="28" rx="0" fill="#171717"/>
+  <text x="100" y="186" text-anchor="middle" font-family="system-ui,sans-serif" font-size="9" fill="#fafafa">View</text>
+</svg>

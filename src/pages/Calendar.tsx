@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { AppLayout } from "@/components/AppLayout";
 import { Calendar as BigCalendar, momentLocalizer, View, Views } from "react-big-calendar";
 import withDragAndDrop from "react-big-calendar/lib/addons/dragAndDrop";
@@ -8,7 +9,7 @@ import "react-big-calendar/lib/addons/dragAndDrop/styles.css";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { Loader2, Linkedin, Clock, CheckCircle, XCircle } from "lucide-react";
+import { Loader2, Instagram, Facebook, Clock, CheckCircle, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EventDetailModal } from "@/components/EventDetailModal";
@@ -17,8 +18,9 @@ import "./calendar.css";
 const localizer = momentLocalizer(moment);
 const DragAndDropCalendar = withDragAndDrop(BigCalendar);
 
-const PLATFORM_ICONS: Record<string, any> = {
-  linkedin: Linkedin,
+const PLATFORM_ICONS: Record<string, typeof Instagram> = {
+  instagram: Instagram,
+  facebook: Facebook,
 };
 
 const STATUS_CONFIG = {
@@ -280,9 +282,7 @@ export default function Calendar() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }

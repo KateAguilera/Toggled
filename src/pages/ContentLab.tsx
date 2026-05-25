@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Sparkles, AlertTriangle, Image as ImageIcon, Edit3, Layers } from "lucide-react";
+import { GenerationProgress, type GenerationStep } from "@/components/GenerationProgress";
 
 interface GeneratedTextRecord {
   id: string;
@@ -64,6 +65,7 @@ export default function ContentLab() {
 
   const [prompt, setPrompt] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationStep, setGenerationStep] = useState(0);
   const [includeImages, setIncludeImages] = useState(false);
   const [selectedReferenceImage, setSelectedReferenceImage] = useState<string | null>(null);
   const [recentContent, setRecentContent] = useState<GeneratedTextRecord[]>([]);
@@ -77,6 +79,19 @@ export default function ContentLab() {
 
   const brandReady = hasBrandEssentials(brandSettings);
   const workspaceBasePath = currentWorkspace ? `/workspaces/${currentWorkspace.id}` : null;
+
+  const generationSteps: GenerationStep[] = includeImages
+    ? [
+        { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
+        { label: "Crafting your content…", sublabel: "Writing on-brand captions and copy" },
+        { label: "Generating your image…", sublabel: "Creating a custom AI visual for your post" },
+        { label: "Almost ready…", sublabel: "Finishing up and preparing your content" },
+      ]
+    : [
+        { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
+        { label: "Crafting your content…", sublabel: "Writing on-brand captions and copy" },
+        { label: "Almost ready…", sublabel: "Finishing up and preparing your content" },
+      ];
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -184,6 +199,7 @@ export default function ContentLab() {
 
     try {
       setIsGenerating(true);
+      setGenerationStep(0);
 
       if (import.meta.env.DEV) {
         console.log("[ContentLab] Starting generation with:", {
@@ -203,6 +219,7 @@ export default function ContentLab() {
 
         console.log("[ContentLab] Calling generateContentLab...");
       }
+      setGenerationStep(1);
       // Always generate text content
       const textData = await generateContentLab({
         prompt: prompt.trim(),
@@ -230,6 +247,8 @@ export default function ContentLab() {
           console.log("[ContentLab] Conditions met for image generation");
           console.log("[ContentLab] Generating image for content...");
         }
+
+        setGenerationStep(2);
 
         try {
           const imageData = await generateImageLab({
@@ -342,6 +361,7 @@ export default function ContentLab() {
       }
 
       if (Array.isArray(generatedContent) && generatedContent.length > 0) {
+        setGenerationStep(includeImages ? 3 : 2);
         setRecentContent((prev) => {
           const newContent = [...generatedContent, ...prev];
           return newContent;
@@ -477,6 +497,7 @@ export default function ContentLab() {
       });
     } finally {
       setIsGenerating(false);
+      setGenerationStep(0);
     }
   };
 
@@ -690,7 +711,7 @@ export default function ContentLab() {
         <Card>
           <CardHeader>
             <CardTitle>Creative Brief</CardTitle>
-            <CardDescription>Describe the post you want to create — campaign, update, announcement, etc.</CardDescription>
+            <CardDescription>Describe the post you want to create — recipe, update, announcement, etc.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <Textarea
@@ -736,6 +757,13 @@ export default function ContentLab() {
             </div>
           </CardContent>
         </Card>
+
+        <GenerationProgress
+          steps={generationSteps}
+          currentStep={generationStep}
+          isVisible={isGenerating}
+          overlay
+        />
 
         {brandSettings && (
           <Card>

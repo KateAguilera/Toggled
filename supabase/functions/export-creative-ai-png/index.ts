@@ -9,11 +9,28 @@ import {
 import { applyHeroImageToAiHtml } from '../_shared/apply-hero-to-ai-html.ts';
 import {
   creativeRowToAiHtmlStylePrefs,
+  creativeUsesInjectedAiHtmlTextColors,
   injectAiHtmlEditorStyles,
 } from '../_shared/inject-ai-html-editor-styles.ts';
 import { applyAiHtmlDataFieldPlainText } from '../_shared/apply-ai-html-plain-text-fields.ts';
+import { renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
+import {
+  parseCreativeAspectFormat,
+  creativeAspectDimensions,
+} from '../_shared/creative-format.ts';
 
 const corsHeaders = getCorsHeaders();
+
+function toggledCanonicalCreative(c: {
+  toggled_layout_id?: string | null;
+  toggled_theme_id?: string | null;
+  layout_type?: string | null;
+}): boolean {
+  if (typeof c.toggled_layout_id === 'string' && c.toggled_layout_id.trim() && typeof c.toggled_theme_id === 'string' && c.toggled_theme_id.trim()) {
+    return true;
+  }
+  return /^toggled:/i.test(String(c.layout_type ?? ''));
+}
 
 /** Binary-safe base64 for large PNGs (chunked to avoid max call stack / arg limits). */
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -55,7 +72,33 @@ Deno.serve(async (req) => {
 
     const creative = await requireCreativeAccess(supabase, creativeId, user.id);
 
-    const aiHtml = creative.ai_html;
+    let aiHtml: string | null = typeof creative.ai_html === 'string' ? creative.ai_html : null;
+
+    if (toggledCanonicalCreative(creative)) {
+      const workspaceId = creative.campaign?.workspace_id as string | undefined;
+      if (workspaceId) {
+        const { data: settings } = await supabase
+          .from('brand_settings')
+          .select('instagram_handle, business_name, brand_name')
+          .eq('workspace_id', workspaceId)
+          .maybeSingle();
+        const businessName =
+          (typeof settings?.business_name === 'string' && settings.business_name.trim()
+            ? settings.business_name.trim()
+            : '') ||
+          (typeof settings?.brand_name === 'string' ? settings.brand_name.trim() : '') ||
+          'Brand';
+        const refreshed = renderToggledCreativeDbRow({
+          ...creative,
+          instagram_handle: settings?.instagram_handle ?? null,
+          business_name: businessName,
+        });
+        if (refreshed) {
+          aiHtml = refreshed;
+        }
+      }
+    }
+
     if (!aiHtml || typeof aiHtml !== 'string') {
       throw new Error('Creative has no ai_html to export. Generate the AI preview first.');
     }
@@ -69,11 +112,18 @@ Deno.serve(async (req) => {
         subheading: creative.description_color,
         cta: creative.cta_text_color,
       },
+      {
+        applyTextColorInjects:
+          creativeUsesInjectedAiHtmlTextColors(creative) && !/\bdata-toggled-ssr\s*=/i.test(mergedHero),
+      },
     );
     const htmlForExport = applyAiHtmlDataFieldPlainText(withEditorStyles, {
       header_text: creative.header_text,
       description_text: creative.description_text,
       cta_text: creative.cta_text,
+      intro_text: creative.intro_text,
+      content_text: creative.content_text,
+      label_text: creative.label_text,
     });
 
     const hctiUserId = Deno.env.get('HCTI_USER_ID') ?? Deno.env.get('HCTI_ID');
@@ -85,6 +135,12 @@ Deno.serve(async (req) => {
 
     const basicAuth = btoa(`${hctiUserId}:${hctiApiKey}`);
 
+    const exportFormat = parseCreativeAspectFormat(
+      (creative as { aspect_ratio?: string | null }).aspect_ratio,
+    );
+    const { width: viewport_width, height: viewport_height } =
+      creativeAspectDimensions(exportFormat);
+
     const hctiResponse = await fetch('https://hcti.io/v1/image', {
       method: 'POST',
       headers: {
@@ -93,8 +149,8 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         html: htmlForExport,
-        viewport_width: 1080,
-        viewport_height: 1350,
+        viewport_width,
+        viewport_height,
       }),
     });
 

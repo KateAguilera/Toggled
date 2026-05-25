@@ -21,8 +21,12 @@ export type Database = {
           fonts: string[] | null
           id: string
           image_tags: string[] | null
+          image_tags_v2: Json
           images: string[] | null
           logo_url: string | null
+          style_profile_cache: Json | null
+          style_profile_cache_updated_at: string | null
+          style_reference_active_urls: string[] | null
           updated_at: string
           workspace_id: string
         }
@@ -32,8 +36,12 @@ export type Database = {
           fonts?: string[] | null
           id?: string
           image_tags?: string[] | null
+          image_tags_v2?: Json
           images?: string[] | null
           logo_url?: string | null
+          style_profile_cache?: Json | null
+          style_profile_cache_updated_at?: string | null
+          style_reference_active_urls?: string[] | null
           updated_at?: string
           workspace_id: string
         }
@@ -43,8 +51,12 @@ export type Database = {
           fonts?: string[] | null
           id?: string
           image_tags?: string[] | null
+          image_tags_v2?: Json
           images?: string[] | null
           logo_url?: string | null
+          style_profile_cache?: Json | null
+          style_profile_cache_updated_at?: string | null
+          style_reference_active_urls?: string[] | null
           updated_at?: string
           workspace_id?: string
         }
@@ -139,9 +151,11 @@ export type Database = {
           industry: string | null
           instagram_handle: string | null
           keywords: string[] | null
+          layout_family: string | null
           location: string | null
           logo_url: string | null
           primary_colour: string | null
+          preferred_on_image_text_colour: string | null
           secondary_colour: string | null
           summary: string | null
           tagline: string | null
@@ -172,9 +186,11 @@ export type Database = {
           industry?: string | null
           instagram_handle?: string | null
           keywords?: string[] | null
+          layout_family?: string | null
           location?: string | null
           logo_url?: string | null
           primary_colour?: string | null
+          preferred_on_image_text_colour?: string | null
           secondary_colour?: string | null
           summary?: string | null
           tagline?: string | null
@@ -205,9 +221,11 @@ export type Database = {
           industry?: string | null
           instagram_handle?: string | null
           keywords?: string[] | null
+          layout_family?: string | null
           location?: string | null
           logo_url?: string | null
           primary_colour?: string | null
+          preferred_on_image_text_colour?: string | null
           secondary_colour?: string | null
           summary?: string | null
           tagline?: string | null
@@ -538,6 +556,9 @@ export type Database = {
           layer_overrides: Json | null
           layer_style_overrides: Json | null
           layout_type: string
+          toggled_fields: Json
+          toggled_layout_id: string | null
+          toggled_theme_id: string | null
           option_a_label: string | null
           option_b_label: string | null
           result_image_url: string | null
@@ -593,6 +614,9 @@ export type Database = {
           layer_overrides?: Json | null
           layer_style_overrides?: Json | null
           layout_type?: string
+          toggled_fields?: Json
+          toggled_layout_id?: string | null
+          toggled_theme_id?: string | null
           option_a_label?: string | null
           option_b_label?: string | null
           result_image_url?: string | null
@@ -648,6 +672,9 @@ export type Database = {
           layer_overrides?: Json | null
           layer_style_overrides?: Json | null
           layout_type?: string
+          toggled_fields?: Json
+          toggled_layout_id?: string | null
+          toggled_theme_id?: string | null
           option_a_label?: string | null
           option_b_label?: string | null
           result_image_url?: string | null
@@ -1168,6 +1195,39 @@ export type Database = {
         }
         Relationships: []
       }
+      user_subscriptions: {
+        Row: {
+          account_status: string
+          beta_user: boolean
+          created_at: string
+          current_period_end: string | null
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          account_status?: string
+          beta_user?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          account_status?: string
+          beta_user?: boolean
+          created_at?: string
+          current_period_end?: string | null
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       video_content: {
         Row: {
           ai_caption: string | null
@@ -1254,6 +1314,7 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          onboarding_completed: boolean
           owner_id: string
           website_url: string | null
         }
@@ -1261,6 +1322,7 @@ export type Database = {
           created_at?: string
           id?: string
           name: string
+          onboarding_completed?: boolean
           owner_id: string
           website_url?: string | null
         }
@@ -1268,6 +1330,7 @@ export type Database = {
           created_at?: string
           id?: string
           name?: string
+          onboarding_completed?: boolean
           owner_id?: string
           website_url?: string | null
         }

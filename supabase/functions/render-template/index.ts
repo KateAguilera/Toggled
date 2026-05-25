@@ -82,11 +82,7 @@ serve(async (req) => {
       ...(brand?.colours ? [brand.colours] : [])
     ].filter(Boolean);
 
-    const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
     const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY");
-    if (!ANTHROPIC_API_KEY) {
-      throw new Error("ANTHROPIC_API_KEY is not configured");
-    }
     if (!OPENAI_API_KEY) {
       throw new Error("OPENAI_API_KEY is not configured");
     }
@@ -118,7 +114,8 @@ Return ONLY a JSON object with keys: headline, body, cta. No markdown, no code b
       console.log("Generating text content with AI...");
 
       const rawText = await callAnthropic({
-        apiKey: ANTHROPIC_API_KEY,
+        apiKey: OPENAI_API_KEY,
+        model: "gpt-4o-mini",
         userMessage: textPrompt,
         maxTokens: 500,
       });
@@ -557,7 +554,7 @@ Purpose: Background accent or decorative element`;
       'Invalid workspaceId format',
       'Workspace not found or access denied',
       'Failed to fetch brand data',
-      'ANTHROPIC_API_KEY is not configured',
+      'OPENAI_API_KEY is not configured',
       'OPENAI_API_KEY is not configured',
     ];
     const rawMessage = error instanceof Error ? error.message : '';

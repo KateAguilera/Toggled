@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { toast } from "sonner";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { Loader2, Sparkles, Upload, Image as ImageIcon, Palette } from "lucide-react";
 
 interface Brand {
@@ -273,17 +274,11 @@ export default function Create() {
         </div>
 
         {loading && (
-          <div className="fixed inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-50">
-            <Card className="p-8">
-              <div className="flex flex-col items-center gap-4">
-                <Loader2 className="h-12 w-12 animate-spin text-primary" />
-                <p className="text-lg font-medium">
-                  {mode === 'ai' ? 'Generating your branded content...' : 'Creating your post...'}
-                </p>
-                <p className="text-sm text-muted-foreground">This may take a moment</p>
-              </div>
-            </Card>
-          </div>
+          <BrandedLoadingScreen
+            variant="overlay"
+            visible={loading}
+            message={mode === "ai" ? "Generating your branded content…" : "Creating your post…"}
+          />
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">

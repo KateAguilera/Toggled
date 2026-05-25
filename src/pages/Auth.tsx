@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,9 +8,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useEffect } from "react";
+import { ToggledWordmark } from "@/components/ToggledWordmark";
 
 export default function Auth() {
-  const [isLogin, setIsLogin] = useState(true);
+  const [searchParams] = useSearchParams();
+  const signupRequested = searchParams.get("signup") === "1";
+  const [isLogin, setIsLogin] = useState(!signupRequested);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -18,8 +21,14 @@ export default function Auth() {
   const { user } = useAuth();
 
   useEffect(() => {
+    if (signupRequested) {
+      setIsLogin(false);
+    }
+  }, [signupRequested]);
+
+  useEffect(() => {
     if (user) {
-      navigate("/dashboard");
+      navigate("/app");
     }
   }, [user, navigate]);
 
@@ -35,13 +44,13 @@ export default function Auth() {
         });
         if (error) throw error;
         toast.success("Signed in successfully!");
-        navigate("/dashboard");
+        navigate("/app");
       } else {
         const { error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/dashboard`
+            emailRedirectTo: `${window.location.origin}/app`
           }
         });
         if (error) throw error;
@@ -60,9 +69,9 @@ export default function Auth() {
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="text-center">
-          <div className="mb-4">
-            <h1 className="text-3xl font-bold text-primary">Toggled</h1>
-            <p className="text-sm text-muted-foreground mt-1">AI-Powered Content Creation</p>
+          <div className="mb-4 flex flex-col items-center gap-1">
+            <ToggledWordmark size="lg" />
+            <p className="text-sm text-muted-foreground mt-1">AI-powered content creation</p>
           </div>
           <CardTitle>{isLogin ? "Welcome Back" : "Create Account"}</CardTitle>
           <CardDescription>
@@ -95,7 +104,7 @@ export default function Auth() {
               />
             </div>
             <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "Loading..." : isLogin ? "Sign In" : "Sign Up"}
+              {loading ? (isLogin ? "Signing in…" : "Creating account…") : isLogin ? "Sign In" : "Sign Up"}
             </Button>
           </form>
           <div className="mt-4 text-center text-sm">

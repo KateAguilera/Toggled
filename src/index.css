@@ -2,102 +2,117 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: "Britanica";
+  src: url("/fonts/Britanica-Regular_Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* Modern Design System inspired by Canva, Webflow, and Linear */
 
 @layer base {
   :root {
-    /* Gradients (reserved for optional special states) */
-    --gradient-primary: radial-gradient(120% 90% at 50% -20%, hsl(67 94% 64%) 0%, hsla(67 94% 64% / 0) 60%);
-    --gradient-secondary: linear-gradient(180deg, hsl(231 98% 71%) 0%, hsl(231 98% 63%) 100%);
-    --gradient-accent: linear-gradient(180deg, hsl(67 94% 64%) 0%, hsl(67 94% 64%) 100%);
-    --gradient-surface: linear-gradient(180deg, hsl(210 33% 98%) 0%, hsl(210 30% 97%) 100%);
-    
-    /* Light mode palette */
-    --background: 210 33% 98%;
-    --foreground: 222 47% 14%;
+    /* Brand hex tokens (reuse in components / boot splash) */
+    --brand-dark: #1c1b21;
+    --brand-light: #dddcdd;
+    --brand-mid: #575464;
+    --brand-muted: #a6a3b1;
+    --brand-accent: #c8f53c;
 
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 14%;
+    /* Gradients */
+    --gradient-primary: radial-gradient(120% 90% at 50% -20%, hsl(72 90% 60%) 0%, hsla(72 90% 60% / 0) 60%);
+    --gradient-secondary: linear-gradient(180deg, hsl(300 4% 85%) 0%, hsl(300 3% 87%) 100%);
+    --gradient-accent: linear-gradient(180deg, hsl(72 90% 60%) 0%, hsl(72 90% 60%) 100%);
+    --gradient-surface: linear-gradient(180deg, hsl(300 3% 87%) 0%, hsl(300 4% 85%) 100%);
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 14%;
+    /* Light mode — purple-grey palette */
+    --background: 300 3% 87%; /* #dddcdd */
+    --foreground: 252 9% 12%; /* #1c1b21 */
 
-    --primary: 240 98% 66%; /* blue primary */
-    --primary-foreground: 0 0% 100%;
+    --card: 300 4% 85%; /* #d4d3d6 */
+    --card-foreground: 252 9% 12%;
 
-    --secondary: 220 100% 95%; /* light blue */
-    --secondary-foreground: 222 47% 14%;
+    --popover: 300 3% 87%;
+    --popover-foreground: 252 9% 12%;
 
-    --muted: 220 100% 95%;
-    --muted-foreground: 202 9% 43%;
+    --primary: 248 9% 36%; /* #575464 */
+    --primary-foreground: 300 3% 95%;
 
-    --accent: 67 94% 64%; /* neon accent for highlights */
-    --accent-foreground: 222 47% 14%;
+    --secondary: 300 4% 82%; /* #cccace */
+    --secondary-foreground: 252 9% 12%;
+
+    --muted: 300 4% 82%;
+    --muted-foreground: 252 8% 67%; /* #a6a3b1 */
+
+    --accent: 72 90% 60%; /* #c8f53c */
+    --accent-foreground: 252 9% 12%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 240 98% 66%;
+    --border: 300 5% 75%; /* #bfbdc4 */
+    --input: 300 6% 78%; /* #c8c6cc */
+    --ring: 72 90% 60%;
 
     --radius: 12px;
 
     /* Shadows */
-    --shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.04);
-    --shadow-sm: 0 2px 4px 0 rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.05);
-    --shadow-md: 0 4px 10px -2px rgb(15 23 42 / 0.08), 0 2px 6px -3px rgb(15 23 42 / 0.08);
-    --shadow-lg: 0 10px 30px -10px rgb(15 23 42 / 0.10);
-    --shadow-xl: 0 20px 40px -12px rgb(15 23 42 / 0.12);
-    --shadow-2xl: 0 30px 60px -18px rgb(15 23 42 / 0.16);
+    --shadow-xs: 0 1px 2px 0 rgb(28 27 33 / 0.04);
+    --shadow-sm: 0 2px 4px 0 rgb(28 27 33 / 0.06), 0 1px 2px -1px rgb(28 27 33 / 0.05);
+    --shadow-md: 0 4px 10px -2px rgb(28 27 33 / 0.08), 0 2px 6px -3px rgb(28 27 33 / 0.08);
+    --shadow-lg: 0 10px 30px -10px rgb(28 27 33 / 0.10);
+    --shadow-xl: 0 20px 40px -12px rgb(28 27 33 / 0.12);
+    --shadow-2xl: 0 30px 60px -18px rgb(28 27 33 / 0.16);
 
     /* Sidebar (light) */
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 202 9% 43%;
-    --sidebar-primary: 240 98% 66%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 33% 98%;
-    --sidebar-accent-foreground: 222 47% 14%;
-    --sidebar-border: 214 32% 91%;
-    --sidebar-ring: 240 98% 66%;
+    --sidebar-background: 300 3% 87%;
+    --sidebar-foreground: 252 8% 67%;
+    --sidebar-primary: 248 9% 36%;
+    --sidebar-primary-foreground: 300 3% 95%;
+    --sidebar-accent: 300 4% 85%;
+    --sidebar-accent-foreground: 252 9% 12%;
+    --sidebar-border: 300 5% 75%;
+    --sidebar-ring: 72 90% 60%;
   }
 
   .dark {
     /* Gradients (dark) */
-    --gradient-primary: radial-gradient(120% 90% at 50% -20%, hsl(67 94% 64%) 0%, hsla(67 94% 64% / 0) 60%);
-    --gradient-secondary: linear-gradient(180deg, hsl(231 98% 68%) 0%, hsl(231 98% 60%) 100%);
-    --gradient-accent: linear-gradient(180deg, hsl(67 94% 64%) 0%, hsl(67 94% 64%) 100%);
-    --gradient-surface: linear-gradient(180deg, hsl(220 36% 9%) 0%, hsl(220 30% 8%) 100%);
-    
-    /* Dark mode palette */
-    --background: 220 36% 9%;
-    --foreground: 220 20% 90%;
+    --gradient-primary: radial-gradient(120% 90% at 50% -20%, hsl(72 90% 60%) 0%, hsla(72 90% 60% / 0) 60%);
+    --gradient-secondary: linear-gradient(180deg, hsl(252 9% 16%) 0%, hsl(252 9% 12%) 100%);
+    --gradient-accent: linear-gradient(180deg, hsl(72 90% 60%) 0%, hsl(72 90% 60%) 100%);
+    --gradient-surface: linear-gradient(180deg, hsl(252 9% 12%) 0%, hsl(252 9% 10%) 100%);
 
-    --card: 222 33% 12%;
-    --card-foreground: 220 20% 90%;
+    /* Dark mode — #1c1b21 base */
+    --background: 252 9% 12%;
+    --foreground: 300 3% 87%;
 
-    --popover: 222 33% 12%;
-    --popover-foreground: 220 20% 90%;
+    --card: 252 8% 16%;
+    --card-foreground: 300 3% 87%;
 
-    --primary: 240 98% 66%;
-    --primary-foreground: 0 0% 100%;
+    --popover: 252 8% 16%;
+    --popover-foreground: 300 3% 87%;
 
-    --secondary: 220 30% 16%;
-    --secondary-foreground: 220 20% 90%;
+    --primary: 300 3% 87%;
+    --primary-foreground: 252 9% 12%;
 
-    --muted: 220 28% 18%;
-    --muted-foreground: 220 14% 70%;
+    --secondary: 252 7% 20%;
+    --secondary-foreground: 300 3% 87%;
 
-    --accent: 67 94% 64%;
-    --accent-foreground: 220 36% 9%;
+    --muted: 252 7% 20%;
+    --muted-foreground: 252 8% 67%;
+
+    --accent: 72 90% 60%;
+    --accent-foreground: 252 9% 12%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 30% 20%;
-    --input: 220 30% 20%;
-    --ring: 240 98% 66%;
-    
+    --border: 252 7% 24%;
+    --input: 252 7% 24%;
+    --ring: 72 90% 60%;
+
     /* Shadows (dark) */
     --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.35);
     --shadow-sm: 0 2px 4px 0 rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.45);
@@ -105,22 +120,27 @@
     --shadow-lg: 0 10px 30px -10px rgb(0 0 0 / 0.6);
     --shadow-xl: 0 20px 40px -12px rgb(0 0 0 / 0.65);
     --shadow-2xl: 0 30px 60px -18px rgb(0 0 0 / 0.7);
-    
+
     /* Sidebar (dark) */
-    --sidebar-background: 220 34% 10%;
-    --sidebar-foreground: 220 20% 85%;
-    --sidebar-primary: 240 98% 66%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 220 30% 14%;
-    --sidebar-accent-foreground: 220 20% 88%;
-    --sidebar-border: 220 30% 18%;
-    --sidebar-ring: 67 94% 64%;
+    --sidebar-background: 252 9% 10%;
+    --sidebar-foreground: 300 3% 80%;
+    --sidebar-primary: 300 3% 87%;
+    --sidebar-primary-foreground: 252 9% 12%;
+    --sidebar-accent: 252 8% 16%;
+    --sidebar-accent-foreground: 300 3% 87%;
+    --sidebar-border: 252 7% 22%;
+    --sidebar-ring: 72 90% 60%;
   }
 }
 
 @layer base {
   * {
     @apply border-border;
+  }
+
+  #root {
+    min-height: 100vh;
+    display: block;
   }
 
   body {
@@ -228,7 +248,7 @@
 
 /* Canvas Viewport Styles - Canva-like workspace */
 @layer components {
-  .canvas-viewport {
+  .canvas-viewport:not(.cep-canvas-viewport) {
     /* Neutral workspace background with subtle pattern */
     background-color: hsl(var(--muted) / 0.4);
     background-image: 
@@ -236,7 +256,7 @@
     background-size: 24px 24px;
   }
 
-  .dark .canvas-viewport {
+  .dark .canvas-viewport:not(.cep-canvas-viewport) {
     background-color: hsl(220 20% 12%);
     background-image: 
       radial-gradient(circle at 1px 1px, hsl(var(--muted-foreground) / 0.1) 1px, transparent 0);
@@ -288,5 +308,10 @@
   .canvas-viewport {
     scrollbar-width: thin;
     scrollbar-color: hsl(var(--muted-foreground) / 0.25) transparent;
+  }
+
+  /* Toggled IG template canvas — images inherit theme filter from CSS variable */
+  .toggled-template-canvas img {
+    filter: var(--toggled-img-filter, none);
   }
 }

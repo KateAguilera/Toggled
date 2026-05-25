@@ -1,21 +1,45 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import * as Mustache from 'https://esm.sh/mustache@4.2.0';
-import { validateUUID } from '../_shared/auth-utils.ts';
+import { validateUUID, requireActiveSubscription } from '../_shared/auth-utils.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { normalizeColoursArray } from '../_shared/brand-style-utils.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
 import {
   createCampaignImagePickState,
-  getPreferredTagsForCampaignName,
+  getPreferredTagsForCampaign,
+  isExcludedFromPhotoPool,
   pickImageForSlot,
   selectPhotosForCampaign,
   type CampaignImagePickState,
 } from '../_shared/select-photos-for-campaign.ts';
+import type { Json } from '../_shared/image-tag-resolution.ts';
+import {
+  augmentBrandAssetsWithPlaceholders,
+  alignLegacyImageTagsToCount,
+  effectiveTagsForImageIndex,
+  normalizeCreativePreferredTag,
+} from '../_shared/image-tag-resolution.ts';
 import { ctaTextColorForBackground } from '../_shared/color-contrast.ts';
+import { parseToggledLayoutType, coerceLegacyCampaignLayoutTypeToToggled } from '../_shared/toggled-deno-helpers.ts';
+import { mergeToggledFieldsFromCreative, renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
 
 const corsHeaders = getCorsHeaders();
 
-const SAFE_ON_IMAGE_HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+function layoutFamilyToToggledThemeId(family: string | null | undefined): string | null {
+  const map: Record<string, string> = {
+    'editorial-minimal': 'studio-minimal',
+    'cool-girl': 'downtown-muse',
+    'bold-promo': 'night-luxe',
+  };
+  return (family && map[family]) ? map[family]! : null;
+}
+
+function applyToggledThemeOverride(layoutType: string, themeId: string | null): string {
+  if (!themeId || !layoutType.startsWith('toggled:')) return layoutType;
+  const parts = layoutType.split(':');
+  if (parts.length !== 3) return layoutType;
+  return `toggled:${parts[1]}:${themeId}`;
+}
 
 function renderPromptTemplate(template: string, view: Record<string, unknown>): string {
   const mustacheAny = Mustache as unknown as {
@@ -328,21 +352,6 @@ function normalizeImageUrlArray(raw: unknown): string[] {
   return out;
 }
 
-/** Parallel to `normalizeImageUrlArray` length: pad with lifestyle, trim excess. */
-function alignImageTagsToImageCount(tags: unknown, imageCount: number): string[] {
-  const arr = Array.isArray(tags)
-    ? tags
-      .filter((t): t is string => typeof t === 'string')
-      .map((t) => t.trim().toLowerCase())
-      .filter((t) => t.length > 0)
-    : [];
-  const out: string[] = [];
-  for (let i = 0; i < imageCount; i++) {
-    out.push(arr[i] ?? 'lifestyle');
-  }
-  return out;
-}
-
 /**
  * Resolve brand images by concatenating ALL available sources.
  * Photos from website scraping are prioritised first (most likely to be
@@ -420,21 +429,22 @@ function resolveBrandImages(brandSettings: any, brandAssets?: any, brandDna?: an
   return sorted;
 }
 
-/** Tags for asset URLs + `lifestyle` for URLs only seen in merged pool (e.g. DNA). */
-function buildUrlToTagForPool(
+/** Tags for asset URLs + defaults for URLs only seen in merged pool (e.g. DNA). */
+function buildUrlToTagsForPool(
   validAssetImages: string[],
   imageTags: string[] | undefined,
+  imageTagsV2Raw: Json | undefined,
   poolUrls: string[],
-): Map<string, string> {
-  const m = new Map<string, string>();
+): Map<string, string[]> {
+  const m = new Map<string, string[]>();
   for (let i = 0; i < validAssetImages.length; i++) {
     const url = validAssetImages[i];
     if (typeof url !== 'string' || !url) continue;
-    const tag = (imageTags?.[i] ?? 'lifestyle').toLowerCase();
-    m.set(url, tag);
+    m.set(url, effectiveTagsForImageIndex(i, imageTags, imageTagsV2Raw ?? null));
   }
+  const fallback = ['hand_lifestyle', 'minimal'];
   for (const url of poolUrls) {
-    if (!m.has(url)) m.set(url, 'lifestyle');
+    if (!m.has(url)) m.set(url, fallback);
   }
   return m;
 }
@@ -442,10 +452,19 @@ function buildUrlToTagForPool(
 function parseCreativePreferredTags(template: Record<string, unknown>): string[] | null {
   const raw = template.preferred_tags;
   if (!Array.isArray(raw)) return null;
-  const out = raw
-    .filter((t): t is string => typeof t === 'string')
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean);
+  const expanded: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    expanded.push(...normalizeCreativePreferredTag(item));
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const t of expanded) {
+    const x = t.toLowerCase().trim();
+    if (!x || seen.has(x)) continue;
+    seen.add(x);
+    out.push(x);
+  }
   return out.length > 0 ? out : null;
 }
 
@@ -477,14 +496,14 @@ function debugSerializePickState(state: CampaignImagePickState): Record<string, 
 function assignImagesToLayoutWithPolicy(
   layoutType: string,
   pool: string[],
-  urlToTag: Map<string, string>,
+  urlToTags: Map<string, string[]>,
   preferredTags: string[],
   state: CampaignImagePickState,
   assignmentDebugLabel?: string,
   imageSlots?: 1 | 2 | null,
 ): { background_image_url: string | null; image_a_url: string | null; image_b_url: string | null } {
   const pick = (exclude: Set<string>, slotLabel: string) => {
-    const url = pickImageForSlot(pool, urlToTag, preferredTags, state, exclude);
+    const url = pickImageForSlot(pool, urlToTags, preferredTags, state, exclude);
     if (assignmentDebugLabel) {
       console.log(
         '[generate-campaign][VERBOSE] slot pick',
@@ -509,6 +528,33 @@ function assignImagesToLayoutWithPolicy(
     if (a) exclude.add(a);
     const b = pick(exclude, 'image_slots_2_b');
     return { background_image_url: null, image_a_url: a, image_b_url: b };
+  }
+
+  const toggledSpec = parseToggledLayoutType(layoutType);
+  if (toggledSpec) {
+    if (toggledSpec.layout === 'grid') {
+      const exclude = new Set<string>();
+      const a = pick(exclude, 'toggled_grid_a');
+      if (!a) return { background_image_url: null, image_a_url: null, image_b_url: null };
+      exclude.add(a);
+      const b = pick(exclude, 'toggled_grid_b');
+      if (b) exclude.add(b);
+      const c = pick(exclude, 'toggled_grid_c_background');
+      return {
+        background_image_url: c ?? a,
+        image_a_url: a,
+        image_b_url: b ?? a,
+      };
+    }
+    if (toggledSpec.layout === 'split') {
+      const exclude = new Set<string>();
+      const a = pick(exclude, 'toggled_split_a');
+      if (a) exclude.add(a);
+      const b = pick(exclude, 'toggled_split_b');
+      return { background_image_url: null, image_a_url: a, image_b_url: b };
+    }
+    const u = pick(new Set(), 'toggled_single_hero');
+    return { background_image_url: u, image_a_url: null, image_b_url: null };
   }
 
   // split_colour_panel deprecated; treat as full_bleed_image
@@ -592,6 +638,8 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
+
+    await requireActiveSubscription(supabase, user.id);
 
     const body = await req.json();
     const workspaceId = body?.workspaceId;
@@ -678,7 +726,7 @@ Deno.serve(async (req) => {
     // Fetch brand assets (scraped website images) as an additional image source
     const { data: brandAssets, error: brandAssetsError } = await supabase
       .from('brand_assets')
-      .select('images, image_tags')
+      .select('images, image_tags, image_tags_v2')
       .eq('workspace_id', workspaceId)
       .maybeSingle();
 
@@ -792,12 +840,6 @@ Deno.serve(async (req) => {
           ? `🎉 ${offerDetails}\n\n${preset.description}\n\nCheck out our latest campaign!`
           : `${preset.description}\n\nVisit us to learn more!`,
       },
-      {
-        id: crypto.randomUUID(),
-        platform: 'linkedin',
-        variant: 'standard',
-        text: `${preset.description}${offerDetails ? `\n\n${offerDetails}` : ''}`,
-      },
     ];
 
     // Create campaign record with social copy, industry, and templates version
@@ -854,19 +896,25 @@ Deno.serve(async (req) => {
     // Resolve brand images for themed campaigns (tag-ordered brand_assets first, then DNA/settings)
     let brandImages: string[] = [];
     let imagePool: string[] = [];
-    let urlToTagForCampaign = new Map<string, string>();
+    let urlToTagsForCampaign = new Map<string, string[]>();
     let campaignImagePickState = createCampaignImagePickState();
 
     if (isThemedPreset) {
       const resolved = resolveBrandImages(brandSettings, brandAssets, brandDna);
       // Tagged hero pool: always from DB `brand_assets` for this workspace (queried above), not from the client body.
       const normalizedAssetImages = normalizeImageUrlArray(brandAssets?.images);
+      const imageTagsV2Raw = (brandAssets as { image_tags_v2?: Json | null } | null)?.image_tags_v2 ?? null;
       const rawTagCount = Array.isArray((brandAssets as { image_tags?: unknown } | null)?.image_tags)
         ? (brandAssets as { image_tags: unknown[] }).image_tags.length
         : 0;
-      const alignedAssetTags = alignImageTagsToImageCount(
+      const alignedAssetTags = alignLegacyImageTagsToCount(
         (brandAssets as { image_tags?: unknown } | null)?.image_tags,
         normalizedAssetImages.length,
+      );
+      const augmented = augmentBrandAssetsWithPlaceholders(
+        normalizedAssetImages,
+        alignedAssetTags,
+        imageTagsV2Raw,
       );
       if (normalizedAssetImages.length === 0 && rawTagCount > 0) {
         console.warn(
@@ -876,17 +924,30 @@ Deno.serve(async (req) => {
       console.log('[generate-campaign] brand_assets for campaign pool (DB):', {
         normalizedImageCount: normalizedAssetImages.length,
         alignedTagCount: alignedAssetTags.length,
+        augmentedImageCount: augmented.images.length,
         rawDbImageFieldType: brandAssets?.images == null ? 'null' : typeof brandAssets.images,
       });
-      const tagOrdered = selectPhotosForCampaign(normalizedAssetImages, alignedAssetTags, preset.title, {
-        max: Math.max(normalizedAssetImages.length, 1),
-      });
+      const tagOrdered = selectPhotosForCampaign(
+        augmented.images,
+        augmented.legacy,
+        augmented.v2Json,
+        preset.id,
+        preset.title,
+        {
+          max: Math.max(augmented.images.length, 1),
+        },
+      );
       const seen = new Set(tagOrdered);
       brandImages = [...tagOrdered, ...resolved.filter((u) => !seen.has(u))];
-      urlToTagForCampaign = buildUrlToTagForPool(normalizedAssetImages, alignedAssetTags, brandImages);
+      urlToTagsForCampaign = buildUrlToTagsForPool(
+        augmented.images,
+        augmented.legacy,
+        augmented.v2Json,
+        brandImages,
+      );
       imagePool = [...new Set(brandImages)].filter((u) => {
-        const t = (urlToTagForCampaign.get(u) ?? 'lifestyle').toLowerCase();
-        return t !== 'logo_or_ad' && t !== 'style_reference';
+        const tags = urlToTagsForCampaign.get(u) ?? ['hand_lifestyle', 'minimal'];
+        return !isExcludedFromPhotoPool(tags);
       });
       campaignImagePickState = createCampaignImagePickState();
       console.log(
@@ -895,9 +956,9 @@ Deno.serve(async (req) => {
       const imagePoolIndexed = imagePool.map((url, idx) => ({
         idx,
         url,
-        tag: (urlToTagForCampaign.get(url) ?? 'lifestyle').toLowerCase(),
+        tags: urlToTagsForCampaign.get(url) ?? ['hand_lifestyle', 'minimal'],
       }));
-      console.log('[generate-campaign] imagePool (full list, url + tag):', JSON.stringify(imagePoolIndexed));
+      console.log('[generate-campaign] imagePool (full list, url + tags):', JSON.stringify(imagePoolIndexed));
       console.log(
         '[generate-campaign][VERBOSE] imagePool built — summary:',
         JSON.stringify({
@@ -981,6 +1042,10 @@ Deno.serve(async (req) => {
 
     for (let i = 0; i < preset.creatives.length; i++) {
       const template = preset.creatives[i];
+      const rawLayoutType = typeof template.layout_type === 'string' ? template.layout_type : '';
+      const resolvedLayoutType = coerceLegacyCampaignLayoutTypeToToggled(rawLayoutType);
+      const _workspaceTheme = layoutFamilyToToggledThemeId(brandSettings.layout_family);
+      const finalLayoutType = applyToggledThemeOverride(resolvedLayoutType, _workspaceTheme);
       console.log(`[generate-campaign] Drafting creative ${i + 1}/${preset.creatives.length}: ${template.role}`);
 
       // V2 Templates: monthly_reset_running_on_fumes, last_call_availability_card
@@ -1022,7 +1087,7 @@ Deno.serve(async (req) => {
         // Assign brand images to the correct columns for this layout (per-creative preferred_tags + LRU)
         const creativePreferred = parseCreativePreferredTags(template as Record<string, unknown>);
         const preferredTagsForCreative = creativePreferred ??
-          getPreferredTagsForCampaignName(preset.title);
+          getPreferredTagsForCampaign(preset.id, preset.title);
         const imageSlots = parseImageSlotsFromCreative(template as Record<string, unknown>);
         const assignmentDebugLabel = `creative ${i + 1}/${preset.creatives.length} (role=${template.role})`;
 
@@ -1044,9 +1109,9 @@ Deno.serve(async (req) => {
         );
 
         const imageAssignment = assignImagesToLayoutWithPolicy(
-          template.layout_type,
+          finalLayoutType,
           imagePool,
-          urlToTagForCampaign,
+          urlToTagsForCampaign,
           preferredTagsForCreative,
           campaignImagePickState,
           assignmentDebugLabel,
@@ -1096,17 +1161,10 @@ Deno.serve(async (req) => {
         (typeof brandSettings.secondary_colour === 'string' ? brandSettings.secondary_colour : null) ||
         (coloursArray[1] || null);
 
-      const preferredRaw =
-        typeof brandSettings.preferred_on_image_text_colour === 'string'
-          ? brandSettings.preferred_on_image_text_colour.trim()
-          : '';
-      const preferredOnImageText =
-        preferredRaw && SAFE_ON_IMAGE_HEX.test(preferredRaw) ? preferredRaw : null;
-
-      // Default: apply workspace brand colors on creation
-      let creativeHeaderColor = preferredOnImageText ?? brandSecondary;
+      // Default: apply workspace brand colours on creation (no separate on-image text preference).
+      let creativeHeaderColor = brandSecondary;
       let creativeCTABgColor = brandPrimary;
-      let creativeDescriptionColor = preferredOnImageText;
+      let creativeDescriptionColor = brandSecondary;
       const ctaBgHex =
         typeof creativeCTABgColor === 'string' && creativeCTABgColor.trim()
           ? creativeCTABgColor.trim()
@@ -1115,7 +1173,7 @@ Deno.serve(async (req) => {
 
       const insertPayload: Record<string, any> = {
         campaign_id: campaign.id,
-        layout_type: template.layout_type,
+        layout_type: finalLayoutType,
         aspect_ratio: '1080x1350',
         background_image_url: backgroundImageUrl,
         background_source: isThemedPreset ? 'brand_dna' : 'ai_generated',
@@ -1144,7 +1202,7 @@ Deno.serve(async (req) => {
 
       creativeDrafts.push({
         role: template.role,
-        layout_type: template.layout_type,
+        layout_type: finalLayoutType,
         header_text: headerText,
         description_text: descriptionText,
         cta_text: ctaText,
@@ -1245,6 +1303,37 @@ Return ONLY a JSON array of strings with length ${creativeDrafts.length}.`.trim(
 
       creatives.push(creative);
       console.log(`[generate-campaign] Creative ${i + 1} created successfully with layout_type: ${creative.layout_type}`);
+
+      const toggledSpec = parseToggledLayoutType(creative.layout_type ?? '');
+      if (toggledSpec) {
+        const businessName =
+          (typeof brandSettings.business_name === 'string' && brandSettings.business_name.trim()
+            ? brandSettings.business_name.trim()
+            : '') || (typeof brandSettings.brand_name === 'string' ? brandSettings.brand_name.trim() : 'Brand');
+        const rowForRender = {
+          ...creative,
+          toggled_layout_id: toggledSpec.layout,
+          toggled_theme_id: toggledSpec.theme,
+          instagram_handle: brandSettings.instagram_handle ?? null,
+          business_name: businessName,
+        };
+        const aiHtml = renderToggledCreativeDbRow(rowForRender);
+        const mergedFields = mergeToggledFieldsFromCreative(rowForRender);
+        if (aiHtml && mergedFields) {
+          const { error: toggledUpError } = await supabase
+            .from('creatives')
+            .update({
+              ai_html: aiHtml,
+              toggled_layout_id: toggledSpec.layout,
+              toggled_theme_id: toggledSpec.theme,
+              toggled_fields: mergedFields as unknown as Record<string, unknown>,
+            })
+            .eq('id', creative.id);
+          if (toggledUpError) {
+            console.warn('[generate-campaign] toggled SSR cache update failed:', toggledUpError.message);
+          }
+        }
+      }
     }
 
     console.log('[generate-campaign] All creatives created successfully');

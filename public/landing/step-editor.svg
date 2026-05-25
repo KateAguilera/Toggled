@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#1c1b21"/>
+  <rect x="0" y="0" width="800" height="48" fill="#575464"/>
+  <text x="24" y="32" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#dddcdd">toggled.</text>
+  <text x="680" y="32" font-family="system-ui,sans-serif" font-size="12" fill="#c8f53c">Export</text>
+  <rect x="24" y="72" width="500" height="420" rx="14" fill="#2a2830" stroke="#575464"/>
+  <rect x="48" y="96" width="452" height="372" rx="8" fill="#575464"/>
+  <rect x="48" y="96" width="452" height="280" fill="url(#heroImg)"/>
+  <text x="64" y="410" font-family="system-ui,sans-serif" font-size="28" font-weight="700" fill="#dddcdd">bridal season</text>
+  <text x="64" y="440" font-family="system-ui,sans-serif" font-size="13" fill="#a6a3b1">Book your appointment today</text>
+  <rect x="548" y="72" width="228" height="420" rx="14" fill="#575464"/>
+  <text x="572" y="108" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#dddcdd">Edit text</text>
+  <rect x="572" y="120" width="180" height="36" rx="8" fill="#3a3848"/>
+  <text x="584" y="144" font-family="system-ui,sans-serif" font-size="11" fill="#a6a3b1">Headline</text>
+  <rect x="572" y="168" width="180" height="56" rx="8" fill="#3a3848"/>
+  <text x="584" y="200" font-family="system-ui,sans-serif" font-size="11" fill="#dddcdd">bridal season</text>
+  <text x="572" y="252" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#dddcdd">Export</text>
+  <rect x="572" y="268" width="180" height="44" rx="10" fill="#c8f53c"/>
+  <text x="662" y="296" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#1c1b21" text-anchor="middle">Download PNG</text>
+  <rect x="572" y="328" width="180" height="44" rx="10" fill="#3a3848" stroke="#6b677a"/>
+  <text x="662" y="356" font-family="system-ui,sans-serif" font-size="12" fill="#dddcdd" text-anchor="middle">Schedule post</text>
+  <rect x="24" y="512" width="752" height="64" rx="14" fill="#575464"/>
+  <text x="48" y="552" font-family="system-ui,sans-serif" font-size="13" fill="#a6a3b1">Creative 1 of 6</text>
+  <rect x="620" y="528" width="140" height="32" rx="16" fill="#c8f53c"/>
+  <text x="690" y="549" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#1c1b21" text-anchor="middle">Export all</text>
+  <defs>
+    <linearGradient id="heroImg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8b7355"/>
+      <stop offset="100%" stop-color="#575464"/>
+    </linearGradient>
+  </defs>
+</svg>

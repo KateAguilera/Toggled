@@ -3,6 +3,8 @@ import { classifyImageTag } from '../_shared/classify-image-tag.ts';
 
 const corsHeaders = getCorsHeaders();
 
+const FALLBACK_TAGS = ['hand_lifestyle', 'minimal'];
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return handleCorsPreFlight();
@@ -32,7 +34,7 @@ Deno.serve(async (req) => {
       );
     }
 
-    const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
+    const apiKey = Deno.env.get('OPENAI_API_KEY');
     if (!apiKey) {
       return new Response(
         JSON.stringify({ error: 'AI service not configured' }),
@@ -49,17 +51,17 @@ Deno.serve(async (req) => {
       );
     }
 
-    const tag = await classifyImageTag(imageUrl, apiKey);
+    const tags = await classifyImageTag(imageUrl, apiKey);
 
     return new Response(
-      JSON.stringify({ tag }),
+      JSON.stringify({ tags }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[classify-image-tag] Error:', err);
     return new Response(
-      JSON.stringify({ error: message, tag: 'lifestyle' }),
+      JSON.stringify({ error: message, tags: FALLBACK_TAGS }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   }

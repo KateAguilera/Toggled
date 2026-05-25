@@ -145,6 +145,33 @@ When writing code that calls AI/LLM APIs:
 
 ---
 
+## UI / Branding
+
+All new UI **must** use the design-system tokens defined in `src/index.css`. Never hardcode colours or layout values that duplicate or override these tokens.
+
+### Colour tokens (use Tailwind utility classes, not hex values)
+
+| Token | Tailwind class | Use for |
+|-------|---------------|---------|
+| `--primary` (blue `240 98% 66%`) | `bg-primary text-primary-foreground` | Primary CTAs, active states |
+| `--accent` (neon `67 94% 64%`) | `bg-accent text-accent-foreground` | Highlights, badges |
+| `--background` | `bg-background text-foreground` | Page backgrounds |
+| `--card` | `bg-card text-card-foreground` | Cards, panels |
+| `--popover` | `bg-popover text-popover-foreground` | Dropdowns, modals |
+| `--muted` | `bg-muted text-muted-foreground` | Subtle surfaces, placeholder text |
+| `--border` | `border-border` | All borders |
+| `--ring` | `ring-ring` | Focus rings |
+| UI chrome | `bg-[#DDDCDD] dark:bg-[#575464]` with `border-[#cac8ce]/80 dark:border-[#6b677a]/80` | Nav bar, floating buttons, chrome surfaces |
+
+### Rules
+- **NEVER hardcode hex colours** (except the UI chrome values above: `#DDDCDD`/`#575464` and their border variants) — always use the token-based Tailwind classes.
+- **NEVER use arbitrary colour values** like `text-gray-700`, `bg-white`, `bg-slate-100` — use `text-foreground`, `bg-background`, `bg-muted`, etc.
+- Shadows: use `shadow-[var(--shadow-md)]` or the Tailwind `shadow-md` utility (mapped in config); do not write custom `box-shadow` rules.
+- Border radius: `rounded-[var(--radius)]` or the Tailwind `rounded-xl` shorthand (matches `--radius: 12px`).
+- Components from shadcn/ui automatically inherit all tokens — prefer them over raw HTML elements.
+
+---
+
 ## Code Style
 
 - TypeScript strict mode (enable `strict: true` in tsconfig where possible)

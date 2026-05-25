@@ -35,13 +35,10 @@ CREATE TABLE IF NOT EXISTS public.creatives (
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
-
 -- Create index for efficient campaign queries
 CREATE INDEX idx_creatives_campaign ON public.creatives(campaign_id, created_at DESC);
-
 -- Enable RLS
 ALTER TABLE public.creatives ENABLE ROW LEVEL SECURITY;
-
 -- RLS policies: Workspace owners can manage creatives (inherited from campaigns)
 CREATE POLICY "Workspace owners can view creatives"
   ON public.creatives FOR SELECT
@@ -53,7 +50,6 @@ CREATE POLICY "Workspace owners can view creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
-
 CREATE POLICY "Workspace owners can insert creatives"
   ON public.creatives FOR INSERT
   WITH CHECK (
@@ -64,7 +60,6 @@ CREATE POLICY "Workspace owners can insert creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
-
 CREATE POLICY "Workspace owners can update creatives"
   ON public.creatives FOR UPDATE
   USING (
@@ -75,7 +70,6 @@ CREATE POLICY "Workspace owners can update creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
-
 CREATE POLICY "Workspace owners can delete creatives"
   ON public.creatives FOR DELETE
   USING (
@@ -86,7 +80,3 @@ CREATE POLICY "Workspace owners can delete creatives"
       AND workspaces.owner_id = auth.uid()
     )
   );
-
-
-
-

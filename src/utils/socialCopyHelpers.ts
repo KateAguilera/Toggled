@@ -51,12 +51,6 @@ export function createDefaultSocialCopy(
       variant: 'long',
       text: `${campaignTitle}\n\n${campaignDescription}`,
     },
-    {
-      id: crypto.randomUUID(),
-      platform: 'linkedin',
-      variant: 'standard',
-      text: `${campaignTitle}\n\n${campaignDescription}`,
-    },
   ];
 }
 

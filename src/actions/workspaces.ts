@@ -7,11 +7,14 @@ export interface WorkspaceRecord {
   owner_id: string;
   website_url?: string | null;
   created_at?: string;
+  /** Present on full workspace rows; omitted in some API shapes — treat missing as not completed. */
+  onboarding_completed?: boolean;
 }
 
 export interface CreateWorkspacePayload {
   name: string;
-  website_url: string;
+  /** When omitted or empty, workspace is created without scraping (onboarding will collect brand details). */
+  website_url?: string;
 }
 
 export interface CreateWorkspaceResponse {

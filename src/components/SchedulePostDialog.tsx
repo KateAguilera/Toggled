@@ -28,7 +28,7 @@ interface SchedulePostDialogProps {
   isVideo?: boolean;
 }
 
-const PLATFORMS = ["Instagram", "Facebook", "LinkedIn"];
+const PLATFORMS = ["Instagram", "Facebook"];
 
 export function SchedulePostDialog({ contentId, contentType, isVideo = false }: SchedulePostDialogProps) {
   const { user } = useAuth();

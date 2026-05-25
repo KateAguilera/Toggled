@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
@@ -82,9 +83,7 @@ export default function VisualTemplateDetail() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="flex items-center justify-center h-full">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <BrandedLoadingScreen variant="embedded" />
       </AppLayout>
     );
   }

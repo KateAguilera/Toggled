@@ -1,7 +1,7 @@
 // Platform and variant types
-export type Platform = 'instagram' | 'facebook' | 'linkedin';
+export type Platform = 'instagram' | 'facebook';
 
-export type VariantType = 'square' | 'portrait' | 'story' | 'link' | 'standard';
+export type VariantType = 'square' | 'portrait' | 'story' | 'link';
 
 export interface PlatformSize {
   width: number;
@@ -25,9 +25,6 @@ export const PLATFORM_SIZES: Record<Platform, Record<string, PlatformSize>> = {
   facebook: {
     square: { width: 1080, height: 1080 },
     link: { width: 1200, height: 630 }
-  },
-  linkedin: {
-    standard: { width: 1200, height: 627 }
   }
 };
 
@@ -65,14 +62,6 @@ export const PLATFORM_VARIANTS: Record<Platform, PlatformVariant[]> = {
       variantType: 'link', 
       size: PLATFORM_SIZES.facebook.link,
       label: 'Link Post (1200x630)'
-    },
-  ],
-  linkedin: [
-    { 
-      platform: 'linkedin', 
-      variantType: 'standard', 
-      size: PLATFORM_SIZES.linkedin.standard,
-      label: 'Standard (1200x627)'
     },
   ],
 };
@@ -138,6 +127,3 @@ export interface IntegrationStatus {
   username?: string;
   expiresAt?: string;
 }
-
-
-

@@ -15,9 +15,7 @@ CREATE TABLE IF NOT EXISTS public.brand_dna (
     updated_at TIMESTAMPTZ DEFAULT now(),
     CONSTRAINT brand_dna_workspace_id_key UNIQUE (workspace_id)
 );
-
 ALTER TABLE public.brand_dna ENABLE ROW LEVEL SECURITY;
-
 CREATE POLICY "Users can view brand dna for their workspaces"
     ON public.brand_dna FOR SELECT
     USING (
@@ -27,7 +25,6 @@ CREATE POLICY "Users can view brand dna for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
-
 CREATE POLICY "Users can insert brand dna for their workspaces"
     ON public.brand_dna FOR INSERT
     WITH CHECK (
@@ -37,7 +34,6 @@ CREATE POLICY "Users can insert brand dna for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
-
 CREATE POLICY "Users can update brand dna for their workspaces"
     ON public.brand_dna FOR UPDATE
     USING (
@@ -47,7 +43,6 @@ CREATE POLICY "Users can update brand dna for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
-
 CREATE POLICY "Users can delete brand dna for their workspaces"
     ON public.brand_dna FOR DELETE
     USING (
@@ -57,4 +52,3 @@ CREATE POLICY "Users can delete brand dna for their workspaces"
             AND workspaces.user_id = auth.uid()
         )
     );
-

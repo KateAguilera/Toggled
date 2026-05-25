@@ -122,10 +122,10 @@ export default function UploadVideo() {
         </div>
 
         {(uploading || processing) && (
-          <Card className="mb-6 border-primary/20 bg-primary/5">
+          <Card className="mb-6 border-accent/20 bg-accent/5">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <Loader2 className="h-8 w-8 animate-spin text-accent" />
                 <div>
                   <p className="font-semibold text-foreground">
                     {uploading ? "Uploading video..." : "Enhancing with AI..."}

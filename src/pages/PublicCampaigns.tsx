@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { AppLayout } from '@/components/AppLayout';
-import { Loader2 } from 'lucide-react';
+import { BrandedLoadingScreen } from '@/components/BrandedLoadingScreen';
 import { listPublicCampaignIds, loadPublicCampaignDefinition } from '@/campaigns/publicCampaigns';
 import { CampaignCard } from '@/components/CampaignCard';
 import { CampaignModal } from '@/components/CampaignModal';
@@ -183,17 +183,15 @@ export default function PublicCampaigns() {
       <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-heading font-bold">Campaign Library</h1>
+          <h1 className="text-3xl font-heading font-bold">Recipe Library</h1>
           <p className="text-muted-foreground mt-2">
-            Browse campaigns and customize templates for your brand.
+            Browse recipes and customize templates for your brand.
           </p>
         </div>
 
         {/* Loading state */}
         {loading && (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
+          <BrandedLoadingScreen variant="embedded" className="py-12 min-h-0" />
         )}
 
         {/* Error state */}
@@ -219,7 +217,7 @@ export default function PublicCampaigns() {
         {/* Empty state */}
         {!loading && !error && campaigns.length === 0 && (
           <div className="text-center py-12">
-            <p className="text-muted-foreground">No campaigns available.</p>
+            <p className="text-muted-foreground">No recipes available.</p>
           </div>
         )}
 
@@ -238,12 +236,11 @@ export default function PublicCampaigns() {
 
         {/* Generating overlay */}
         {generating && (
-          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center">
-            <div className="bg-white rounded-lg p-6 shadow-xl flex items-center gap-3">
-              <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              <span className="font-medium">Generating your creative...</span>
-            </div>
-          </div>
+          <BrandedLoadingScreen
+            variant="overlay"
+            visible={generating}
+            message="Generating your creative…"
+          />
         )}
       </div>
     </AppLayout>

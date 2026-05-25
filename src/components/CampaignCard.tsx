@@ -85,15 +85,15 @@ export function CampaignCard({ campaign, onClick }: CampaignCardProps) {
   return (
     <div
       onClick={onClick}
-      className="group relative cursor-pointer rounded-lg overflow-hidden border border-gray-200 hover:border-primary hover:shadow-lg transition-all duration-200 bg-white"
+      className="group relative cursor-pointer rounded-lg overflow-hidden border border-border hover:border-accent hover:shadow-lg transition-all duration-200 bg-card"
     >
       {/* Preview area */}
-      <div className="relative aspect-[4/5] bg-gray-50 overflow-hidden">
+      <div className="relative aspect-[4/5] bg-muted overflow-hidden">
         {currentTemplate && (
           <div className="absolute inset-0 flex items-center justify-center p-2">
             {/* Scale wrapper - contains the SVG and scales it down */}
             <div 
-              className="relative overflow-hidden rounded bg-white shadow-sm"
+              className="relative overflow-hidden rounded bg-card shadow-sm"
               style={{
                 width: currentTemplate.format === 'story' ? 'auto' : '85%',
                 height: currentTemplate.format === 'story' ? '90%' : 'auto',
@@ -127,12 +127,12 @@ export function CampaignCard({ campaign, onClick }: CampaignCardProps) {
       </div>
 
       {/* Campaign title */}
-      <div className="p-3 border-t border-gray-100">
-        <h3 className="font-semibold text-sm text-gray-900 truncate group-hover:text-primary transition-colors">
+      <div className="p-3 border-t border-border">
+        <h3 className="font-semibold text-sm text-foreground truncate group-hover:text-accent transition-colors">
           {campaign.name}
         </h3>
         {campaign.description && (
-          <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+          <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
             {campaign.description}
           </p>
         )}

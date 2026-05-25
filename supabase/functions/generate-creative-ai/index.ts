@@ -1,8 +1,24 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
+import { createServiceClient, requireActiveSubscription } from '../_shared/auth-utils.ts';
 import { callAnthropic, callAnthropicVision } from '../_shared/anthropic-utils.ts';
 import { selectPhotosForCampaign } from '../_shared/select-photos-for-campaign.ts';
+import type { Json } from '../_shared/image-tag-resolution.ts';
+import {
+  augmentBrandAssetsWithPlaceholders,
+  alignLegacyImageTagsToCount,
+  effectiveTagsForImageIndex,
+} from '../_shared/image-tag-resolution.ts';
+import {
+  coerceLegacyCampaignLayoutTypeToToggled,
+  parseToggledLayoutType,
+  slotsFromCampaign,
+} from '../_shared/toggled-deno-helpers.ts';
+import {
+  renderToggledDocument,
+  toggledCampaignSlotsToFields,
+} from '../_dist/toggled-ssr.mjs';
 import { renderPostV1 } from '../_shared/post-v1/PostRenderer.ts';
 import {
   buildPostConfig,
@@ -13,12 +29,23 @@ import type { BrandDNA as PostBrandDNA } from '../_shared/post-v1/types.ts';
 
 const corsHeaders = getCorsHeaders();
 
+function layoutFamilyToToggledThemeId(family: string | null | undefined): string | null {
+  const map: Record<string, string> = {
+    'editorial-minimal': 'studio-minimal',
+    'cool-girl': 'downtown-muse',
+    'bold-promo': 'night-luxe',
+  };
+  return (family && map[family]) ? map[family]! : null;
+}
+
 interface BrandProfile {
   name?: string;
   primary_color?: string;
   secondary_color?: string;
   /** Optional explicit accent; otherwise controlled V1 uses `primary_color` as accent (see accent resolution). */
   accent_color?: string;
+  /** User preference (e.g. brand_settings.preferred_on_image_text_colour); overrides V1 headline when valid hex. */
+  text_color?: string;
   font_family?: string;
   font_preference?: string;
   brand_vibe?: string;
@@ -54,6 +81,13 @@ interface RequestBody {
    * Must be `http:` or `https:`. Supabase storage URLs are signed when embedded where needed.
    */
   preview_photo_url?: string;
+  /**
+   * When set (e.g. campaign flow after `generate-campaign`), Toggled HTML uses these URLs instead of
+   * only the brand photo pool — matches `creatives.background_image_url` / `image_a_url` / `image_b_url`.
+   */
+  creative_background_image_url?: string;
+  creative_image_a_url?: string;
+  creative_image_b_url?: string;
 }
 
 const CONTROLLED_LAYOUT_SLUGS = new Set<string>(['float', 'bottom-strip', 'announcement', 'duo']);
@@ -1099,6 +1133,10 @@ function cssFontFamilyValue(fontFamily: string): string {
   return `${quoted}, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
 }
 
+function aiHtmlIsControlledV1Shell(html: string): boolean {
+  return /<body\b[^>]*\bdata-controlled-v1\s*=\s*["']?true/i.test(html);
+}
+
 function applyStyleProfileTypography(html: string, styleProfile: StyleProfile | null): string {
   if (!html || !styleProfile) return html;
   const fontFamily = styleProfile.fontFamily?.trim() ?? '';
@@ -1148,16 +1186,18 @@ function applyStyleProfileTypography(html: string, styleProfile: StyleProfile | 
   applyTransform('[data-field="cta"]', ctaTransform);
   applyTransform('[data-field="cta"] *', ctaTransform);
 
-  // Readability guardrails (only if authoring didn’t specify them).
-  for (const node of doc.querySelectorAll('[data-field="subheading"]')) {
-    const style = node.getAttribute('style') ?? '';
-    if (!/font-size\s*:/.test(style)) setElementStyleProperty(node, 'font-size', '30px');
-    if (!/line-height\s*:/.test(style)) setElementStyleProperty(node, 'line-height', '1.35');
-  }
-  for (const node of doc.querySelectorAll('[data-field="cta"]')) {
-    const style = node.getAttribute('style') ?? '';
-    if (!/font-size\s*:/.test(style)) setElementStyleProperty(node, 'font-size', '24px');
-    if (!/padding\s*:/.test(style)) setElementStyleProperty(node, 'padding', '14px 28px');
+  // Readability guardrails for free-form AI HTML only — Controlled V1 uses template CSS sizes.
+  if (!aiHtmlIsControlledV1Shell(html)) {
+    for (const node of doc.querySelectorAll('[data-field="subheading"]')) {
+      const style = node.getAttribute('style') ?? '';
+      if (!/font-size\s*:/.test(style)) setElementStyleProperty(node, 'font-size', '36px');
+      if (!/line-height\s*:/.test(style)) setElementStyleProperty(node, 'line-height', '1.35');
+    }
+    for (const node of doc.querySelectorAll('[data-field="cta"]')) {
+      const style = node.getAttribute('style') ?? '';
+      if (!/font-size\s*:/.test(style)) setElementStyleProperty(node, 'font-size', '34px');
+      if (!/padding\s*:/.test(style)) setElementStyleProperty(node, 'padding', '16px 32px');
+    }
   }
 
   const serialized = (doc.documentElement as unknown as { outerHTML?: string }).outerHTML;
@@ -1259,6 +1299,8 @@ Deno.serve(async (req) => {
       throw new Error('Not authenticated');
     }
 
+    await requireActiveSubscription(createServiceClient(), user.id);
+
     const body = (await req.json()) as RequestBody;
     const brandProfile = body.brandProfile ?? {};
     const campaignData = body.campaignData ?? {};
@@ -1267,10 +1309,11 @@ Deno.serve(async (req) => {
       typeof body.creative_direction === 'string'
         ? body.creative_direction.trim()
         : '';
-    const layoutType =
+    const layoutTypeRaw =
       typeof body.layout_type === 'string'
         ? body.layout_type.trim()
         : '';
+    const layoutType = coerceLegacyCampaignLayoutTypeToToggled(layoutTypeRaw);
     const campaignPresetId =
       typeof body.campaignPresetId === 'string'
         ? body.campaignPresetId.trim()
@@ -1286,6 +1329,22 @@ Deno.serve(async (req) => {
       typeof rawTotalPosts === 'number' && Number.isFinite(rawTotalPosts) && rawTotalPosts >= 1
         ? Math.floor(rawTotalPosts)
         : 3;
+
+    let brandSettingsLayoutFamily: string | undefined;
+    if (workspaceId) {
+      const { data: settingsRow, error: settingsLayoutFamilyError } = await supabaseAuth
+        .from('brand_settings')
+        .select('layout_family')
+        .eq('workspace_id', workspaceId)
+        .maybeSingle();
+      if (settingsLayoutFamilyError) {
+        console.warn('[generate-creative-ai] layout_family fetch failed:', settingsLayoutFamilyError.message);
+      }
+      const raw = settingsRow?.layout_family;
+      if (typeof raw === 'string' && raw.trim()) {
+        brandSettingsLayoutFamily = raw.trim();
+      }
+    }
 
     const campaignName = campaignData.campaign_name ?? 'Campaign';
     const headline = campaignData.headline ?? 'Your Headline';
@@ -1303,11 +1362,12 @@ Deno.serve(async (req) => {
       let brandAssets: {
         images: string[] | null;
         image_tags: string[] | null;
+        image_tags_v2: Json | null;
         style_reference_active_urls: string[] | null;
       } | null = null;
       const withActive = await supabaseAuth
         .from('brand_assets')
-        .select('images, image_tags, style_reference_active_urls')
+        .select('images, image_tags, image_tags_v2, style_reference_active_urls')
         .eq('workspace_id', workspaceId)
         .maybeSingle();
       if (withActive.error && withActive.error.message.toLowerCase().includes('style_reference_active_urls')) {
@@ -1324,6 +1384,7 @@ Deno.serve(async (req) => {
           ? {
             images: Array.isArray(fallback.data.images) ? fallback.data.images : null,
             image_tags: Array.isArray(fallback.data.image_tags) ? fallback.data.image_tags : null,
+            image_tags_v2: (fallback.data as { image_tags_v2?: Json }).image_tags_v2 ?? null,
             style_reference_active_urls: null,
           }
           : null;
@@ -1334,6 +1395,7 @@ Deno.serve(async (req) => {
           ? {
             images: Array.isArray(withActive.data.images) ? withActive.data.images : null,
             image_tags: Array.isArray(withActive.data.image_tags) ? withActive.data.image_tags : null,
+            image_tags_v2: (withActive.data as { image_tags_v2?: Json }).image_tags_v2 ?? null,
             style_reference_active_urls: Array.isArray(withActive.data.style_reference_active_urls)
               ? withActive.data.style_reference_active_urls
               : null,
@@ -1342,12 +1404,15 @@ Deno.serve(async (req) => {
       }
       const images = brandAssets?.images;
       const imageTags = brandAssets?.image_tags;
+      const imageTagsV2Raw = brandAssets?.image_tags_v2 ?? null;
       if (Array.isArray(images)) {
         const validImages = images.filter((u): u is string => typeof u === 'string' && u.length > 0);
+        const alignedLegacy = alignLegacyImageTagsToCount(imageTags ?? null, validImages.length);
+        const augmented = augmentBrandAssetsWithPlaceholders(validImages, alignedLegacy, imageTagsV2Raw);
         const tags = Array.isArray(imageTags) ? imageTags : [];
         const taggedStyleReferenceUrls = validImages.filter((_, index) => {
-          const rawTag = tags[index];
-          return typeof rawTag === 'string' && rawTag.trim().toLowerCase() === 'style_reference';
+          const eff = effectiveTagsForImageIndex(index, tags, imageTagsV2Raw);
+          return eff.some((t) => t === 'style_reference');
         });
         const activeRaw = Array.isArray(brandAssets?.style_reference_active_urls)
           ? brandAssets.style_reference_active_urls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
@@ -1361,7 +1426,18 @@ Deno.serve(async (req) => {
         // generate-creative-ai never runs the workspace style-reference vision pass; request body style_profile is unchanged.
         styleReferenceUrls = [];
         const maxPhotos = Math.max(3, Math.min(12, totalPosts));
-        photoUrls = selectPhotosForCampaign(validImages, imageTags, campaignName, { max: maxPhotos });
+        const presetId =
+          typeof campaignPresetId === 'string' && campaignPresetId.trim()
+            ? campaignPresetId.trim()
+            : undefined;
+        photoUrls = selectPhotosForCampaign(
+          augmented.images,
+          augmented.legacy,
+          augmented.v2Json,
+          presetId,
+          campaignName,
+          { max: maxPhotos },
+        );
         console.log('[generate-creative-ai] style reference source:', {
           workspaceId,
           tagged_count: taggedStyleReferenceUrls.length,
@@ -1445,6 +1521,59 @@ Deno.serve(async (req) => {
       ? await ensureVisionReachableUrl(supabaseAuth, heroPhotoUrl, 'hero photo')
       : null;
 
+    const toggledSpec = parseToggledLayoutType(layoutType);
+    if (toggledSpec) {
+      const slots = slotsFromCampaign(headline, subheading, ctaText, brandName);
+      const trimUrl = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 2048) : '');
+      const bg = trimUrl(body.creative_background_image_url);
+      const a = trimUrl(body.creative_image_a_url);
+      const b = trimUrl(body.creative_image_b_url);
+      const p0 = heroPhotoUrl ?? '';
+      const p1 = photoUrls.length > 1 ? (photoUrls[1] ?? '') : '';
+      const p2 = photoUrls.length > 2 ? (photoUrls[2] ?? '') : '';
+      const heroImg = bg || a || p0 || '';
+      const imageA =
+        (a && a !== heroImg ? a : '') || (b && b !== heroImg ? b : '') || p1 || heroImg;
+      const imageB =
+        (b && b !== imageA && b !== heroImg ? b : '') ||
+        (a && a !== heroImg && a !== imageA ? a : '') ||
+        p2 ||
+        imageA ||
+        heroImg;
+      const fields = toggledCampaignSlotsToFields(
+        toggledSpec.layout,
+        slots,
+        {
+          hero: heroImg,
+          imageA,
+          imageB,
+        },
+        {
+          logoUrl: typeof logoUrl === 'string' ? logoUrl : null,
+          instagramHandle,
+        },
+      );
+      const workspaceThemeOverride = layoutFamilyToToggledThemeId(brandSettingsLayoutFamily);
+      const effectiveTheme = (workspaceThemeOverride as typeof toggledSpec.theme) ?? toggledSpec.theme;
+      const toggledHtml = renderToggledDocument({
+        layoutId: toggledSpec.layout,
+        themeId: effectiveTheme,
+        fields,
+        businessName: brandName,
+      });
+      return new Response(
+        JSON.stringify({
+          success: true,
+          html: toggledHtml,
+          toggled_layout_id: toggledSpec.layout,
+          toggled_theme_id: effectiveTheme,
+          toggled_fields: fields,
+          style_profile: styleProfile,
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
+    }
+
     // -------------------------------------------------------------------
     // Controlled V1 path (deterministic templates, code-defined structure)
     // -------------------------------------------------------------------
@@ -1454,8 +1583,10 @@ Deno.serve(async (req) => {
         styleProfile?.brandVibe ?? '',
         brandVibe ?? '',
       ]);
+      const layoutFamilyFromBody =
+        typeof body.layout_family === 'string' ? body.layout_family.trim() : '';
       const layoutFamily =
-        typeof body.layout_family === 'string' ? body.layout_family : undefined;
+        layoutFamilyFromBody || brandSettingsLayoutFamily || undefined;
       const layoutTemplateRaw = resolveLayoutTemplateFromRequest(body);
       const { family, template } = resolveControlledLayout({
         vibeKeywords,
@@ -1463,6 +1594,10 @@ Deno.serve(async (req) => {
         layoutFamily,
         layoutTemplate: layoutTemplateRaw,
         postNumber,
+        brandVibeSlug:
+          typeof brandProfile.brand_vibe === 'string' && brandProfile.brand_vibe.trim()
+            ? brandProfile.brand_vibe.trim()
+            : undefined,
       });
 
       const postConfig = buildPostConfig({
@@ -1481,16 +1616,22 @@ Deno.serve(async (req) => {
         normalizeHexColor(styleProfile?.accentColor ?? styleProfile?.textAccentColor ?? null) ??
         secondaryColor;
 
+      const explicitHeadlineTextColor =
+        typeof brandProfile.text_color === 'string' && brandProfile.text_color.trim().length > 0
+          ? normalizeHexColor(brandProfile.text_color.trim())
+          : null;
+
       const brand: PostBrandDNA = {
         businessName: brandName,
         primary: primaryColor,
         secondary: secondaryColor,
         accent: accentColor,
-        text: styleProfile?.headlineColor ?? '#1A1A1A',
+        text: explicitHeadlineTextColor ?? styleProfile?.headlineColor ?? '#1A1A1A',
         fontFamily: fontFamily || 'DM Sans',
         vibeKeywords,
         instagramHandle: instagramHandle || null,
         logoUrl: typeof logoUrl === 'string' ? logoUrl : null,
+        text_color: explicitHeadlineTextColor,
       };
 
       let heroUrl2ForRender: string | null = null;
@@ -1697,7 +1838,7 @@ TYPOGRAPHY:
 - Font family: ${fontFamily} — use consistently across all ${totalPosts} posts
 - Headlines: large, bold, impactful (data-field="headline")
 - Subheadings: minimum 30px, line-height 1.3-1.4 (data-field="subheading")
-- CTA: minimum 24px with padding 14px 28px (data-field="cta")
+- CTA: minimum 34px with padding 16px 32px (data-field="cta")
 ${styleProfile?.typographyNotes ? `- Style guidance: ${styleProfile.typographyNotes}` : '- Use hierarchy: bold headlines, readable body, prominent CTA'}
 
 ALWAYS INCLUDE:

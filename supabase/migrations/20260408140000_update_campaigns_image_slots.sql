@@ -49,7 +49,6 @@ SET creatives = '[
   }
 ]'::jsonb
 WHERE id = 'new_client_welcome';
-
 UPDATE public.campaign_definitions
 SET creatives = '[
   {

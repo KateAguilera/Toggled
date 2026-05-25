@@ -23,6 +23,8 @@ export interface BrandSettings {
   business_name?: string | null;
   instagram_handle?: string | null;
   location?: string | null;
+  /** V1 template family: cool-girl | editorial-minimal | bold-promo */
+  layout_family?: string | null;
 }
 
 // Legacy type alias for backwards compatibility
@@ -31,7 +33,7 @@ export type BrandDNA = BrandSettings;
 export interface AIGenerationRequest {
   brandSettings: BrandSettings;
   prompt: string;
-  type: 'content' | 'image' | 'suggestions' | 'enhancement' | 'template';
+  type: 'content' | 'image' | 'enhancement' | 'template';
   templateId?: string;
   contentType?: string;
   workspaceId?: string;

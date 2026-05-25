@@ -57,6 +57,7 @@ const normalizeBrandSettings = (data: any): BrandSettings => {
     business_name: data?.business_name ?? null,
     instagram_handle: data?.instagram_handle ?? null,
     location: data?.location ?? null,
+    layout_family: data?.layout_family ?? null,
   };
 };
 
@@ -66,6 +67,7 @@ interface Workspace {
   name: string;
   website_url?: string | null;
   created_at: string;
+  onboarding_completed: boolean;
 }
 
 interface WorkspaceContextType {
@@ -108,7 +110,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           { 
             name: 'My Workspace',
             owner_id: userId,
-            website_url: null
+            website_url: null,
+            onboarding_completed: false,
           }
         ])
         .select()
@@ -181,17 +184,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      setWorkspaces(workspaceList);
-      
+      const normalizedList: Workspace[] = workspaceList.map((w) => {
+        const raw = w as Workspace & { onboarding_completed?: boolean };
+        return {
+          ...w,
+          // Only explicit DB true = completed. Anything else (false, null, missing) = needs onboarding.
+          // Matches selectWorkspace() so new workspaces are never mistaken for completed.
+          onboarding_completed: raw.onboarding_completed === true,
+        };
+      });
+
+      setWorkspaces(normalizedList);
+
       // Select first workspace if none selected
-      if (!currentWorkspace && workspaceList.length > 0) {
-        const savedWorkspaceId = localStorage.getItem('currentWorkspaceId');
-        const saved = workspaceList.find(w => w.id === savedWorkspaceId);
-        const nextWorkspace = saved || workspaceList[0];
-        
+      if (!currentWorkspace && normalizedList.length > 0) {
+        const savedWorkspaceId = localStorage.getItem("currentWorkspaceId");
+        const saved = normalizedList.find((w) => w.id === savedWorkspaceId);
+        const nextWorkspace = saved || normalizedList[0];
+
         setCurrentWorkspace(nextWorkspace);
         if (!saved) {
-          localStorage.setItem('currentWorkspaceId', nextWorkspace.id);
+          localStorage.setItem("currentWorkspaceId", nextWorkspace.id);
+        }
+      } else if (currentWorkspace) {
+        const fresh = normalizedList.find((w) => w.id === currentWorkspace.id);
+        if (fresh) {
+          setCurrentWorkspace(fresh);
         }
       }
     } catch (error) {
@@ -227,7 +245,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const newSettings = await createDefaultBrandSettings(currentWorkspace);
         setBrandSettings(newSettings ?? null);
       } else {
-        setBrandSettings(normalizeBrandSettings(data));
+        let merged = normalizeBrandSettings(data);
+        const { data: assetsRow, error: assetsError } = await supabase
+          .from('brand_assets')
+          .select('colours')
+          .eq('workspace_id', currentWorkspace.id)
+          .maybeSingle();
+        if (!assetsError && assetsRow?.colours != null) {
+          const fromAssets = normalizeStringArray(assetsRow.colours);
+          if (fromAssets.length > 0) {
+            merged = { ...merged, colours: fromAssets };
+          }
+        }
+        setBrandSettings(merged);
       }
     } catch (error) {
       console.error('Error fetching brand settings:', error);
@@ -243,8 +273,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [currentWorkspace]);
 
   const selectWorkspace = (workspace: Workspace) => {
-    setCurrentWorkspace(workspace);
-    localStorage.setItem('currentWorkspaceId', workspace.id);
+    // Only explicit true means onboarding is done (new workspaces / API payloads may omit the field).
+    const normalized: Workspace = {
+      ...workspace,
+      onboarding_completed: workspace.onboarding_completed === true,
+    };
+    setCurrentWorkspace(normalized);
+    localStorage.setItem('currentWorkspaceId', normalized.id);
+    setWorkspaces((prev) => {
+      const idx = prev.findIndex((w) => w.id === normalized.id);
+      if (idx === -1) {
+        return [normalized, ...prev];
+      }
+      const next = [...prev];
+      next[idx] = { ...next[idx], ...normalized };
+      return next;
+    });
   };
 
   const refreshWorkspaces = async () => {

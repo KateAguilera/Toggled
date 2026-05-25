@@ -5,7 +5,6 @@ DROP POLICY IF EXISTS "Users can view brand settings for their workspaces" ON pu
 DROP POLICY IF EXISTS "Users can insert brand settings for their workspaces" ON public.brand_settings;
 DROP POLICY IF EXISTS "Users can update brand settings for their workspaces" ON public.brand_settings;
 DROP POLICY IF EXISTS "Users can delete brand settings for their workspaces" ON public.brand_settings;
-
 CREATE POLICY "Users can view brand settings for their workspaces"
     ON public.brand_settings FOR SELECT
     USING (
@@ -15,7 +14,6 @@ CREATE POLICY "Users can view brand settings for their workspaces"
             AND workspaces.owner_id = auth.uid()
         )
     );
-
 CREATE POLICY "Users can insert brand settings for their workspaces"
     ON public.brand_settings FOR INSERT
     WITH CHECK (
@@ -25,7 +23,6 @@ CREATE POLICY "Users can insert brand settings for their workspaces"
             AND workspaces.owner_id = auth.uid()
         )
     );
-
 CREATE POLICY "Users can update brand settings for their workspaces"
     ON public.brand_settings FOR UPDATE
     USING (
@@ -35,7 +32,6 @@ CREATE POLICY "Users can update brand settings for their workspaces"
             AND workspaces.owner_id = auth.uid()
         )
     );
-
 CREATE POLICY "Users can delete brand settings for their workspaces"
     ON public.brand_settings FOR DELETE
     USING (
@@ -45,4 +41,3 @@ CREATE POLICY "Users can delete brand settings for their workspaces"
             AND workspaces.owner_id = auth.uid()
         )
     );
-

@@ -11,10 +11,8 @@ CREATE TABLE public.campaign_definitions (
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now()
 );
-
 -- Enable RLS and allow read-only access to authenticated users and service role
 ALTER TABLE public.campaign_definitions ENABLE ROW LEVEL SECURITY;
-
 CREATE POLICY campaign_definitions_select
   ON public.campaign_definitions
   FOR SELECT
@@ -22,7 +20,6 @@ CREATE POLICY campaign_definitions_select
     auth.role() = 'authenticated'
     OR auth.role() = 'service_role'
   );
-
 -- Seed initial business_essentials row
 INSERT INTO public.campaign_definitions (
   id,

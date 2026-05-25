@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { requireActiveSubscription } from '../_shared/auth-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -47,6 +48,8 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     );
 
+    await requireActiveSubscription(supabase, user.id);
+
     const body = await req.json();
     const workspaceId = body?.workspaceId ?? body?.workspace_id;
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 2000) : '';
@@ -79,9 +82,9 @@ Deno.serve(async (req) => {
       throw new Error('Brand settings not found for workspace');
     }
 
-    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
-    if (!anthropicKey) {
-      throw new Error('ANTHROPIC_API_KEY is not configured');
+    const openaiKey = Deno.env.get('OPENAI_API_KEY');
+    if (!openaiKey) {
+      throw new Error('OPENAI_API_KEY is not configured');
     }
 
     const contentExamples = Array.isArray(brandSettings.content_examples) 
@@ -132,6 +135,10 @@ Respond with JSON using this schema:
 }
 Create the best possible post that captures the brand's voice and meets the creative brief.
 `.trim(),
+      apiKey: openaiKey,
+      model: 'gpt-4o-mini',
+      maxTokens: 1500,
+      temperature: 0.8,
     });
     const cleaned = rawContent.replace(/```json/g, '').replace(/```/g, '').trim();
 
@@ -201,7 +208,7 @@ Create the best possible post that captures the brand's voice and meets the crea
       'prompt is required',
       'Workspace not found or access denied',
       'Brand settings not found for workspace',
-      'ANTHROPIC_API_KEY is not configured',
+      'OPENAI_API_KEY is not configured',
       'Content generation failed. Please try again.',
       'AI response was not valid JSON',
       'No variations generated',

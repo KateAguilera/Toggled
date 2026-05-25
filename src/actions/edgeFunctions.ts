@@ -113,6 +113,14 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
   return parsed as TResponse;
 }
 
+export async function createCheckoutSession(): Promise<{ url: string }> {
+  return callEdgeFunction<{ url: string }>("create-checkout-session", {});
+}
+
+export async function createBillingPortalSession(): Promise<{ url: string }> {
+  return callEdgeFunction<{ url: string }>("create-billing-portal-session", {});
+}
+
 export async function testEdgeFunctionConnection(functionName: string) {
   if (!EDGE_FUNCTION_BASE) {
     throw new Error(ERROR_MESSAGES.missingEnv);

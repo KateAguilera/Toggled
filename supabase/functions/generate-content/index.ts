@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
+import { requireActiveSubscription } from '../_shared/auth-utils.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -45,6 +46,8 @@ Deno.serve(async (req) => {
 
     userId = user.id;
 
+    await requireActiveSubscription(supabase, user.id);
+
     // Fetch brand with kit
     const { data: brand, error: brandError } = await supabase
       .from('brands')
@@ -70,11 +73,7 @@ Deno.serve(async (req) => {
         .eq('user_id', user.id);
     }
 
-    const anthropicKey = Deno.env.get('ANTHROPIC_API_KEY');
     const openaiKey = Deno.env.get('OPENAI_API_KEY');
-    if (!anthropicKey) {
-      throw new Error('ANTHROPIC_API_KEY is not configured');
-    }
     if (!openaiKey) {
       throw new Error('OPENAI_API_KEY is not configured (required for image generation)');
     }

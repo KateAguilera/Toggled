@@ -5,7 +5,6 @@
 UPDATE public.creatives
 SET layout_type = 'full_bleed_image'
 WHERE layout_type = 'split_colour_panel';
-
 -- Update campaign_definitions creatives JSON (if any reference split_colour_panel)
 UPDATE public.campaign_definitions
 SET creatives = (

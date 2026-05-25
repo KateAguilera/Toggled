@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { SVGTemplate } from '@/config/svgTemplates';
 import { sanitizeColor, getTextColorForBackground } from '@/lib/utils';
+import { parseLayerStyleOverrides } from '@/lib/layerStyleOverrides';
 
 interface Creative {
   id: string;
@@ -203,26 +204,35 @@ function applyTextColorOverrides(
       if (!raw) return null;
       return getTextColorForBackground(raw, hasImageBackground ? 'image' : 'solid');
     }
-    if (bind === 'cta_text') return hasImageBackground ? '#ffffff' : (creative.cta_text_color || null);
+    if (bind === 'cta_text' || bind === 'cta_message') {
+      return hasImageBackground ? '#ffffff' : (creative.cta_text_color || null);
+    }
     return null;
   };
+
+  const { textColors: layerTextColors } = parseLayerStyleOverrides(
+    (creative as { layer_style_overrides?: unknown }).layer_style_overrides,
+  );
 
   const headerShadowStyle = ' filter: drop-shadow(0 1px 4px rgba(0,0,0,0.6));';
   const descriptionShadowStyle = ' filter: drop-shadow(0 1px 6px rgba(0,0,0,0.85));';
 
   template.editableText.forEach(({ id, bind }) => {
+    const overrideFromLayer = layerTextColors?.[id];
     // Special-case AirDrop action labels so they can be independently colored.
     const color =
-      id === 'airdrop-ignore'
-        ? creative.airdrop_ignore_color || null
-        : id === 'airdrop-accept'
-          ? creative.airdrop_accept_color || null
-          : getColorForBind(bind);
+      overrideFromLayer && overrideFromLayer.trim()
+        ? overrideFromLayer
+        : id === 'airdrop-ignore'
+          ? creative.airdrop_ignore_color || null
+          : id === 'airdrop-accept'
+            ? creative.airdrop_accept_color || null
+            : getColorForBind(bind);
     if (!color || color.trim() === '') return;
     const safeColor = sanitizeColor(color);
     const needsHeaderShadow = hasImageBackground && bind === 'header_text';
     const needsDescriptionShadow = hasImageBackground && bind === 'description_text';
-    const needsCtaShadow = hasImageBackground && bind === 'cta_text';
+    const needsCtaShadow = hasImageBackground && (bind === 'cta_text' || bind === 'cta_message');
     const extraStyle = needsDescriptionShadow
       ? descriptionShadowStyle
       : needsHeaderShadow || needsCtaShadow
@@ -773,7 +783,7 @@ function InlineTextEditor({
       }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-white rounded-lg shadow-2xl border border-gray-200 p-3">
+      <div className="bg-card rounded-lg shadow-2xl border border-border p-3">
         <div className="flex items-center justify-between mb-2">
           <div
             className="flex items-center gap-2"
@@ -795,39 +805,39 @@ function InlineTextEditor({
             }}
             title="Drag"
           >
-            <span className="text-xs font-semibold text-gray-700">{label}</span>
+            <span className="text-xs font-semibold text-foreground">{label}</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowColors((v) => !v)}
-              className="flex items-center justify-center w-7 h-7 rounded border border-gray-200 hover:bg-gray-50"
+              className="flex items-center justify-center w-7 h-7 rounded border border-border hover:bg-muted"
               title="Text color"
             >
-              <Palette className="w-4 h-4 text-gray-700" />
+              <Palette className="w-4 h-4 text-foreground" />
             </button>
             <button
               onClick={handleAIGenerate}
               disabled={isGenerating}
-              className="flex items-center gap-1 px-2 py-1 text-xs bg-purple-100 text-purple-700 rounded hover:bg-purple-200 disabled:opacity-50"
+              className="flex items-center gap-1 px-2 py-1 text-xs bg-accent/20 text-foreground rounded hover:bg-accent/30 disabled:opacity-50"
             >
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6zM15.657 5.404a.75.75 0 10-1.06-1.06l-1.061 1.06a.75.75 0 001.06 1.06l1.06-1.06zM6.464 14.596a.75.75 0 10-1.06-1.06l-1.06 1.06a.75.75 0 001.06 1.06l1.06-1.06zM18 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 0118 10zM5 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 015 10zM14.596 15.657a.75.75 0 001.06-1.06l-1.06-1.061a.75.75 0 10-1.06 1.06l1.06 1.06zM5.404 6.464a.75.75 0 001.06-1.06l-1.06-1.06a.75.75 0 10-1.06 1.06l1.06 1.06z" />
               </svg>
-              {isGenerating ? 'Generating...' : 'AI'}
+              {isGenerating ? 'Generating…' : 'AI'}
             </button>
           </div>
         </div>
 
         {showColors && (
-          <div className="mb-2 p-2 bg-gray-50 border border-gray-200 rounded-md space-y-2">
+          <div className="mb-2 p-2 bg-muted border border-border rounded-md space-y-2">
             {uniqueBrandColors.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {uniqueBrandColors.map((c) => (
                   <button
                     key={c}
                     type="button"
-                    className="w-6 h-6 rounded-full border border-gray-300"
+                    className="w-6 h-6 rounded-full border border-border"
                     style={{ backgroundColor: c }}
                     title={c}
                     onClick={() => onColorChange?.(c)}
@@ -844,7 +854,7 @@ function InlineTextEditor({
               />
               <input
                 type="text"
-                className="flex-1 h-8 px-2 border border-gray-300 rounded text-xs font-mono"
+                className="flex-1 h-8 px-2 border border-border rounded text-xs font-mono bg-background"
                 placeholder="#000000"
                 onChange={(e) => onColorChange?.(e.target.value)}
               />
@@ -857,17 +867,17 @@ function InlineTextEditor({
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           onKeyDown={handleKeyDown}
-          className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm resize-none"
+          className="w-full px-3 py-2 border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-accent text-sm resize-none bg-background"
           rows={3}
           style={{ minWidth: '300px' }}
         />
         
         <div className="flex items-center justify-between mt-2">
-          <span className="text-xs text-gray-500">Enter to save, Esc to cancel</span>
+          <span className="text-xs text-muted-foreground">Enter to save, Esc to cancel</span>
           <div className="flex gap-2">
             <button
               onClick={onCancel}
-              className="px-3 py-1 text-xs text-gray-600 hover:text-gray-800"
+              className="px-3 py-1 text-xs text-muted-foreground hover:text-foreground"
             >
               Cancel
             </button>

@@ -8,12 +8,10 @@ VALUES (
   ARRAY['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
 )
 ON CONFLICT (id) DO NOTHING;
-
 DROP POLICY IF EXISTS "Public read access for generated content" ON storage.objects;
 CREATE POLICY "Public read access for generated content"
   ON storage.objects FOR SELECT
   USING (bucket_id = 'generated-content');
-
 DROP POLICY IF EXISTS "Users can upload to their workspace folders" ON storage.objects;
 CREATE POLICY "Users can upload to their workspace folders"
   ON storage.objects FOR INSERT
@@ -21,7 +19,6 @@ CREATE POLICY "Users can upload to their workspace folders"
     bucket_id = 'generated-content'
     AND auth.role() = 'authenticated'
   );
-
 DROP POLICY IF EXISTS "Users can delete from their workspace folders" ON storage.objects;
 CREATE POLICY "Users can delete from their workspace folders"
   ON storage.objects FOR DELETE

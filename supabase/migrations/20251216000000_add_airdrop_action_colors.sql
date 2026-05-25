@@ -4,5 +4,3 @@
 alter table public.creatives
   add column if not exists airdrop_ignore_color text,
   add column if not exists airdrop_accept_color text;
-
-

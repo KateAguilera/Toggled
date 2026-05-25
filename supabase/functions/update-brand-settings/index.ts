@@ -66,6 +66,7 @@ Deno.serve(async (req) => {
       audience: cleanString(body?.audience) || null,
       primary_colour: cleanString(body?.primary_colour) || null,
       secondary_colour: cleanString(body?.secondary_colour) || null,
+      preferred_on_image_text_colour: cleanString(body?.preferred_on_image_text_colour) || null,
       font_family: cleanString(body?.font_family) || null,
       brand_vibe: cleanString(body?.brand_vibe) || null,
       industry: cleanString(body?.industry) || null,

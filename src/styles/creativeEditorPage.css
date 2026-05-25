@@ -1,0 +1,1230 @@
+/* Creative editor shell — scoped under .creative-editor-page (reference: toggled-editor-final.html) */
+
+@font-face {
+  font-family: "Britanica";
+  src: url("/fonts/Britanica-Regular_Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+.creative-editor-page {
+  /* Shell tokens (exact hex per spec) */
+  --cep-c1: #575464;
+  --cep-c2: #a6a3b1;
+  --cep-c3: #dddcdd;
+  --cep-rp-bg: var(--cep-c3);
+  --cep-card: #d4d3d6;
+  --cep-card-2: #cccace;
+  --cep-input: #c8c6cc;
+  --cep-border: #bfbdc4;
+  --cep-border-light: #cac8ce;
+  --cep-text: #575464;
+  --cep-text-2: #a6a3b1;
+  --cep-text-3: #a6a3b1;
+  --cep-lime: #c8f53c;
+  --cep-creative-shadow: 0 12px 40px rgba(87, 84, 100, 0.22), 0 4px 14px rgba(87, 84, 100, 0.12);
+  --cep-ease-accordion: cubic-bezier(0.16, 1, 0.3, 1);
+  --cep-r: 14px;
+  --cep-r-sm: 8px;
+  --cep-r-pill: 20px;
+
+  /* Shadcn HSL tokens — remap blue primary / ring / accents inside this page only */
+  --background: 300 3% 87%;
+  --foreground: 248 9% 28%;
+  --card: 300 4% 85%;
+  --card-foreground: 248 9% 28%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 248 9% 28%;
+  --primary: 248 9% 36%;
+  --primary-foreground: 220 14% 98%;
+  --ring: 248 9% 36%;
+  --secondary: 248 6% 88%;
+  --secondary-foreground: 248 9% 28%;
+  --accent: 248 7% 90%;
+  --accent-foreground: 248 9% 28%;
+  --muted: 248 8% 92%;
+  --muted-foreground: 248 6% 42%;
+
+  --border: 248 7% 78%;
+  --input: 248 7% 78%;
+
+  font-family: "DM Sans", sans-serif;
+  color: var(--cep-text);
+  background: var(--cep-c3);
+  box-sizing: border-box;
+  min-width: 0;
+  height: calc(100dvh - 0px);
+  max-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.creative-editor-page *,
+.creative-editor-page *::before,
+.creative-editor-page *::after {
+  box-sizing: border-box;
+}
+
+.creative-editor-page .cep-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.creative-editor-page .cep-editor-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.creative-editor-page .cep-topbar {
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: var(--cep-c3);
+  border-bottom: 1px solid var(--cep-border-light);
+  z-index: 40;
+  gap: 8px;
+  min-width: 0;
+}
+
+.creative-editor-page .cep-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--cep-r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cep-text);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  max-width: 42vw;
+  min-width: 0;
+}
+
+.creative-editor-page .cep-back-btn:hover {
+  background: var(--cep-card-2);
+  border-color: var(--cep-border-light);
+}
+
+.creative-editor-page .cep-topbar-center {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.creative-editor-page .cep-nav-logo {
+  font-family: Britanica, "DM Sans", sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--cep-c1);
+  line-height: 1;
+}
+
+.creative-editor-page .cep-topbar-title {
+  font-family: Britanica, "DM Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--cep-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.creative-editor-page .cep-topbar-sub {
+  font-size: 11px;
+  color: var(--cep-text-3);
+  font-weight: 300;
+}
+
+.creative-editor-page .cep-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.creative-editor-page .cep-btn-more {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--cep-r-sm);
+  border: 1px solid var(--cep-border-light);
+  background: var(--cep-card);
+  color: var(--cep-text-2);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  transition: background 0.15s ease;
+}
+
+.creative-editor-page .cep-btn-more:hover {
+  background: var(--cep-card-2);
+}
+
+.creative-editor-page .cep-theme-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--cep-r-sm);
+  border: 1px solid var(--cep-border-light);
+  background: var(--cep-card);
+  color: var(--cep-text-2);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.creative-editor-page .cep-theme-btn:hover {
+  background: var(--cep-card-2);
+  color: var(--cep-text);
+}
+
+.creative-editor-page .cep-workspace-trigger {
+  max-width: 200px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: var(--cep-r-sm);
+  border: 1px solid var(--cep-border-light);
+  background: var(--cep-card);
+  color: var(--cep-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s ease;
+}
+
+.creative-editor-page .cep-workspace-trigger:hover {
+  background: var(--cep-card-2);
+}
+
+.creative-editor-page .cep-btn-export {
+  padding: 7px 14px;
+  border-radius: 20px;
+  border: 1px solid #575464;
+  background: #c8f53c;
+  color: #575464;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  letter-spacing: 0.03em;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.creative-editor-page .cep-btn-export:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.creative-editor-page .cep-btn-export:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.creative-editor-page .cep-editor-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Left post panel */
+.creative-editor-page .cep-post-panel {
+  width: 132px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--cep-border-light);
+  background: var(--cep-c3);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width 0.22s ease, border-color 0.2s ease;
+}
+
+.creative-editor-page .cep-post-panel.cep-collapsed {
+  width: 0;
+  border-right-color: transparent;
+}
+
+.creative-editor-page .cep-pp-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid var(--cep-border-light);
+}
+
+.creative-editor-page .cep-pp-title {
+  font-family: "DM Sans", sans-serif;
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--cep-text-3);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.creative-editor-page .cep-pp-count {
+  font-size: 9px;
+  color: var(--cep-text-3);
+  font-weight: 300;
+}
+
+.creative-editor-page .cep-pp-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 6px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.creative-editor-page .cep-pp-scroll::-webkit-scrollbar {
+  width: 2px;
+}
+
+.creative-editor-page .cep-pp-scroll::-webkit-scrollbar-thumb {
+  background: var(--cep-border);
+  border-radius: 1px;
+}
+
+.creative-editor-page .cep-pp-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  border-radius: 8px;
+  border: 1.5px solid var(--cep-border);
+  cursor: pointer;
+  overflow: hidden;
+  background: var(--cep-input);
+  transition: border-color 0.15s ease, transform 0.18s cubic-bezier(0.34, 1.3, 0.64, 1),
+    box-shadow 0.15s ease;
+}
+
+.creative-editor-page .cep-pp-thumb:hover {
+  border-color: var(--cep-text-2);
+  transform: scale(1.02);
+}
+
+.creative-editor-page .cep-pp-thumb.cep-active {
+  border: 2px solid #575464;
+  box-shadow: none;
+}
+
+.creative-editor-page .cep-pp-thumb-num {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--cep-text);
+  background: rgba(221, 220, 221, 0.92);
+  border-radius: 4px;
+  padding: 2px 4px;
+  line-height: 1;
+}
+
+.creative-editor-page .cep-pp-thumb-inner {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.creative-editor-page .cep-pp-thumb-inner > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1080px;
+  height: 1350px;
+  transform: scale(0.106);
+  transform-origin: top left;
+}
+
+
+.creative-editor-page .cep-panel-toggle {
+  position: absolute;
+  left: 132px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 35;
+  width: 22px;
+  height: 52px;
+  margin-left: -1px;
+  border: 1px solid var(--cep-border-light);
+  border-left: none;
+  border-radius: 0 var(--cep-r-sm) var(--cep-r-sm) 0;
+  background: var(--cep-card);
+  color: var(--cep-text-2);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: left 0.22s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.creative-editor-page .cep-panel-toggle.cep-panel-collapsed {
+  left: 0;
+}
+
+.creative-editor-page .cep-panel-toggle:hover {
+  background: var(--cep-card-2);
+  color: var(--cep-text);
+}
+
+/* Canvas column */
+.creative-editor-page .cep-canvas-area {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 8px 16px 12px;
+  background: var(--cep-c3);
+}
+
+.creative-editor-page .cep-canvas-viewport,
+.creative-editor-page .cep-canvas-viewport-wrap {
+  background: var(--cep-c3);
+}
+
+.creative-editor-page .cep-canvas-viewport-wrap,
+.creative-editor-page .cep-canvas-fade {
+  overflow: visible;
+}
+
+.creative-editor-page .cep-canvas-viewport.cep-flat-frame {
+  overflow: visible;
+}
+
+.creative-editor-page .cep-canvas-viewport iframe {
+  display: block;
+  background: var(--cep-c3);
+}
+
+.creative-editor-page .cep-canvas-viewport.cep-flat-frame .canvas-content,
+.creative-editor-page .cep-canvas-viewport.cep-flat-frame .cep-canvas-artboard-shadow {
+  overflow: visible;
+  box-shadow: var(--cep-creative-shadow);
+  border-radius: 0;
+}
+
+.creative-editor-page .cep-canvas-viewport.cep-flat-frame .cep-canvas-artboard {
+  background: var(--cep-c3);
+  border-radius: 0;
+}
+
+.creative-editor-page .cep-canvas-fade {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.32s ease;
+}
+
+.creative-editor-page .cep-canvas-frame {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  transition:
+    width 0.45s cubic-bezier(0.34, 1.3, 0.64, 1),
+    height 0.45s cubic-bezier(0.34, 1.3, 0.64, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.creative-editor-page .cep-canvas-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 64px;
+  border-radius: var(--cep-r-sm);
+  border: 1px solid var(--cep-border-light);
+  background: rgba(221, 220, 221, 0.92);
+  color: var(--cep-text);
+  font-size: 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 25;
+  transition: background 0.15s ease, color 0.15s ease;
+  pointer-events: auto;
+}
+
+.creative-editor-page .cep-canvas-nav:hover:not(:disabled) {
+  background: var(--cep-c3);
+  color: var(--cep-text);
+}
+
+.creative-editor-page .cep-canvas-nav:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Anchor beside the centered creative, not the full column edges */
+.creative-editor-page .cep-canvas-viewport-wrap .cep-canvas-nav.cep-prev {
+  left: max(4px, calc(50% - min(260px, 42vw) - 18px));
+}
+
+.creative-editor-page .cep-canvas-viewport-wrap .cep-canvas-nav.cep-next {
+  right: max(4px, calc(50% - min(260px, 42vw) - 18px));
+  left: auto;
+}
+
+.creative-editor-page .cep-canvas-bottom {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.creative-editor-page .cep-fix-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: var(--cep-r-pill);
+  border: 1px solid var(--cep-border);
+  background: var(--cep-card);
+  color: var(--cep-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.creative-editor-page .cep-fix-btn:hover:not(:disabled) {
+  border-color: var(--cep-c1);
+  background: var(--cep-card-2);
+}
+
+.creative-editor-page .cep-fix-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.creative-editor-page .cep-fmt-row {
+  display: flex;
+  gap: 4px;
+}
+
+.creative-editor-page .cep-fmt-pill {
+  padding: 6px 12px;
+  border-radius: var(--cep-r-pill);
+  border: 1px solid var(--cep-border);
+  background: transparent;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--cep-text-2);
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.creative-editor-page .cep-fmt-pill.cep-on {
+  background: var(--cep-c1);
+  color: var(--cep-c3);
+  border-color: var(--cep-c1);
+}
+
+/* Right panel — same shell color as canvas; accordion is the only contrast */
+.creative-editor-page .cep-right-panel {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--cep-c3);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.creative-editor-page .cep-rp-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  background: var(--cep-c3);
+}
+
+.creative-editor-page .cep-rp-scroll.cep-rp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 10px 10px 12px;
+}
+
+/* Unified accordion stack inside the right panel */
+.creative-editor-page .cep-rp-accordion {
+  border-radius: var(--cep-r);
+  overflow: hidden;
+  border: 1px solid var(--cep-border-light);
+  background: var(--cep-card);
+  box-shadow:
+    0 1px 2px rgba(87, 84, 100, 0.06),
+    0 2px 8px rgba(87, 84, 100, 0.04);
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.creative-editor-page .cep-rp-scroll::-webkit-scrollbar {
+  width: 2px;
+}
+
+.creative-editor-page .cep-rp-scroll::-webkit-scrollbar-thumb {
+  background: var(--cep-border);
+  border-radius: 1px;
+}
+
+/* Collapsible sections — flush accordion stack with dividers */
+.creative-editor-page .cep-sec {
+  flex-shrink: 0;
+  background: var(--cep-card);
+  overflow: hidden;
+  border-bottom: 1px solid var(--cep-border-light);
+}
+
+.creative-editor-page .cep-sec:last-child {
+  border-bottom: none;
+}
+
+.creative-editor-page .cep-sec-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 14px;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease;
+  background: var(--cep-card);
+  border: none;
+  border-bottom: none;
+  font: inherit;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+}
+
+.creative-editor-page .cep-sec-hdr:hover,
+.creative-editor-page .cep-sec-hdr:focus-within {
+  background: var(--cep-card-2);
+}
+
+.creative-editor-page .cep-sec.cep-open .cep-sec-hdr {
+  border-bottom: 1px solid var(--cep-border-light);
+  background: var(--cep-card-2);
+}
+
+/* Expand/collapse control inside a row header (avoids nested <button>) */
+.creative-editor-page .cep-sec-hdr-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.creative-editor-page .cep-sec-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.creative-editor-page .cep-chevron {
+  color: var(--cep-text-3);
+  transition: transform 0.2s var(--cep-ease-accordion), color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.creative-editor-page .cep-sec-hdr:hover .cep-chevron,
+.creative-editor-page .cep-sec.cep-open .cep-chevron {
+  color: var(--cep-text);
+}
+
+.creative-editor-page .cep-sec.cep-open .cep-chevron {
+  transform: rotate(180deg);
+}
+
+.creative-editor-page .cep-sec-title {
+  font-family: "DM Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cep-text);
+}
+
+.creative-editor-page .cep-sec-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.creative-editor-page .cep-gen-btn {
+  font-size: 8.5px;
+  padding: 3px 8px;
+  border-radius: var(--cep-r-pill);
+  border: 1px solid var(--cep-border);
+  background: var(--cep-c3);
+  color: var(--cep-text);
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 500;
+}
+
+.creative-editor-page .cep-sec-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.2s var(--cep-ease-accordion);
+}
+
+.creative-editor-page .cep-sec.cep-open .cep-sec-body {
+  grid-template-rows: 1fr;
+}
+
+.creative-editor-page .cep-sec-body-inner {
+  overflow: hidden;
+  min-height: 0;
+  padding: 0 16px;
+}
+
+.creative-editor-page .cep-sec.cep-open .cep-sec-body-inner {
+  padding: 6px 16px 16px;
+  background: var(--cep-card);
+  overflow: visible;
+  min-height: auto;
+}
+
+/* Sub-blocks inside merged "Text" accordion */
+.creative-editor-page .cep-text-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.creative-editor-page .cep-text-block + .cep-text-block {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cep-border-light);
+}
+
+.creative-editor-page .cep-text-block-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.creative-editor-page .cep-text-block-hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.creative-editor-page .cep-tog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+
+.creative-editor-page .cep-tog-lbl {
+  font-size: 11px;
+  color: var(--cep-text-2);
+  font-weight: 300;
+}
+
+.creative-editor-page .cep-mini-tog {
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--cep-border);
+  cursor: pointer;
+  position: relative;
+  transition: background 0.2s ease;
+  border: none;
+  flex-shrink: 0;
+}
+
+.creative-editor-page .cep-mini-tog.cep-on {
+  background: var(--cep-c1);
+}
+
+.creative-editor-page .cep-mini-tog-t {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cep-c3);
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 0.2s ease;
+  box-shadow: 0 1px 2px rgba(87, 84, 100, 0.25);
+}
+
+.creative-editor-page .cep-mini-tog.cep-on .cep-mini-tog-t {
+  transform: translateX(12px);
+}
+
+.creative-editor-page .cep-ca-row {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.creative-editor-page .cep-ca-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.creative-editor-page .cep-ca-dot.cep-on {
+  border-color: var(--cep-c1);
+  transform: scale(1.08);
+}
+
+.creative-editor-page .cep-thumb-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.creative-editor-page .cep-tg {
+  aspect-ratio: 1;
+  min-height: 76px;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+  overflow: hidden;
+  padding: 0;
+  background-size: cover;
+  background-position: center;
+}
+
+.creative-editor-page .cep-tg.cep-on {
+  border-color: var(--cep-c1);
+}
+
+.creative-editor-page .cep-tg:hover {
+  border-color: var(--cep-text-2);
+  opacity: 0.92;
+  transform: scale(1.02);
+}
+
+.creative-editor-page .cep-hidden-file-input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.creative-editor-page .cep-slot-hint {
+  font-size: 9px;
+  font-weight: 300;
+  line-height: 1.45;
+  color: var(--cep-text-3);
+}
+
+.creative-editor-page .cep-tg-add {
+  aspect-ratio: 1;
+  border-radius: 5px;
+  border: 1.5px dashed var(--cep-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: var(--cep-text-3);
+  cursor: pointer;
+  background: transparent;
+}
+
+.creative-editor-page .cep-field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.creative-editor-page .cep-field-lbl {
+  font-size: 11px;
+  color: var(--cep-text-2);
+}
+
+.creative-editor-page .cep-rp-ta {
+  width: 100%;
+  background: #c8c6cc;
+  border: 1px solid #bfbdc4;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  font-family: "DM Sans", sans-serif;
+  font-weight: 300;
+  color: var(--cep-text);
+  resize: none;
+  outline: none;
+  line-height: 1.55;
+  transition: border-color 0.15s ease;
+}
+
+.creative-editor-page .cep-rp-ta:focus {
+  border-color: #575464;
+}
+
+.creative-editor-page .cep-lv-row {
+  display: flex;
+  gap: 5px;
+}
+
+.creative-editor-page .cep-lv {
+  flex: 1;
+  aspect-ratio: 1;
+  border-radius: 5px;
+  border: 1.5px solid var(--cep-border);
+  cursor: pointer;
+  background: var(--cep-input);
+  overflow: hidden;
+  position: relative;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+  padding: 0;
+}
+
+.creative-editor-page .cep-lv.cep-on {
+  border-color: var(--cep-c1);
+}
+
+.creative-editor-page .cep-lv:hover {
+  border-color: var(--cep-text-2);
+}
+
+.creative-editor-page .cep-layout-switcher-wrap {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 14px;
+  align-items: center;
+  column-gap: 4px;
+  width: 100%;
+}
+
+.creative-editor-page .cep-layout-scroll-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cep-text-2);
+  cursor: pointer;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.creative-editor-page .cep-layout-scroll-btn:hover:not(:disabled) {
+  color: var(--cep-text);
+}
+
+.creative-editor-page .cep-layout-scroll-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
+.creative-editor-page .cep-layout-switcher-row {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.creative-editor-page .cep-layout-switcher-row::-webkit-scrollbar {
+  display: none;
+}
+
+.creative-editor-page .cep-layout-thumb {
+  flex-shrink: 0;
+  width: 72px;
+  padding: 0;
+  border-radius: 6px;
+  border: 2px solid var(--cep-border);
+  background: var(--cep-input);
+  cursor: pointer;
+  overflow: hidden;
+  scroll-snap-align: start;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.creative-editor-page .cep-layout-thumb:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.creative-editor-page .cep-layout-thumb.cep-on {
+  border-color: hsl(var(--accent));
+  box-shadow: 0 0 0 1px hsl(var(--accent));
+}
+
+.creative-editor-page .cep-layout-thumb:hover:not(:disabled) {
+  border-color: var(--cep-text-2);
+}
+
+.creative-editor-page .cep-layout-thumb.cep-on:hover:not(:disabled) {
+  border-color: hsl(var(--accent));
+}
+
+.creative-editor-page .cep-layout-thumb-preview {
+  pointer-events: none;
+}
+
+/* Right panel: shadcn overrides inside editor */
+.creative-editor-page .cep-rp-inner-card {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.creative-editor-page .cep-rp-inner-card .cep-muted {
+  color: var(--cep-text-2);
+}
+
+.creative-editor-page .cep-sec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 4px;
+}
+
+.creative-editor-page .cep-sec-stack-tight {
+  gap: 6px;
+}
+
+.creative-editor-page .cep-rp-inp {
+  width: 100%;
+  background: #c8c6cc;
+  border: 1px solid #bfbdc4;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 11.5px;
+  font-family: "DM Sans", sans-serif;
+  font-weight: 300;
+  color: var(--cep-text);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.creative-editor-page .cep-rp-inp:focus {
+  border-color: #575464;
+}
+
+.creative-editor-page .cep-sec-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.creative-editor-page .cep-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.creative-editor-page .cep-chip {
+  font-size: 10px;
+  padding: 4px 8px;
+  border-radius: var(--cep-r-sm);
+  border: 1px solid var(--cep-border);
+  background: var(--cep-c3);
+  color: var(--cep-text);
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.creative-editor-page .cep-chip:hover {
+  border-color: var(--cep-c1);
+  background: var(--cep-card-2);
+}
+
+.creative-editor-page .cep-adv-block {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cep-border-light);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.creative-editor-page .cep-logo-pos-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+/* ─── Dark mode ──────────────────────────────────────────────────────────── */
+
+.dark .creative-editor-page {
+  /* Shell custom tokens */
+  --cep-c1: #dddcdd;
+  --cep-c2: #b5b2c0;
+  --cep-c3: #575464;
+  --cep-rp-bg: var(--cep-c3);
+  --cep-card: #635f72;
+  --cep-card-2: #6e6a7c;
+  --cep-input: #504d5e;
+  --cep-border: #6b677a;
+  --cep-border-light: #625f70;
+  --cep-text: #dddcdd;
+  --cep-text-2: #a6a3b1;
+  --cep-text-3: #8e8b9c;
+  --cep-lime: #c8f53c;
+  --cep-creative-shadow: 0 20px 56px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.35);
+
+  /* Remap shadcn HSL tokens for dark inside the editor */
+  --background: 270 8% 36%;
+  --foreground: 270 11% 86%;
+  --card: 270 9% 41%;
+  --card-foreground: 270 11% 86%;
+  --popover: 270 9% 32%;
+  --popover-foreground: 270 11% 86%;
+  --primary: 270 11% 86%;
+  --primary-foreground: 270 8% 36%;
+  --ring: 270 11% 86%;
+  --secondary: 270 8% 43%;
+  --secondary-foreground: 270 11% 86%;
+  --accent: 270 8% 43%;
+  --accent-foreground: 270 11% 86%;
+  --muted: 270 8% 40%;
+  --muted-foreground: 270 7% 67%;
+  --border: 270 8% 45%;
+  --input: 270 8% 33%;
+}
+
+/* Topbar — match shell */
+.dark .creative-editor-page .cep-topbar {
+  background: var(--cep-c3);
+  border-bottom-color: var(--cep-border-light);
+}
+
+/* Export button — lime stays, border/text adapt */
+.dark .creative-editor-page .cep-btn-export {
+  border-color: #3d3b47;
+  background: #c8f53c;
+  color: #3d3b47;
+}
+
+/* Left post panel */
+.dark .creative-editor-page .cep-post-panel {
+  background: var(--cep-c3);
+  border-right-color: var(--cep-border-light);
+}
+
+/* Active thumb border (hardcoded #575464) */
+.dark .creative-editor-page .cep-pp-thumb.cep-active {
+  border-color: #dddcdd;
+}
+
+/* Thumb number badge */
+.dark .creative-editor-page .cep-pp-thumb-num {
+  background: rgba(87, 84, 100, 0.92);
+  color: #dddcdd;
+}
+
+/* Canvas nav arrows */
+.dark .creative-editor-page .cep-canvas-nav {
+  background: rgba(82, 79, 95, 0.92);
+  border-color: #6b677a;
+}
+
+.dark .creative-editor-page .cep-canvas-viewport,
+.dark .creative-editor-page .cep-canvas-viewport-wrap {
+  background: var(--cep-c3);
+}
+
+/* Right panel — same shell color as canvas */
+.dark .creative-editor-page .cep-right-panel {
+  background: var(--cep-c3);
+}
+
+.dark .creative-editor-page .cep-rp-scroll {
+  background: var(--cep-c3);
+}
+
+.dark .creative-editor-page .cep-rp-accordion {
+  border-color: #6b677a;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Text areas and inputs (hardcoded hex in base rules) */
+.dark .creative-editor-page .cep-rp-ta {
+  background: #504d5e;
+  border-color: #6b677a;
+  color: #dddcdd;
+}
+
+.dark .creative-editor-page .cep-rp-ta:focus {
+  border-color: #dddcdd;
+}
+
+.dark .creative-editor-page .cep-rp-inp {
+  background: #504d5e;
+  border-color: #6b677a;
+  color: #dddcdd;
+}
+
+.dark .creative-editor-page .cep-rp-inp:focus {
+  border-color: #dddcdd;
+}

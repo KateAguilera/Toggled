@@ -21,6 +21,7 @@ Key capabilities:
 - Campaign management and scheduling
 - OAuth integrations with Instagram, LinkedIn, Facebook
 - Content Lab (bulk AI content generation)
+- **Toggled feed layouts** in the Creative Editor (`ai_html` shells with `data-toggled-layout` / `[data-field]`; see [`docs/toggled-ai-html.md`](docs/toggled-ai-html.md))
 
 ---
 
@@ -120,6 +121,8 @@ Every user belongs to a **workspace**. All data is scoped to that workspace:
 
 All edge functions live in `supabase/functions/`. Deploy each one separately.
 
+**Toggled SSR:** run `npm run build:toggled-ssr` before deploying functions that import `supabase/functions/_dist/toggled-ssr.mjs` (`generate-creative-ai`, `generate-campaign`, `export-creative-ai-png`, `render-toggled-creative`).
+
 | Function | Description |
 |----------|-------------|
 | `create-workspace-with-scrape` | Creates a new workspace and kicks off website scraping for brand DNA |
@@ -129,6 +132,8 @@ All edge functions live in `supabase/functions/`. Deploy each one separately.
 | `generate-content-lab` | Bulk content generation for multiple platforms/formats |
 | `generate-campaign` | Creates a full campaign with multiple post ideas from a brief |
 | `generate-brand-post` | Generates a single branded social media post |
+| `generate-creative-ai` | Builds controlled V1 or Toggled AI HTML for a creative (Toggled uses React SSR bundle in `_dist`) |
+| `render-toggled-creative` | Returns full HTML for a Toggled creative (DB row or preview payload); used by editor iframe + cache refresh |
 | `generate-post-suggestions` | Suggests post ideas based on brand and recent content |
 | `suggest-campaigns` | Suggests campaign concepts based on brand DNA and goals |
 | `generate-creative` | Generates a designed creative image for a campaign |

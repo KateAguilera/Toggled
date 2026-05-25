@@ -1,30 +1,213 @@
-import { useState, useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import { AppLayout } from "@/components/AppLayout";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useWorkspaceRouteSync } from "@/hooks/useWorkspaceRouteSync";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Sparkles, Heart } from "lucide-react";
+import { Info, Loader2, Sparkles } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import {
   fetchCampaignDefinitions,
   formatActiveWindowLabel,
+  formatActiveWindowRangeShort,
+  isCampaignDefinitionActive,
+  isCampaignDefinitionUpcoming,
   type CampaignDefinition,
+  type CampaignDefinitionCategory,
 } from "@/config/campaignDefinitions";
+import { resolveVisualWorld, getPreviewImageForCampaign, getLayoutStyleForCampaign } from "@/lib/campaignVisualWorld";
+import { splitTitleTwoLines } from "@/lib/splitTitleTwoLines";
+import { PhoneMockupScreen } from "@/components/phoneMockup/PhoneMockupScreen";
+import { buildCampaignEditorPath } from "@/lib/campaignEditorNavigation";
+import type { Json } from "@/integrations/supabase/types";
+import { GenerationProgress, type GenerationStep } from "@/components/GenerationProgress";
+import { useGenerateCustomPostFromIdea, type CustomPostPhase } from "@/hooks/useGenerateCustomPostFromIdea";
+import "@/styles/campaignsHome.css";
 
-interface Campaign {
+const HOME_GENERATION_STEPS: GenerationStep[] = [
+  { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
+  { label: "Choosing the best layouts…", sublabel: "Picking templates for your recipe" },
+  { label: "Generating your content…", sublabel: "Building creatives with AI" },
+  { label: "Almost ready…", sublabel: "Saving your recipe" },
+];
+
+const AI_IDEA_GENERATION_STEPS: GenerationStep[] = [
+  { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
+  { label: "Choosing the best layouts…", sublabel: "Matching your idea to the right template" },
+  { label: "Generating your creative…", sublabel: "Building the finished design with AI" },
+  { label: "Almost ready…", sublabel: "Saving and opening the editor" },
+];
+
+const AI_IDEA_PHASE_TO_STEP: Record<CustomPostPhase, number> = {
+  idle: 0,
+  interpret: 0,
+  persist: 1,
+  generate: 2,
+  save: 3,
+};
+
+type CampaignRow = {
   id: string;
   title: string;
-  description: string;
+  description: string | null;
   prompt: string;
-  created_at: string;
-  first_creative_thumbnail?: string;
+  created_at: string | null;
+  preset_id: string | null;
+  campaign_type: string | null;
+  social_copy: Json | null;
+  first_creative_thumbnail?: string | null;
+  first_creative_id?: string | null;
+  creative_count: number;
+  captions_count: number;
+};
+
+function countCaptions(social: Json | null): number {
+  if (!social || !Array.isArray(social)) return 0;
+  return social.length;
 }
+
+function heroTitleParts(title: string): { before: string; em: string } {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return { before: "", em: title.trim() || "recipe" };
+  const em = words.pop()!;
+  return { before: words.join(" "), em };
+}
+
+function badgeClassForCampaign(
+  row: "active" | "newDrops" | "seasonal",
+  def: CampaignDefinition | null,
+): string {
+  if (def?.category === "seasonal") return "ch-badge ch-badge-seasonal";
+  if (def?.category === "evergreen") return "ch-badge ch-badge-evergreen";
+  if (def?.category === "promotional") return "ch-badge ch-badge-limited";
+  return "ch-badge ch-badge-new";
+}
+
+function badgeLabelForCampaign(row: "active" | "newDrops" | "seasonal", def: CampaignDefinition | null): string | null {
+  if (row === "active") return null;
+  if (def?.category === "seasonal") return "seasonal";
+  if (def?.category === "evergreen") return "evergreen";
+  if (def?.category === "promotional") return "limited";
+  return "new";
+}
+
+function bestForFromCategory(category: CampaignDefinitionCategory | null): string {
+  switch (category) {
+    case "seasonal":
+      return "Timed moments, holidays, and seasonal stories that fit the calendar.";
+    case "evergreen":
+      return "Always-on posts you can reuse and rotate without feeling out of date.";
+    case "promotional":
+      return "Sales, launches, urgency, and limited-time offers.";
+    default:
+      return "Flexible recipes tailored to your brand and goals.";
+  }
+}
+
+const SEASONAL_TITLE_BY_MONTH: Readonly<Record<number, string>> = {
+  0:  "✨ Fresh Start",
+  1:  "💍 Bridal Bookings",
+  2:  "🌸 Spring Refresh",
+  3:  "🌸 Spring Refresh",
+  4:  "💍 Bridal Bookings",
+  5:  "☀️ Summer Starts Here",
+  6:  "☀️ Summer Starts Here",
+  7:  "✨ September Reset",
+  8:  "✨ September Reset",
+  9:  "🍂 Autumn Mood",
+  10: "🎁 Gift Season",
+  11: "🎄 Christmas Bookings",
+} as const;
+
+function getMonthlySeasonalTitle(): string {
+  return SEASONAL_TITLE_BY_MONTH[new Date().getMonth()] ?? "✨ Fresh Start";
+}
+
+const RECIPE_TOOLTIP_CONTEXT: Record<string, string> = {
+  business_essentials: "Perfect if you're just starting out or rebranding",
+  new_client_welcome:  "Ideal for attracting first-time clients",
+  slow_week_filler:    "Use when you need bookings fast",
+  nail_art_showcase:   "Great for showcasing a recent set you're proud of",
+  new_service_launch:  "Use when introducing a new treatment or service",
+  spring_refresh:      "Use in March/April for fresh season energy",
+  summer_glow:         "Best posted in May/June for summer demand",
+  wedding_season:      "Start posting in Feb/March for wedding season",
+  back_to_school:      "Use in late August to capture the back to school crowd",
+  autumn_transition:   "Post in September/October for seasonal engagement",
+  halloween:           "Best used 2-3 weeks before Halloween",
+  black_friday:        "Use in November before the gifting rush",
+  christmas_glam:      "Post in late November to fill your festive diary",
+  new_year_reset:      "Perfect for January when clients are looking for a reset",
+};
+
+type CampaignCardInfoButtonProps = {
+  title: string;
+  postCount: number;
+  postContext: "saved" | "template" | "locked";
+  captionsCount?: number;
+  description: string;
+  creativeDirection?: string | null;
+  category: CampaignDefinitionCategory | null;
+  createsLabel?: string | null;
+  recipeId?: string;
+  /** When set, trigger is still clickable on locked cards (parent uses pointer-events: none). */
+  lockedCard?: boolean;
+};
+
+function CampaignCardInfoButton({
+  title,
+  description,
+  createsLabel,
+  recipeId,
+  lockedCard,
+}: CampaignCardInfoButtonProps) {
+  const context = (recipeId && RECIPE_TOOLTIP_CONTEXT[recipeId]) || description.trim();
+
+  return (
+    <HoverCard openDelay={150} closeDelay={100}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          className={`ch-card-info${lockedCard ? " ch-card-info-locked" : ""}`}
+          aria-label={`About ${title}`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Info className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent
+        className="w-72 max-w-[min(18rem,calc(100vw-2rem))] space-y-2 text-left text-[13px] leading-snug bg-[#d4d3d6] border-[#bfbdc4] dark:bg-[#635f72] dark:border-[#6b677a]"
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {context ? (
+          <p className="text-[#575464] dark:text-[#dddcdd]">{context}</p>
+        ) : null}
+        {createsLabel ? (
+          <p className="text-[#575464] dark:text-[#dddcdd]">
+            <span className="font-medium">Creates:</span> {createsLabel}
+          </p>
+        ) : null}
+      </HoverCardContent>
+    </HoverCard>
+  );
+}
+
+const CREATE_CATEGORY_SECTIONS: { category: CampaignDefinitionCategory; rowTitle: string }[] = [
+  { category: "seasonal", rowTitle: "seasonal" },
+  { category: "evergreen", rowTitle: "evergreen" },
+];
 
 export default function Home() {
   const { currentWorkspace } = useWorkspace();
@@ -34,13 +217,45 @@ export default function Home() {
   const navigate = useNavigate();
 
   const [generating, setGenerating] = useState(false);
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [generationStep, setGenerationStep] = useState(0);
+  const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
 
   const [campaignDefinitions, setCampaignDefinitions] = useState<CampaignDefinition[]>([]);
   const [loadingDefinitions, setLoadingDefinitions] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<string>("");
   const [offerDetails, setOfferDetails] = useState<string>("");
+
+  const [instagramHandle, setInstagramHandle] = useState<string>("yourbrand");
+
+  const [aiBarIdea, setAiBarIdea] = useState("");
+  const {
+    run: runCustomPostFromIdea,
+    loading: aiIdeaLoading,
+    phase: aiIdeaPhase,
+  } = useGenerateCustomPostFromIdea();
+
+  const wsId = currentWorkspace?.id ?? workspaceId ?? null;
+  const basePath = wsId ? `/workspaces/${wsId}` : "";
+  const anyGenerating = generating || aiIdeaLoading;
+
+  const submitAiBar = useCallback(() => {
+    if (!wsId) {
+      toast({ title: "No workspace", description: "Select a workspace first.", variant: "destructive" });
+      return;
+    }
+    const trimmed = aiBarIdea.trim();
+    if (!trimmed) {
+      toast({
+        title: "Add a short idea",
+        description: "Describe what you want to create, then tap Generate.",
+        variant: "destructive",
+      });
+      return;
+    }
+    setAiBarIdea("");
+    void runCustomPostFromIdea(wsId, trimmed);
+  }, [aiBarIdea, runCustomPostFromIdea, toast, wsId]);
 
   useEffect(() => {
     loadCampaigns();
@@ -51,61 +266,228 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!wsId) return;
+    let cancelled = false;
+    (async () => {
+      const { data, error } = await supabase
+        .from("brand_settings")
+        .select("instagram_handle")
+        .eq("workspace_id", wsId)
+        .maybeSingle();
+      if (cancelled) return;
+      if (error) return;
+      const h = typeof data?.instagram_handle === "string" ? data.instagram_handle.trim() : "";
+      setInstagramHandle(h || "yourbrand");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [wsId]);
+
+  useEffect(() => {
     if (campaignDefinitions.length === 0) return;
     const hasSelected = campaignDefinitions.some((d) => d.id === selectedPreset);
     if (!hasSelected) {
-      setSelectedPreset(campaignDefinitions[0].id);
+      setSelectedPreset(campaignDefinitions[0]!.id);
     }
   }, [campaignDefinitions, selectedPreset]);
 
-  const selectedDefinition = useMemo(
-    () => campaignDefinitions.find((d) => d.id === selectedPreset) ?? null,
-    [campaignDefinitions, selectedPreset],
+  const definitionByPresetId = useMemo(() => {
+    const m = new Map<string, CampaignDefinition>();
+    for (const d of campaignDefinitions) m.set(d.id, d);
+    return m;
+  }, [campaignDefinitions]);
+
+  const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+
+  const { activeCampaigns, otherCampaigns } = useMemo(() => {
+    const now = Date.now();
+    const active: CampaignRow[] = [];
+    const activeIds = new Set<string>();
+
+    for (const c of campaigns) {
+      const def = c.preset_id ? definitionByPresetId.get(c.preset_id) ?? null : null;
+      const inDateWindow = def ? isCampaignDefinitionActive(def.active_window) : false;
+      const created = c.created_at ? new Date(c.created_at).getTime() : 0;
+      const recentFreeForm = !c.preset_id && created && now - created < fourteenDaysMs;
+
+      if ((c.preset_id && inDateWindow) || recentFreeForm) {
+        active.push(c);
+        activeIds.add(c.id);
+      }
+    }
+
+    const other = campaigns.filter((c) => !activeIds.has(c.id));
+
+    return {
+      activeCampaigns: active,
+      otherCampaigns: other,
+    };
+  }, [campaigns, definitionByPresetId, fourteenDaysMs]);
+
+  const definitionsToCreateByCategory = useMemo(() => {
+    const eligible = campaignDefinitions.filter((d) => !isCampaignDefinitionUpcoming(d.active_window));
+    const sortByPriority = (a: CampaignDefinition, b: CampaignDefinition) =>
+      (b.priority ?? 0) - (a.priority ?? 0) || a.title.localeCompare(b.title);
+
+    const pick = (category: CampaignDefinitionCategory) =>
+      eligible.filter((d) => d.category === category).sort(sortByPriority);
+
+    return {
+      seasonal: pick("seasonal"),
+      evergreen: pick("evergreen"),
+      promotional: pick("promotional"),
+    };
+  }, [campaignDefinitions]);
+
+  const upcomingDefinitions = useMemo(
+    () => campaignDefinitions.filter((d) => isCampaignDefinitionUpcoming(d.active_window)),
+    [campaignDefinitions],
   );
 
+  const hero = useMemo(() => {
+    const seasonalTitle = getMonthlySeasonalTitle();
+    const monthlyDef = campaignDefinitions.find((d) => d.title === seasonalTitle) ?? null;
+
+    // Monthly seasonal definition always takes hero priority — always prompt to
+    // create the seasonal recipe rather than reopening one already made.
+    if (monthlyDef) {
+      return {
+        mode: "definition" as const,
+        campaign: null,
+        definition: monthlyDef,
+        title: monthlyDef.title,
+        description: monthlyDef.description,
+        ctaLabel: "activate recipe →",
+        presetIdForGenerate: monthlyDef.id,
+      };
+    }
+
+    const firstDefActive = campaignDefinitions.find(
+      (d) => isCampaignDefinitionActive(d.active_window) && !isCampaignDefinitionUpcoming(d.active_window),
+    );
+
+    if (activeCampaigns[0]) {
+      const c = activeCampaigns[0]!;
+      const def = c.preset_id ? definitionByPresetId.get(c.preset_id) ?? null : null;
+      return {
+        mode: "campaign" as const,
+        campaign: c,
+        definition: def,
+        title: c.title,
+        description: c.description || def?.description || "",
+        ctaLabel: "open recipe →",
+        presetIdForGenerate: def?.id ?? null,
+      };
+    }
+    if (firstDefActive) {
+      return {
+        mode: "definition" as const,
+        campaign: null,
+        definition: firstDefActive,
+        title: firstDefActive.title,
+        description: firstDefActive.description,
+        ctaLabel: "activate recipe →",
+        presetIdForGenerate: firstDefActive.id,
+      };
+    }
+    // Pick the most relevant existing campaign: prefer preset-backed ones with
+    // the highest definition priority, then the one with the most creatives.
+    const scoredCampaign = [...campaigns]
+      .map((c) => {
+        const def = c.preset_id ? definitionByPresetId.get(c.preset_id) ?? null : null;
+        return { c, def, priority: def?.priority ?? -1, creativeCount: c.creative_count ?? 0 };
+      })
+      .sort((a, b) => b.priority - a.priority || b.creativeCount - a.creativeCount)[0];
+
+    if (scoredCampaign) {
+      const { c, def } = scoredCampaign;
+      return {
+        mode: "campaign" as const,
+        campaign: c,
+        definition: def,
+        title: c.title,
+        description: c.description || def?.description || "",
+        ctaLabel: "open recipe →",
+        presetIdForGenerate: def?.id ?? null,
+      };
+    }
+    return {
+      mode: "definition" as const,
+      campaign: null,
+      definition: null,
+      title: "your next recipe.",
+      description: "Pick a preset from the library or describe a custom post below.",
+      ctaLabel: "open recipe library →",
+      presetIdForGenerate: null,
+    };
+  }, [activeCampaigns, campaigns, campaignDefinitions, definitionByPresetId]);
+
+  const heroWorld = useMemo(() => {
+    if (hero.mode === "campaign" && hero.campaign) {
+      return resolveVisualWorld(hero.campaign.preset_id, hero.campaign.title);
+    }
+    if (hero.definition) {
+      return resolveVisualWorld(hero.definition.id, hero.definition.title);
+    }
+    return resolveVisualWorld(null, hero.title);
+  }, [hero]);
+
+  const heroThumb =
+    hero.mode === "campaign" && hero.campaign?.first_creative_thumbnail
+      ? hero.campaign.first_creative_thumbnail
+      : null;
+
   const loadCampaigns = async () => {
-    const wsId = currentWorkspace?.id ?? workspaceId;
-    if (!wsId) return;
+    const id = currentWorkspace?.id ?? workspaceId;
+    if (!id) return;
 
     try {
       setLoadingCampaigns(true);
-      const { data, error } = await supabase
-        .from('campaigns')
-        .select('*')
-        .eq('workspace_id', wsId)
-        .order('created_at', { ascending: false })
-        .limit(20);
+      const { data, error } = await supabase.from("campaigns").select("*").eq("workspace_id", id).order("created_at", { ascending: false }).limit(20);
 
       if (error) throw error;
 
-      const campaignList = data || [];
+      const campaignList = (data ?? []) as CampaignRow[];
 
-      // Fetch first creative thumbnail for each campaign in a single batched query
       let thumbnailMap: Record<string, string | null> = {};
+      let firstCreativeIdMap: Record<string, string> = {};
+      let countMap: Record<string, number> = {};
+
       if (campaignList.length > 0) {
         const campaignIds = campaignList.map((c) => c.id);
-        const { data: creativesData } = await supabase
-          .from('creatives')
-          .select('campaign_id, background_image_url')
-          .in('campaign_id', campaignIds)
-          .order('created_at', { ascending: true });
 
-        // Keep only the first creative per campaign
+        const { data: creativesData, error: creativesError } = await supabase
+          .from("creatives")
+          .select("id, campaign_id, background_image_url, image_a_url, created_at")
+          .in("campaign_id", campaignIds)
+          .order("created_at", { ascending: true });
+
+        if (creativesError) throw creativesError;
+
         for (const creative of creativesData || []) {
-          if (!thumbnailMap[creative.campaign_id]) {
-            thumbnailMap[creative.campaign_id] = creative.background_image_url ?? null;
+          const cid = creative.campaign_id;
+          if (!thumbnailMap[cid]) {
+            thumbnailMap[cid] = creative.background_image_url ?? creative.image_a_url ?? null;
           }
+          if (!firstCreativeIdMap[cid] && typeof creative.id === "string") {
+            firstCreativeIdMap[cid] = creative.id;
+          }
+          countMap[cid] = (countMap[cid] ?? 0) + 1;
         }
       }
 
-      const campaignsWithThumbnails = campaignList.map((campaign) => ({
+      const enriched = campaignList.map((campaign) => ({
         ...campaign,
         first_creative_thumbnail: thumbnailMap[campaign.id] ?? null,
+        first_creative_id: firstCreativeIdMap[campaign.id] ?? null,
+        creative_count: countMap[campaign.id] ?? 0,
+        captions_count: countCaptions(campaign.social_copy),
       }));
 
-      setCampaigns(campaignsWithThumbnails);
+      setCampaigns(enriched);
     } catch {
-      // Error loading campaigns - silently fail, user sees empty list
+      setCampaigns([]);
     } finally {
       setLoadingCampaigns(false);
     }
@@ -117,9 +499,9 @@ export default function Home() {
       const definitions = await fetchCampaignDefinitions();
       setCampaignDefinitions(definitions);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Failed to load campaign presets";
+      const message = error instanceof Error ? error.message : "Failed to load recipe presets";
       toast({
-        title: "Could not load campaign presets",
+        title: "Could not load recipe presets",
         description: message,
         variant: "destructive",
       });
@@ -128,253 +510,305 @@ export default function Home() {
     }
   };
 
-  const handleGenerate = async () => {
-    if (!currentWorkspace || !selectedDefinition) return;
+  const handleGenerate = async (presetIdOverride?: string) => {
+    const presetId = (presetIdOverride ?? selectedPreset).trim();
+    if (!currentWorkspace || !presetId) return;
+
+    const def = campaignDefinitions.find((d) => d.id === presetId) ?? null;
+    if (!def) return;
 
     try {
       setGenerating(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) throw new Error('Not authenticated');
+      setGenerationStep(0);
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error("Not authenticated");
 
-      toast({
-        title: "Generating campaign",
-        description: `Creating ${selectedDefinition.title} with ${selectedDefinition.creatives.length} creatives...`,
-      });
-
-      // Fetch brand settings for generate-creative-ai calls
       const { data: brandSettings, error: brandError } = await supabase
-        .from('brand_settings')
-        .select('*')
-        .eq('workspace_id', currentWorkspace.id)
+        .from("brand_settings")
+        .select("*")
+        .eq("workspace_id", currentWorkspace.id)
         .maybeSingle();
 
       if (brandError) throw new Error(`Failed to load brand settings: ${brandError.message}`);
-      if (!brandSettings) throw new Error('Brand settings not found for workspace');
+      if (!brandSettings) throw new Error("Brand settings not found for workspace");
 
-      // generate-campaign loads photos from brand_assets (server-side by workspace_id).
-      // brand_settings.brand_images is often empty; that does not mean the campaign has no images.
-      console.log('[handleGenerate] brandSettings:', JSON.stringify(brandSettings, null, 2));
+      setGenerationStep(1);
 
-      // In dev mode, use relative URL so Vite proxy handles CORS.
-      // In production, use the full Supabase URL.
-      const baseUrl = import.meta.env.DEV ? '' : import.meta.env.VITE_SUPABASE_URL;
+      const baseUrl = import.meta.env.DEV ? "" : import.meta.env.VITE_SUPABASE_URL;
       const authHeaders = {
         Authorization: `Bearer ${session.access_token}`,
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       };
 
       let response: Response;
       try {
-        response = await fetch(
-          `${baseUrl}/functions/v1/generate-campaign`,
-          {
-            method: 'POST',
-            headers: authHeaders,
-            body: JSON.stringify({
-              workspaceId: currentWorkspace.id,
-              type: 'preset',
-              presetId: selectedPreset,
-              offerDetails: offerDetails.trim() || undefined,
-              industry: 'general',
-              templatesVersion: 'v1',
-            }),
-          }
-        );
+        response = await fetch(`${baseUrl}/functions/v1/generate-campaign`, {
+          method: "POST",
+          headers: authHeaders,
+          body: JSON.stringify({
+            workspaceId: currentWorkspace.id,
+            type: "preset",
+            presetId,
+            offerDetails: offerDetails.trim() || undefined,
+            industry: "general",
+            templatesVersion: "v1",
+          }),
+        });
       } catch (fetchError: unknown) {
-        const msg = fetchError instanceof Error ? fetchError.message : 'Failed to connect to server';
+        const msg = fetchError instanceof Error ? fetchError.message : "Failed to connect to server";
         throw new Error(`Network error: ${msg}`);
       }
 
       if (!response.ok) {
-        let errorData: { error?: string; message?: string } = { error: 'Unknown error' };
+        let errorData: { error?: string; message?: string } = { error: "Unknown error" };
         try {
           const text = await response.text();
-          errorData = JSON.parse(text);
+          errorData = JSON.parse(text) as { error?: string; message?: string };
         } catch {
-          // Could not parse error response
+          // ignore
         }
         throw new Error(errorData.error || errorData.message || `HTTP ${response.status}: ${response.statusText}`);
       }
 
       const result = await response.json();
 
+      setGenerationStep(2);
+
       const creativeDirectionFromCampaign =
-        typeof result.creative_direction === 'string'
-          ? result.creative_direction.trim()
-          : '';
+        typeof result.creative_direction === "string" ? result.creative_direction.trim() : "";
 
-      // Call generate-creative-ai for each creative in parallel
       const creatives = result.creatives ?? [];
-      const creativeHtmlMap: Record<string, string> = {};
+      const creativeHtmlMap: Record<
+        string,
+        {
+          html: string;
+          toggled_layout_id?: string;
+          toggled_theme_id?: string;
+          toggled_fields?: Record<string, unknown>;
+        }
+      > = {};
+      type CreativeForAi = {
+        id: string;
+        header_text: string | null;
+        description_text: string | null;
+        cta_text: string | null;
+        layout_type?: string | null;
+        background_image_url?: string | null;
+        image_a_url?: string | null;
+        image_b_url?: string | null;
+      };
+      type GenerateCreativeAiResponse = {
+        success?: boolean;
+        html?: string;
+        toggled_layout_id?: string;
+        toggled_theme_id?: string;
+        toggled_fields?: Record<string, unknown>;
+        style_profile?: unknown;
+        error?: string;
+      };
+      let sharedStyleProfile: unknown = null;
+      let firstAiError: string | null = null;
 
-      if (creatives.length > 0) {
-        const firstCreative = creatives[0] as {
-          header_text: string | null;
-          description_text: string | null;
-          cta_text: string | null;
-          layout_type?: string | null;
-        };
-        const firstLayoutType =
-          typeof firstCreative.layout_type === 'string'
-            ? firstCreative.layout_type.trim() || undefined
-            : undefined;
-        const firstPayload = {
+      const requestCreativeHtml = async (
+        creative: CreativeForAi,
+        index: number,
+        styleProfileOverride?: unknown,
+      ): Promise<GenerateCreativeAiResponse | null> => {
+        const layoutTypeForAi =
+          typeof creative.layout_type === "string" ? creative.layout_type.trim() || undefined : undefined;
+
+        const requestBody: Record<string, unknown> = {
           brandProfile: {
             name: brandSettings.business_name ?? brandSettings.brand_name,
             primary_color: brandSettings.primary_colour ?? undefined,
             secondary_color: brandSettings.secondary_colour ?? undefined,
+            accent_color: brandSettings.primary_colour ?? undefined,
             font_preference: brandSettings.font_family ?? undefined,
             brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+            tone: brandSettings.tone ?? undefined,
             logo_url: brandSettings.logo_url ?? undefined,
             instagram_handle: brandSettings.instagram_handle ?? undefined,
+            ...(typeof brandSettings.preferred_on_image_text_colour === "string" &&
+            brandSettings.preferred_on_image_text_colour.trim()
+              ? { text_color: brandSettings.preferred_on_image_text_colour.trim() }
+              : {}),
           },
           campaignData: {
             campaign_name: result.campaign.title,
             campaign_type: result.campaign.campaign_type ?? undefined,
-            headline: firstCreative.header_text ?? undefined,
-            subheading: firstCreative.description_text ?? undefined,
-            cta_text: firstCreative.cta_text ?? undefined,
+            headline: creative.header_text ?? undefined,
+            subheading: creative.description_text ?? undefined,
+            cta_text: creative.cta_text ?? undefined,
           },
-          postNumber: 1,
+          postNumber: index + 1,
           totalPosts: creatives.length,
-          layout_type: firstLayoutType,
+          workspaceId: currentWorkspace.id,
+          layout_type: layoutTypeForAi,
           creative_direction: creativeDirectionFromCampaign || undefined,
+          campaignPresetId: (result.campaign as { preset_id?: string | null })?.preset_id ?? undefined,
+          offerDetails: offerDetails.trim() || undefined,
+          creative_background_image_url:
+            typeof (creative as { background_image_url?: string | null }).background_image_url === "string"
+              ? (creative as { background_image_url?: string | null }).background_image_url!.trim() || undefined
+              : undefined,
+          creative_image_a_url:
+            typeof (creative as { image_a_url?: string | null }).image_a_url === "string"
+              ? (creative as { image_a_url?: string | null }).image_a_url!.trim() || undefined
+              : undefined,
+          creative_image_b_url:
+            typeof (creative as { image_b_url?: string | null }).image_b_url === "string"
+              ? (creative as { image_b_url?: string | null }).image_b_url!.trim() || undefined
+              : undefined,
         };
-        console.log('[handleGenerate] first creative payload:', JSON.stringify(firstPayload, null, 2));
 
-        toast({
-          title: "Generating AI previews",
-          description: `Creating ${creatives.length} creative previews...`,
+        if (styleProfileOverride != null) {
+          requestBody.style_profile = styleProfileOverride;
+        }
+
+        const res = await fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
+          method: "POST",
+          headers: authHeaders,
+          body: JSON.stringify(requestBody),
         });
 
-        const responses = await Promise.all(
-          creatives.map(
-            (
-              creative: {
-                id: string;
-                header_text: string | null;
-                description_text: string | null;
-                cta_text: string | null;
-                layout_type?: string | null;
-              },
-              index: number,
-            ) => {
-              const layoutTypeForAi =
-                typeof creative.layout_type === 'string'
-                  ? creative.layout_type.trim() || undefined
-                  : undefined;
-              return fetch(`${baseUrl}/functions/v1/generate-creative-ai`, {
-                method: 'POST',
-                headers: authHeaders,
-                body: JSON.stringify({
-                  brandProfile: {
-                    name: brandSettings.business_name ?? brandSettings.brand_name,
-                    primary_color: brandSettings.primary_colour ?? undefined,
-                    secondary_color: brandSettings.secondary_colour ?? undefined,
-                    font_preference: brandSettings.font_family ?? undefined,
-                    brand_vibe: brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
-                    tone: brandSettings.tone ?? undefined,
-                    logo_url: brandSettings.logo_url ?? undefined,
-                    instagram_handle: brandSettings.instagram_handle ?? undefined,
-                  },
-                  campaignData: {
-                    campaign_name: result.campaign.title,
-                    campaign_type: result.campaign.campaign_type ?? undefined,
-                    headline: creative.header_text ?? undefined,
-                    subheading: creative.description_text ?? undefined,
-                    cta_text: creative.cta_text ?? undefined,
-                  },
-                  postNumber: index + 1,
-                  totalPosts: creatives.length,
-                  workspaceId: currentWorkspace.id,
-                  layout_type: layoutTypeForAi,
-                  creative_direction: creativeDirectionFromCampaign || undefined,
-                }),
-              });
-            },
-          ),
-        );
-
-        const results = await Promise.all(
-          responses.map(async (r, i) => {
-            if (!r.ok) {
-              let bodyText = '';
-              try {
-                bodyText = await r.text();
-              } catch (readErr: unknown) {
-                console.error('[handleGenerate] generate-creative-ai: could not read error body', {
-                  index: i,
-                  creativeId: creatives[i]?.id,
-                  readErr,
-                });
-              }
-              console.error('[handleGenerate] generate-creative-ai fetch failed', {
-                index: i,
-                creativeId: creatives[i]?.id,
-                status: r.status,
-                statusText: r.statusText,
-                bodyPreview: bodyText.slice(0, 1500),
-              });
-              return null;
+        if (!res.ok) {
+          let bodyText = "";
+          let parsedErrorMessage = "";
+          try {
+            bodyText = await res.text();
+            if (bodyText) {
+              const parsed = JSON.parse(bodyText) as { error?: string; message?: string };
+              parsedErrorMessage =
+                typeof parsed.error === "string"
+                  ? parsed.error
+                  : typeof parsed.message === "string"
+                    ? parsed.message
+                    : "";
             }
-            return r.json();
-          })
-        );
-
-        results.forEach((res, i) => {
-          if (!res) {
-            return;
-          }
-          const creativeId = creatives[i].id;
-          if (res.success && typeof res.html === 'string') {
-            creativeHtmlMap[creativeId] = res.html;
-          } else {
-            console.warn('[handleGenerate] generate-creative-ai: response missing success/html', {
-              index: i,
-              creativeId,
-              hasSuccess: res.success,
-              htmlType: typeof res.html,
-              keys: res && typeof res === 'object' ? Object.keys(res as object) : [],
+          } catch (readErr: unknown) {
+            console.error("[handleGenerate] generate-creative-ai: could not read error body", {
+              index,
+              creativeId: creative.id,
+              readErr,
             });
           }
-        });
+          const extractedMessage =
+            parsedErrorMessage || bodyText.slice(0, 240) || `HTTP ${res.status} ${res.statusText}`;
+          if (!firstAiError) firstAiError = extractedMessage;
+          console.error("[handleGenerate] generate-creative-ai fetch failed", {
+            index,
+            creativeId: creative.id,
+            status: res.status,
+            statusText: res.statusText,
+            bodyPreview: bodyText.slice(0, 1500),
+            extractedMessage,
+          });
+          return null;
+        }
 
-        console.log('[handleGenerate] creativeHtmlMap size:', Object.keys(creativeHtmlMap).length, {
-          creativeIds: Object.keys(creativeHtmlMap),
+        return (await res.json()) as GenerateCreativeAiResponse;
+      };
+
+      const applyAiResult = (
+        res: GenerateCreativeAiResponse | null,
+        creative: CreativeForAi,
+        index: number,
+      ) => {
+        if (!res) return;
+        if (res.success && typeof res.html === "string") {
+          creativeHtmlMap[creative.id] = {
+            html: res.html,
+            toggled_layout_id: res.toggled_layout_id,
+            toggled_theme_id: res.toggled_theme_id,
+            toggled_fields: res.toggled_fields,
+          };
+          if (res.style_profile != null && sharedStyleProfile == null) {
+            sharedStyleProfile = res.style_profile;
+          }
+          return;
+        }
+
+        console.warn("[handleGenerate] generate-creative-ai: response missing success/html", {
+          index,
+          creativeId: creative.id,
+          hasSuccess: res.success,
+          htmlType: typeof res.html,
+          keys: res && typeof res === "object" ? Object.keys(res as object) : [],
         });
+        if (!firstAiError && typeof res.error === "string") {
+          firstAiError = res.error;
+        }
+      };
+
+      if (creatives.length > 0) {
+        const firstCreative = creatives[0] as CreativeForAi;
+
+        const firstResult = await requestCreativeHtml(firstCreative, 0);
+        applyAiResult(firstResult, firstCreative, 0);
+
+        const remainingCreatives = creatives.slice(1) as CreativeForAi[];
+        if (remainingCreatives.length > 0) {
+          const remainingResults = await Promise.all(
+            remainingCreatives.map((creative, idx) =>
+              requestCreativeHtml(creative, idx + 1, sharedStyleProfile ?? undefined),
+            ),
+          );
+
+          remainingResults.forEach((res, idx) => {
+            const creative = remainingCreatives[idx]!;
+            applyAiResult(res, creative, idx + 1);
+          });
+        }
+
         if (Object.keys(creativeHtmlMap).length === 0) {
           console.warn(
-            '[handleGenerate] creativeHtmlMap is empty — ai_html will not be written for any creative (check fetch errors and response shape above).'
+            "[handleGenerate] creativeHtmlMap is empty — ai_html will not be written for any creative (check fetch errors and response shape above).",
           );
           toast({
             title: "AI previews unavailable",
-            description:
-              "Campaign was created but AI HTML previews could not be generated. Open a creative and save to retry, or check the browser network tab for generate-creative-ai errors.",
+            description: firstAiError
+              ? `Recipe created, but AI previews failed: ${firstAiError}`
+              : "Recipe was created but AI HTML previews could not be generated. Open a creative and save to retry, or check the browser network tab for generate-creative-ai errors.",
             variant: "destructive",
           });
         }
 
-        // Persist ai_html to database for each creative (scope by campaign — creatives have no workspace_id column)
         await Promise.all(
-          Object.entries(creativeHtmlMap).map(async ([creativeId, html]) => {
+          Object.entries(creativeHtmlMap).map(async ([creativeId, payload]) => {
             const { error: updateError } = await supabase
-              .from('creatives')
-              .update({ ai_html: html })
-              .eq('id', creativeId)
-              .eq('campaign_id', result.campaign.id);
+              .from("creatives")
+              .update({
+                ai_html: payload.html,
+                ...(typeof payload.toggled_layout_id === "string" &&
+                payload.toggled_layout_id.trim() &&
+                typeof payload.toggled_theme_id === "string" &&
+                payload.toggled_theme_id.trim()
+                  ? {
+                      toggled_layout_id: payload.toggled_layout_id.trim(),
+                      toggled_theme_id: payload.toggled_theme_id.trim(),
+                      toggled_fields: (payload.toggled_fields ?? {}) as Record<string, unknown>,
+                    }
+                  : {}),
+              })
+              .eq("id", creativeId)
+              .eq("campaign_id", result.campaign.id);
             if (updateError) {
-              console.error('[handleGenerate] Supabase ai_html update error', {
+              console.error("[handleGenerate] Supabase ai_html update error", {
                 creativeId,
                 message: updateError.message,
                 details: updateError,
               });
             }
-          })
+          }),
         );
       }
 
+      setGenerationStep(3);
+
       toast({
-        title: "Campaign generated!",
+        title: "Recipe generated!",
         description: `Created ${creatives.length} creatives`,
       });
 
@@ -383,14 +817,12 @@ export default function Home() {
           ? (result.creatives[0] as { id?: string }).id
           : undefined;
       if (firstCreativeId) {
-        navigate(
-          `/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}/creatives/${firstCreativeId}`
-        );
+        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}/creatives/${firstCreativeId}`);
       } else {
-        navigate(`/workspaces/${currentWorkspace.id}/campaigns/${result.campaign.id}`);
+        navigate(`/workspaces/${currentWorkspace.id}/home`);
       }
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Failed to generate campaign";
+      const message = error instanceof Error ? error.message : "Failed to generate recipe";
       toast({
         title: "Generation failed",
         description: message,
@@ -398,191 +830,399 @@ export default function Home() {
       });
     } finally {
       setGenerating(false);
+      setGenerationStep(0);
     }
   };
 
+  const onHeroCta = () => {
+    if (!wsId) return;
+    if (hero.ctaLabel === "open recipe library →") {
+      navigate(`${basePath}/public-campaigns`);
+      return;
+    }
+    if (hero.mode === "campaign" && hero.campaign) {
+      const firstId = hero.campaign.first_creative_id;
+      if (firstId) {
+        navigate(buildCampaignEditorPath(wsId, hero.campaign.id, firstId));
+      } else {
+        toast({
+          title: "No posts yet",
+          description: "This recipe has no creatives to open yet.",
+          variant: "destructive",
+        });
+      }
+      return;
+    }
+    if (hero.presetIdForGenerate) {
+      void handleGenerate(hero.presetIdForGenerate);
+    }
+  };
 
-  return (
-    <AppLayout>
-      <div className="max-w-6xl mx-auto space-y-8 animate-fade-in">
-        <div>
-          <h1 className="text-3xl font-heading font-bold">Home</h1>
-          <p className="text-muted-foreground mt-2">
-            Start from our suggestions or prompt to create a new campaign.
-          </p>
-          <div className="mt-4">
-            <Button
-              variant="outline"
-              onClick={() => navigate(`/workspaces/${(currentWorkspace?.id ?? workspaceId)}/public-campaigns`)}
-            >
-              Open Campaign Library
-            </Button>
+  const openCampaign = (id: string) => {
+    if (!wsId) return;
+    const c = campaigns.find((row) => row.id === id);
+    const firstId = c?.first_creative_id;
+    if (firstId) {
+      navigate(buildCampaignEditorPath(wsId, id, firstId));
+    } else {
+      toast({
+        title: "No posts yet",
+        description: "This recipe has no creatives to open yet.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const heroTitle = heroTitleParts(hero.title);
+
+  const renderCampaignCard = (
+    c: CampaignRow,
+    row: "active" | "newDrops" | "seasonal",
+    opts: { featured?: boolean } = {},
+  ) => {
+    const def = c.preset_id ? definitionByPresetId.get(c.preset_id) ?? null : null;
+    const world = resolveVisualWorld(c.preset_id, c.title);
+    const [n1, n2] = splitTitleTwoLines(c.title);
+    const range = formatActiveWindowRangeShort(def?.active_window ?? null);
+    const windowOrRange = range || (def ? formatActiveWindowLabel(def.active_window) : null);
+
+    return (
+      <div
+        key={c.id}
+        className={`ch-card ${opts.featured ? "ch-active-outline" : ""}`}
+        onClick={() => openCampaign(c.id)}
+        onKeyDown={(e) => e.key === "Enter" && openCampaign(c.id)}
+        role="button"
+        tabIndex={0}
+      >
+        <CampaignCardInfoButton
+          title={c.title}
+          postCount={c.creative_count}
+          postContext="saved"
+          captionsCount={c.captions_count}
+          description={c.description ?? def?.description ?? ""}
+          creativeDirection={def?.creative_direction ?? null}
+          category={def?.category ?? null}
+          createsLabel={def?.creates_label ?? null}
+          recipeId={def?.id}
+        />
+        <div className="ch-card-visual" style={{ background: world.cardVisualBg }}>
+          {badgeLabelForCampaign(row, def) && (
+            <span className={badgeClassForCampaign(row, def)}>{badgeLabelForCampaign(row, def)}</span>
+          )}
+          <div className="ch-phone-wrap">
+            <div className="ch-phone-outer" style={{ background: world.phoneOuter }}>
+              <div className="ch-phone-scr">
+                <PhoneMockupScreen
+                  world={world}
+                  headline={c.title}
+                  thumb={c.first_creative_thumbnail ?? getPreviewImageForCampaign(c.preset_id, c.title)}
+                  layoutStyle={getLayoutStyleForCampaign(c.preset_id, c.title)}
+                  handle={instagramHandle}
+                />
+              </div>
+            </div>
+          </div>
+          <div className={`ch-card-name ${world.cardNameTone === "dark" ? "ch-dark" : ""}`}>
+            {n1}
+            {n2 ? (
+              <>
+                <br />
+                {n2}.
+              </>
+            ) : (
+              "."
+            )}
           </div>
         </div>
-
-        {/* Campaign Generator */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Create Campaign</CardTitle>
-            <CardDescription>Generate a campaign with ready-to-use creatives</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Preset Selector */}
-            <div className="space-y-3">
-              <Label>Campaign Preset</Label>
-              <Select
-                value={selectedPreset}
-                onValueChange={setSelectedPreset}
-                disabled={loadingDefinitions || campaignDefinitions.length === 0}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue
-                    placeholder={loadingDefinitions ? "Loading campaign presets..." : "Choose a preset campaign"}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {campaignDefinitions.map((preset) => {
-                    const windowLabel = formatActiveWindowLabel(preset.active_window);
-                    return (
-                      <SelectItem key={preset.id} value={preset.id}>
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
-                            <Heart className="h-4 w-4 text-pink-500 shrink-0" />
-                            <span>{preset.title}</span>
-                          </div>
-                          {windowLabel && (
-                            <span className="text-xs text-muted-foreground pl-6">
-                              {windowLabel}
-                            </span>
-                          )}
-                        </div>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Preset Preview */}
-            {selectedDefinition ? (
-              <Card className="bg-muted/50 border-primary/20">
-                <CardContent className="pt-6">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <Heart className="h-5 w-5 text-pink-500" />
-                      <h3 className="font-semibold">{selectedDefinition.title}</h3>
-                    </div>
-                    <p className="text-sm text-muted-foreground">
-                      {selectedDefinition.description}
-                    </p>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground mt-3">
-                      <span className="font-medium">{selectedDefinition.creatives.length} creatives</span>
-                      <span>•</span>
-                      <span className="capitalize">{selectedDefinition.category}</span>
-                    </div>
-                    {formatActiveWindowLabel(selectedDefinition.active_window) && (
-                      <p className="text-xs text-muted-foreground mt-2">
-                        {formatActiveWindowLabel(selectedDefinition.active_window)}
-                      </p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ) : loadingDefinitions ? (
-              <Card className="bg-muted/50 border-primary/20">
-                <CardContent className="pt-6 flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading campaign preset details...
-                </CardContent>
-              </Card>
-            ) : null}
-
-            {/* Optional Offer Details */}
-            <div className="space-y-3">
-              <Label htmlFor="offer-details">Offer Details (Optional)</Label>
-              <Textarea
-                id="offer-details"
-                placeholder="E.g., 20% off all treatments, buy 2 get 1 free..."
-                value={offerDetails}
-                onChange={(e) => setOfferDetails(e.target.value)}
-                rows={3}
-                disabled={generating}
-              />
-              <p className="text-xs text-muted-foreground">
-                Add any specific offer details to customize the campaign
-              </p>
-            </div>
-
-            {/* Generate Button */}
-            <div className="flex justify-end pt-4">
-              <Button
-                onClick={handleGenerate}
-                disabled={generating || loadingDefinitions || !selectedDefinition}
-                size="lg"
-                className="gap-2"
-              >
-                {generating ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Generating...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" />
-                    Generate Campaign
-                  </>
-                )}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recent Campaigns */}
-        <div className="space-y-4">
-          <h2 className="text-xl font-semibold">Recent Campaigns</h2>
-          {loadingCampaigns ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : campaigns.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {campaigns.map((campaign) => (
-                <Card
-                  key={campaign.id}
-                  className="cursor-pointer hover:shadow-lg transition-shadow"
-                  onClick={() => navigate(`/workspaces/${(currentWorkspace?.id ?? workspaceId)}/campaigns/${campaign.id}`)}
-                >
-                  <CardContent className="p-4">
-                    {campaign.first_creative_thumbnail && (
-                      <img
-                        src={campaign.first_creative_thumbnail}
-                        alt={campaign.title}
-                        className="w-full aspect-square object-cover rounded mb-3"
-                      />
-                    )}
-                    <h3 className="font-semibold line-clamp-1">{campaign.title}</h3>
-                    <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
-                      {campaign.description}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-2">
-                      {new Date(campaign.created_at).toLocaleDateString()}
-                    </p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          ) : (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <p className="text-muted-foreground">
-                  No campaigns yet. Create your first campaign above!
-                </p>
-              </CardContent>
-            </Card>
-          )}
+        <div className="ch-card-footer">
+          <div className="ch-card-footer-meta">
+            <span>
+              {c.creative_count} posts · {c.captions_count} captions
+            </span>
+            <span>{windowOrRange ?? "—"}</span>
+          </div>
         </div>
-
       </div>
+    );
+  };
+
+  const rowBadgeForSavedCampaign = (c: CampaignRow): "newDrops" | "seasonal" => {
+    const def = c.preset_id ? definitionByPresetId.get(c.preset_id) ?? null : null;
+    return def?.category === "seasonal" ? "seasonal" : "newDrops";
+  };
+
+  const renderDefinitionCreateCard = (def: CampaignDefinition) => {
+    const world = resolveVisualWorld(def.id, def.title);
+    const [n1, n2] = splitTitleTwoLines(def.title);
+    const range = formatActiveWindowRangeShort(def.active_window);
+    const windowOrRange = range || formatActiveWindowLabel(def.active_window);
+    const row = def.category === "seasonal" ? "seasonal" : "newDrops";
+    const postCount = def.creatives?.length ?? 0;
+
+    return (
+      <div
+        key={`create-${def.id}`}
+        className="ch-card"
+        onClick={() => {
+          if (!generating) void handleGenerate(def.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !generating) void handleGenerate(def.id);
+        }}
+        role="button"
+        tabIndex={0}
+        aria-disabled={generating}
+      >
+        <CampaignCardInfoButton
+          title={def.title}
+          postCount={postCount}
+          postContext="template"
+          description={def.description ?? ""}
+          creativeDirection={def.creative_direction ?? null}
+          category={def.category}
+          createsLabel={def.creates_label ?? null}
+          recipeId={def.id}
+        />
+        <div className="ch-card-visual" style={{ background: world.cardVisualBg }}>
+          {badgeLabelForCampaign(row, def) && (
+            <span className={badgeClassForCampaign(row, def)}>{badgeLabelForCampaign(row, def)}</span>
+          )}
+          <div className="ch-phone-wrap">
+            <div className="ch-phone-outer" style={{ background: world.phoneOuter }}>
+              <div className="ch-phone-scr">
+                <PhoneMockupScreen
+                  world={world}
+                  headline={def.title}
+                  thumb={getPreviewImageForCampaign(def.id, def.title)}
+                  layoutStyle={getLayoutStyleForCampaign(def.id, def.title)}
+                  handle={instagramHandle}
+                />
+              </div>
+            </div>
+          </div>
+          <div className={`ch-card-name ${world.cardNameTone === "dark" ? "ch-dark" : ""}`}>
+            {n1}
+            {n2 ? (
+              <>
+                <br />
+                {n2}.
+              </>
+            ) : (
+              "."
+            )}
+          </div>
+        </div>
+        <div className="ch-card-footer">
+          <div className="ch-card-footer-meta">
+            <span>
+              {postCount} posts · create new
+            </span>
+            <span>{windowOrRange ?? "—"}</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderLockedCard = (def: CampaignDefinition) => {
+    const world = resolveVisualWorld(def.id, def.title);
+    const [n1, n2] = splitTitleTwoLines(def.title);
+    const drop = formatActiveWindowLabel(def.active_window);
+    const postCount = def.creatives?.length ?? 0;
+
+    return (
+      <div key={`upcoming-${def.id}`} className="ch-card ch-locked" aria-disabled>
+        <CampaignCardInfoButton
+          lockedCard
+          title={def.title}
+          postCount={postCount}
+          postContext="locked"
+          description={def.description ?? ""}
+          creativeDirection={def.creative_direction ?? null}
+          category={def.category}
+          createsLabel={def.creates_label ?? null}
+          recipeId={def.id}
+        />
+        <div className="ch-card-visual" style={{ background: world.cardVisualBg }}>
+          <span className="ch-badge ch-badge-soon">soon</span>
+          <div className="ch-lock-overlay" aria-hidden>
+            🔒
+          </div>
+          <div className={`ch-card-name ${world.cardNameTone === "dark" ? "ch-dark" : ""}`}>
+            {n1}
+            {n2 ? (
+              <>
+                <br />
+                {n2}.
+              </>
+            ) : (
+              "."
+            )}
+          </div>
+        </div>
+        <div className="ch-card-footer">
+          <div className="ch-card-footer-meta">
+            <span>{drop ?? "Coming soon"}</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <AppLayout mainPadding={false}>
+      <div className="relative left-1/2 flex min-h-0 w-screen max-w-[100vw] min-w-0 flex-1 -translate-x-1/2 flex-col overflow-x-hidden bg-[#DDDCDD]">
+        <div className="campaigns-home flex min-h-0 w-full min-w-0 flex-1 flex-col">
+          <div className="ch-page-scroll flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain">
+            <div className="ch-main-column mx-auto flex w-full min-w-0 max-w-[1200px] flex-col px-5 sm:px-7">
+            <div className="campaigns-home-shell">
+          <div className="ch-scroll">
+            <div className="ch-hero">
+              <div className="ch-hero-left">
+                <div className="ch-hero-eyebrow">this season</div>
+                <h1 className="ch-hero-title">
+                  {heroTitle.before ? (
+                    <>
+                      {heroTitle.before}
+                      <br />
+                      <em>{heroTitle.em}</em>
+                    </>
+                  ) : (
+                    <em>{heroTitle.em}</em>
+                  )}
+                </h1>
+                <p className="ch-hero-desc">{hero.description}</p>
+                <button
+                  type="button"
+                  className="ch-hero-btn"
+                  onClick={() => void onHeroCta()}
+                  disabled={
+                    generating ||
+                    (hero.ctaLabel === "activate recipe →" && hero.mode === "definition" && !hero.presetIdForGenerate)
+                  }
+                >
+                  {generating ? "working…" : hero.ctaLabel}
+                </button>
+              </div>
+              <div className="ch-hero-phone-outer-wrap">
+                <div className="ch-phone-outer" style={{ background: "#2a2830" }}>
+                  <div className="ch-phone-scr">
+                    <PhoneMockupScreen
+                      world={heroWorld}
+                      headline={hero.title}
+                      thumb={
+                        heroThumb ??
+                        getPreviewImageForCampaign(
+                          hero.campaign?.preset_id ?? hero.definition?.id ?? null,
+                          hero.title,
+                        )
+                      }
+                      layoutStyle={getLayoutStyleForCampaign(
+                        hero.campaign?.preset_id ?? hero.definition?.id ?? null,
+                        hero.title,
+                      )}
+                      handle={instagramHandle}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+
+            {loadingCampaigns || loadingDefinitions ? (
+              <div className="ch-loading">
+                <Loader2 className="inline h-5 w-5 animate-spin" style={{ marginRight: 8 }} />
+                Loading recipes…
+              </div>
+            ) : (
+              <div className="ch-library">
+                {campaigns.length > 0 && (
+                  <div className="ch-row">
+                    <div className="ch-row-header">
+                      <span className="ch-row-title">your recipes</span>
+                    </div>
+                    <div className="ch-cards-scroll">
+                      {campaigns.map((c) => renderCampaignCard(c, rowBadgeForSavedCampaign(c)))}
+                    </div>
+                  </div>
+                )}
+
+                {CREATE_CATEGORY_SECTIONS.map(({ category, rowTitle }) => {
+                  const defs = definitionsToCreateByCategory[category];
+                  if (defs.length === 0) return null;
+                  return (
+                    <div key={`create-${category}`} className="ch-row">
+                      <div className="ch-row-header">
+                        <span className="ch-row-title">create · {rowTitle}</span>
+                        <Link className="ch-row-link" to={`${basePath}/public-campaigns`}>
+                          browse library →
+                        </Link>
+                      </div>
+                      <div className="ch-cards-scroll">{defs.map((d) => renderDefinitionCreateCard(d))}</div>
+                    </div>
+                  );
+                })}
+
+                {upcomingDefinitions.length > 0 && (
+                  <div className="ch-row">
+                    <div className="ch-row-header">
+                      <span className="ch-row-title">coming soon</span>
+                    </div>
+                    <div className="ch-cards-scroll">{upcomingDefinitions.map(renderLockedCard)}</div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+      {wsId
+        ? createPortal(
+            <div className="campaigns-home">
+              <form
+                className="ch-float-bar"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitAiBar();
+                }}
+                aria-label="Quick AI content idea"
+              >
+                <div className="ch-bar-icon" aria-hidden>
+                  <Sparkles className="h-3.5 w-3.5" strokeWidth={2.25} />
+                </div>
+                <div className="ch-bar-input-wrap">
+                  <label className="ch-bar-label" htmlFor="ch-ai-bar-idea">
+                    describe exactly what you need
+                  </label>
+                  <input
+                    id="ch-ai-bar-idea"
+                    type="text"
+                    className="ch-bar-input"
+                    placeholder="Describe what you want to create…"
+                    value={aiBarIdea}
+                    onChange={(e) => setAiBarIdea(e.target.value)}
+                    autoComplete="off"
+                    disabled={anyGenerating}
+                  />
+                </div>
+                <button type="submit" className="ch-bar-btn" disabled={anyGenerating}>
+                  {aiIdeaLoading ? "Working…" : "Generate"}
+                </button>
+              </form>
+            </div>,
+            document.body,
+          )
+        : null}
+      <GenerationProgress
+        steps={aiIdeaLoading ? AI_IDEA_GENERATION_STEPS : HOME_GENERATION_STEPS}
+        currentStep={aiIdeaLoading ? AI_IDEA_PHASE_TO_STEP[aiIdeaPhase] : generationStep}
+        isVisible={anyGenerating}
+        overlay
+      />
     </AppLayout>
   );
 }

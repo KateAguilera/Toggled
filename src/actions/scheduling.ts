@@ -206,20 +206,21 @@ export async function scheduleCampaign(
  * Get integration status for all platforms
  */
 export async function getIntegrationStatus(
-  userId: string
+  _userId: string
 ): Promise<IntegrationStatus[]> {
   try {
-    const { data: integrations, error } = await supabase
-      .from("user_integrations")
-      .select("*")
-      .eq("user_id", userId);
+    const { data: integrations, error } = await supabase.rpc(
+      "get_user_integrations_safe",
+    );
 
     if (error) throw error;
 
     const platforms: Platform[] = ["instagram", "facebook"];
 
     return platforms.map((platform) => {
-      const integration = integrations?.find((i) => i.platform === platform);
+      const integration = integrations?.find(
+        (i: { platform: string }) => i.platform === platform,
+      );
       return {
         platform,
         connected: !!integration,

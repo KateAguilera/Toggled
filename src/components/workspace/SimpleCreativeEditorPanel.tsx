@@ -219,7 +219,7 @@ export function SimpleCreativeEditorPanel({
 
           <div className="pt-4 border-t">
             <p className="text-sm text-muted-foreground">
-              💡 For advanced options (colors, logo positioning, AI enhancement), use the Full Editor.
+              💡 For advanced options (colors, logo positioning, smart enhancement), use the Full Editor.
             </p>
           </div>
         </CardContent>

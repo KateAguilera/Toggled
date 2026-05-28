@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { SUBSCRIPTION_GATE_ENABLED } from "@/config/subscriptionGate";
 
 export type AccountStatus = "none" | "subscribed" | "past_due" | "cancelled";
 
@@ -70,7 +71,8 @@ export function useSubscription(): SubscriptionState {
     void refetch();
   }, [refetch]);
 
-  const hasAccess = betaUser || accountStatus === "subscribed";
+  const hasAccess =
+    !SUBSCRIPTION_GATE_ENABLED || betaUser || accountStatus === "subscribed";
 
   return {
     accountStatus,

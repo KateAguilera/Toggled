@@ -142,7 +142,7 @@ export function UnifiedCreativeRenderer({
         style={{ width: '1080px', height: '1350px' }}
       >
         <iframe
-          title="AI-generated creative"
+          title="Generated creative"
           srcDoc={DOMPurify.sanitize(aiHtml, AI_HTML_SRCDOC_PURIFY_CONFIG)}
           sandbox="allow-same-origin"
           className="block"

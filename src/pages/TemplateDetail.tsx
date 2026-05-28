@@ -142,7 +142,7 @@ export default function TemplateDetail() {
           {/* AI Prompt Preview */}
           <Card>
             <CardHeader>
-              <CardTitle className="font-heading">AI Generation Prompt</CardTitle>
+              <CardTitle className="font-heading">Generation prompt</CardTitle>
               <CardDescription>This template will use the following prompt as a starting point</CardDescription>
             </CardHeader>
             <CardContent>

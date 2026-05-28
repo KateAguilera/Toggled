@@ -50,7 +50,7 @@ export function AdminLayout() {
         >
           <TabsList className="grid w-full max-w-2xl grid-cols-3 h-auto gap-1 py-1">
             <TabsTrigger value="templates" className="whitespace-normal text-center leading-tight py-2 px-2">
-              AI creatives
+              Creative previews
               <span className="block text-[10px] font-normal text-muted-foreground">V1 edge HTML</span>
             </TabsTrigger>
             <TabsTrigger value="campaigns" className="whitespace-normal text-center leading-tight py-2 px-2">
@@ -70,7 +70,7 @@ export function AdminLayout() {
           <TabsContent value="feed-preview" className="mt-0 max-h-[calc(100vh-10rem)] overflow-y-auto focus-visible:outline-none">
             <p className="mb-6 max-w-3xl text-sm text-muted-foreground">
               These cards use the same React components as onboarding and <span className="font-mono text-xs">/feed-preview</span>{" "}
-              (Hero, Editorial split, Typography, Moodboard, Promo, Quote) — not the AI grid on the first tab.
+              (Hero, Editorial split, Typography, Moodboard, Promo, Quote) — not the V1 grid on the first tab.
             </p>
             <FeedPreview />
           </TabsContent>

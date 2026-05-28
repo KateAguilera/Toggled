@@ -72,11 +72,18 @@ export async function removeBackground(
     throw uploadError;
   }
 
-  const { data: foregroundUrlData } = supabaseClient.storage
-    .from('generated-content')
-    .getPublicUrl(foregroundPath);
+  const supabaseUrl = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
+  const persistForegroundUrl = `${supabaseUrl}/storage/v1/object/public/generated-content/${foregroundPath}`;
 
-  const foregroundUrl = foregroundUrlData.publicUrl;
+  const { data: signedForeground, error: signError } = await supabaseClient.storage
+    .from('generated-content')
+    .createSignedUrl(foregroundPath, 60 * 60);
+
+  if (signError || !signedForeground?.signedUrl) {
+    console.warn('[removeBackground] Signed foreground URL failed, using persist locator:', signError?.message);
+  }
+
+  const foregroundUrl = signedForeground?.signedUrl ?? persistForegroundUrl;
 
   console.log('[removeBackground] ✅ Foreground extracted and uploaded');
 
@@ -190,14 +197,21 @@ export async function segmentMultipleObjects(
           upsert: false
         });
 
-      const { data: objectUrlData } = supabaseClient.storage
+      const { data: signedObject, error: objectSignError } = await supabaseClient.storage
         .from('generated-content')
-        .getPublicUrl(objectPath);
-      
+        .createSignedUrl(objectPath, 60 * 60);
+
+      const objectDisplayUrl = signedObject?.signedUrl
+        ?? `${(Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '')}/storage/v1/object/public/generated-content/${objectPath}`;
+
+      if (objectSignError) {
+        console.warn('[segmentMultipleObjects] Signed object URL failed:', objectSignError.message);
+      }
+
       layers.push({
         id: `segment_${i}`,
         type: 'object',
-        url: objectUrlData.publicUrl,
+        url: objectDisplayUrl,
         bbox: { x: 0, y: 0, width: 1080, height: 1080 }, // Would need to calculate from mask
         zIndex: i + 2, // Start at 2 (background is 0, main subject is 1)
         metadata: { confidence: 0.9, label: `Object ${i + 1}` }

@@ -32,6 +32,7 @@ import { OnboardingCompleteGate } from "@/components/OnboardingCompleteGate";
 import { SubscriptionGate } from "@/components/SubscriptionGate";
 import { PostAuthRedirect } from "@/components/PostAuthRedirect";
 import { AdminProtectedRoute } from "@/components/AdminProtectedRoute";
+import { WorkspaceAccessGate } from "@/components/WorkspaceAccessGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Auth from "./pages/Auth";
 import Create from "./pages/Create";
@@ -65,6 +66,8 @@ import Landing from "./pages/Landing";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfService from "./pages/TermsOfService";
 import { AdminLayout } from "./layouts/AdminLayout";
+import { FirstRunTourProvider } from "@/contexts/FirstRunTourContext";
+import { SUBSCRIPTION_GATE_ENABLED } from "@/config/subscriptionGate";
 
 const queryClient = new QueryClient();
 
@@ -96,7 +99,8 @@ function VideoContentRedirect() {
 function WorkspaceAppRoutes() {
   return (
     <WorkspaceProvider>
-      <Routes>
+      <FirstRunTourProvider>
+        <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsOfService />} />
@@ -113,7 +117,9 @@ function WorkspaceAppRoutes() {
           path="/onboarding/:workspaceId"
           element={
             <ProtectedRoute>
-              <Onboarding />
+              <WorkspaceAccessGate>
+                <Onboarding />
+              </WorkspaceAccessGate>
             </ProtectedRoute>
           }
         />
@@ -121,9 +127,13 @@ function WorkspaceAppRoutes() {
         <Route
           path="/pricing"
           element={
-            <OnboardingGate>
-              <Pricing />
-            </OnboardingGate>
+            SUBSCRIPTION_GATE_ENABLED ? (
+              <OnboardingGate>
+                <Pricing />
+              </OnboardingGate>
+            ) : (
+              <Navigate to="/app" replace />
+            )
           }
         />
 
@@ -252,7 +262,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/brand-dna"
           element={
             <Gate>
-              <BrandDNA />
+              <WorkspaceAccessGate>
+                <BrandDNA />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -260,7 +272,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/brand-templates"
           element={
             <Gate>
-              <BrandTemplateSetup />
+              <WorkspaceAccessGate>
+                <BrandTemplateSetup />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -268,7 +282,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/content-lab"
           element={
             <Gate>
-              <ContentLab />
+              <WorkspaceAccessGate>
+                <ContentLab />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -276,7 +292,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/home"
           element={
             <Gate>
-              <Home />
+              <WorkspaceAccessGate>
+                <Home />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -284,7 +302,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/create-content"
           element={
             <Gate>
-              <Navigate to="../home" replace />
+              <WorkspaceAccessGate>
+                <Navigate to="../home" replace />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -292,7 +312,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/public-campaigns"
           element={
             <Gate>
-              <PublicCampaigns />
+              <WorkspaceAccessGate>
+                <PublicCampaigns />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -300,7 +322,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/public-campaigns/draft/:draftId"
           element={
             <Gate>
-              <PublicCreativeDraft />
+              <WorkspaceAccessGate>
+                <PublicCreativeDraft />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -308,7 +332,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/campaigns/:campaignId"
           element={
             <Gate>
-              <CampaignEditorRedirect />
+              <WorkspaceAccessGate>
+                <CampaignEditorRedirect />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -316,7 +342,9 @@ function WorkspaceAppRoutes() {
           path="/workspaces/:workspaceId/campaigns/:campaignId/creatives/:creativeId"
           element={
             <Gate>
-              <CreativeEditor />
+              <WorkspaceAccessGate>
+                <CreativeEditor />
+              </WorkspaceAccessGate>
             </Gate>
           }
         />
@@ -347,6 +375,7 @@ function WorkspaceAppRoutes() {
 
         <Route path="*" element={<NotFound />} />
       </Routes>
+      </FirstRunTourProvider>
     </WorkspaceProvider>
   );
 }

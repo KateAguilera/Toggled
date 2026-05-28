@@ -111,6 +111,20 @@ export async function callEdgeFunction<TResponse>(functionName: string, body: un
   return parsed as TResponse;
 }
 
+/** Prefer `{ error }` from the response body when `functions.invoke` returns non-2xx. */
+export function getEdgeFunctionInvokeError(
+  data: unknown,
+  error: { message?: string } | null,
+): string {
+  if (data && typeof data === "object" && data !== null && "error" in data) {
+    const bodyError = (data as { error: unknown }).error;
+    if (typeof bodyError === "string" && bodyError.trim()) {
+      return bodyError.trim();
+    }
+  }
+  return error?.message?.trim() || "Request failed";
+}
+
 export async function createCheckoutSession(): Promise<{ url: string }> {
   return callEdgeFunction<{ url: string }>("create-checkout-session", {});
 }

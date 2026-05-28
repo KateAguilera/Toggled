@@ -190,7 +190,7 @@ export default function ContentDetail() {
                   <>
                     <span>•</span>
                     <Badge variant="outline" className="border-accent/30 text-accent">
-                      {content.render_data.mode === 'ai' ? 'AI Generated' : 'Manual Upload'}
+                      {content.render_data.mode === 'ai' ? 'Generated' : 'Manual Upload'}
                     </Badge>
                   </>
                 )}
@@ -323,7 +323,7 @@ export default function ContentDetail() {
                   />
                   {content.render_data && (
                     <div className="mt-2 text-xs text-muted-foreground bg-muted p-2 rounded">
-                      <strong>Generation Mode:</strong> {content.render_data.mode === 'ai' ? 'AI Brand Example' : 'Manual Upload'}
+                      <strong>Generation Mode:</strong> {content.render_data.mode === 'ai' ? 'Brand example' : 'Manual Upload'}
                     </div>
                   )}
                 </div>

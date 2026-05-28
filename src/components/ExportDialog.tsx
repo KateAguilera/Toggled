@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { Loader2, Download, ImageIcon } from "lucide-react";
+import { Download } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -9,36 +9,77 @@ import {
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { CreativeAiHtmlThumb } from "@/components/CreativeAiHtmlThumb";
+import { parseToggledLayoutIdFromHtml, type ToggledLayoutId } from "@/lib/toggledLayoutRegistry";
 import type { Database } from "@/integrations/supabase/types";
 
 type Creative = Database["public"]["Tables"]["creatives"]["Row"];
+
+const LAYOUT_LABELS: Record<ToggledLayoutId, string> = {
+  hero: "Hero",
+  split: "Split",
+  type: "Type",
+  grid: "Grid",
+  promo: "Promo",
+  quote: "Quote",
+};
 
 interface ExportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   creatives: Creative[];
-  onExport: (ids: string[], onProgress: (current: number) => void) => Promise<void>;
+  onStartExport: (ids: string[]) => void;
+  exportInProgress?: boolean;
+}
+
+function resolveLayoutLabel(creative: Creative): string | null {
+  const fromDb = creative.toggled_layout_id?.trim().toLowerCase();
+  if (fromDb && fromDb in LAYOUT_LABELS) {
+    return LAYOUT_LABELS[fromDb as ToggledLayoutId];
+  }
+  const fromHtml = parseToggledLayoutIdFromHtml(
+    typeof creative.ai_html === "string" ? creative.ai_html : null,
+  );
+  return fromHtml ? LAYOUT_LABELS[fromHtml] : null;
+}
+
+function getPostTitle(creative: Creative, idx: number): string {
+  return (
+    creative.header_text?.trim() ||
+    creative.caption_text?.trim()?.slice(0, 80) ||
+    `Post ${idx + 1}`
+  );
+}
+
+function getPostSubtitle(creative: Creative): string | null {
+  const caption = creative.caption_text?.trim();
+  const description = creative.description_text?.trim();
+  if (caption && creative.header_text?.trim()) {
+    return caption;
+  }
+  if (description && description !== creative.header_text?.trim()) {
+    return description;
+  }
+  if (caption && !creative.header_text?.trim()) {
+    return null;
+  }
+  return description || null;
 }
 
 export function ExportDialog({
   open,
   onOpenChange,
   creatives,
-  onExport,
+  onStartExport,
+  exportInProgress = false,
 }: ExportDialogProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
-    () => new Set(creatives.map((c) => c.id))
+    () => new Set(creatives.map((c) => c.id)),
   );
-  const [exporting, setExporting] = useState(false);
-  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
 
-  // Reset selection to all-selected whenever the dialog opens
   useEffect(() => {
     if (open) {
       setSelectedIds(new Set(creatives.map((c) => c.id)));
-      setExporting(false);
-      setProgress(null);
     }
   }, [open, creatives]);
 
@@ -53,7 +94,7 @@ export function ExportDialog({
         setSelectedIds(new Set());
       }
     },
-    [creatives]
+    [creatives],
   );
 
   const handleToggle = useCallback((id: string, checked: boolean | "indeterminate") => {
@@ -68,47 +109,25 @@ export function ExportDialog({
     });
   }, []);
 
-  const handleExport = async () => {
-    if (selectedIds.size === 0 || exporting) return;
+  const handleExport = () => {
+    if (selectedIds.size === 0 || exportInProgress) return;
     const ids = creatives.filter((c) => selectedIds.has(c.id)).map((c) => c.id);
-    setExporting(true);
-    setProgress({ current: 0, total: ids.length });
-    try {
-      await onExport(ids, (current) => setProgress({ current, total: ids.length }));
-    } finally {
-      setExporting(false);
-      setProgress(null);
-      onOpenChange(false);
-    }
-  };
-
-  const getLabel = (creative: Creative, idx: number): string => {
-    return (
-      creative.caption_text?.trim() ||
-      creative.header_text?.trim() ||
-      `Post ${idx + 1}`
-    );
+    onStartExport(ids);
+    onOpenChange(false);
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!exporting) onOpenChange(o);
-      }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="flex max-h-[min(85vh,640px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+        <DialogHeader className="shrink-0 space-y-1.5 px-6 pt-6 pb-4">
           <DialogTitle>Export posts</DialogTitle>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
-          {/* Select all row */}
-          <label className="flex items-center gap-3 px-1 py-2 rounded-[var(--radius)] hover:bg-muted cursor-pointer border-b border-border pb-3">
+        <div className="flex min-h-0 flex-1 flex-col px-6">
+          <label className="flex shrink-0 cursor-pointer items-center gap-3 border-b border-border py-2 hover:bg-muted/50">
             <Checkbox
               checked={allSelected ? true : someSelected ? "indeterminate" : false}
               onCheckedChange={handleSelectAll}
-              disabled={exporting}
             />
             <span className="text-sm font-medium text-foreground">Select all</span>
             <span className="ml-auto text-xs text-muted-foreground">
@@ -116,73 +135,71 @@ export function ExportDialog({
             </span>
           </label>
 
-          {/* Post list */}
-          <ScrollArea className="max-h-80 pr-1">
+          <div className="min-h-0 flex-1 overflow-y-auto py-2">
             <div className="flex flex-col gap-1">
               {creatives.map((creative, idx) => {
                 const isChecked = selectedIds.has(creative.id);
+                const title = getPostTitle(creative, idx);
+                const subtitle = getPostSubtitle(creative);
+                const layoutLabel = resolveLayoutLabel(creative);
+
                 return (
                   <label
                     key={creative.id}
-                    className="flex items-center gap-3 px-1 py-2 rounded-[var(--radius)] hover:bg-muted cursor-pointer"
+                    className="flex cursor-pointer items-start gap-3 rounded-[var(--radius)] px-1 py-2.5 hover:bg-muted"
                   >
                     <Checkbox
+                      className="mt-1"
                       checked={isChecked}
                       onCheckedChange={(checked) => handleToggle(creative.id, checked)}
-                      disabled={exporting}
                     />
-                    {/* Thumbnail */}
-                    <div className="h-10 w-10 shrink-0 rounded-sm overflow-hidden bg-muted flex items-center justify-center border border-border">
-                      {creative.ai_image_url ? (
-                        <img
-                          src={creative.ai_image_url}
-                          alt={getLabel(creative, idx)}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <ImageIcon className="h-4 w-4 text-muted-foreground" />
-                      )}
+                    <div className="shrink-0 overflow-hidden rounded-sm border border-border">
+                      <CreativeAiHtmlThumb
+                        creative={creative}
+                        displayWidth={48}
+                        displayHeight={60}
+                      />
                     </div>
-                    {/* Label */}
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-sm font-medium text-foreground truncate">
-                        {getLabel(creative, idx)}
-                      </span>
-                      <span className="text-xs text-muted-foreground">Post {idx + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-sm font-medium text-foreground">{title}</span>
+                        <span className="text-xs text-muted-foreground">Post {idx + 1}</span>
+                        {layoutLabel ? (
+                          <span className="text-xs text-muted-foreground">· {layoutLabel}</span>
+                        ) : null}
+                      </div>
+                      {subtitle ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                          {subtitle}
+                        </p>
+                      ) : null}
                     </div>
                   </label>
                 );
               })}
             </div>
-          </ScrollArea>
+          </div>
         </div>
 
-        <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center">
-          {!exporting && (
-            <button
-              type="button"
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              onClick={() => onOpenChange(false)}
-            >
-              Cancel
-            </button>
-          )}
+        <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border px-6 py-4 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </button>
           <Button
-            onClick={() => void handleExport()}
-            disabled={selectedIds.size === 0 || exporting}
+            onClick={handleExport}
+            disabled={selectedIds.size === 0 || exportInProgress}
             className="gap-2 sm:ml-auto"
           >
-            {exporting && progress ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Exporting {progress.current} of {progress.total}…
-              </>
-            ) : (
-              <>
-                <Download className="h-4 w-4" />
-                Export {selectedIds.size > 0 ? `${selectedIds.size} post${selectedIds.size !== 1 ? "s" : ""}` : "posts"}
-              </>
-            )}
+            <Download className="h-4 w-4" />
+            {selectedIds.size > 1
+              ? `Download ${selectedIds.size} posts as ZIP`
+              : selectedIds.size === 1
+                ? "Download 1 post"
+                : "Download posts"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { Palette } from 'lucide-react';
 import { SVGTemplate } from '@/config/svgTemplates';
 import { sanitizeColor, getTextColorForBackground } from '@/lib/utils';
+import { sanitizeSvgHtml } from '@/lib/svg-purify-config';
 import { parseLayerStyleOverrides } from '@/lib/layerStyleOverrides';
 
 interface Creative {
@@ -563,7 +564,7 @@ export function SVGTemplateRenderer({
     >
       <div
         ref={svgRef}
-        dangerouslySetInnerHTML={{ __html: processedSVG }}
+        dangerouslySetInnerHTML={{ __html: sanitizeSvgHtml(processedSVG) }}
         style={{
           width: '100%',
           height: '100%',
@@ -817,14 +818,16 @@ function InlineTextEditor({
               <Palette className="w-4 h-4 text-foreground" />
             </button>
             <button
+              type="button"
               onClick={handleAIGenerate}
               disabled={isGenerating}
+              title="Enhance text"
               className="flex items-center gap-1 px-2 py-1 text-xs bg-accent/20 text-foreground rounded hover:bg-accent/30 disabled:opacity-50"
             >
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6zM15.657 5.404a.75.75 0 10-1.06-1.06l-1.061 1.06a.75.75 0 001.06 1.06l1.06-1.06zM6.464 14.596a.75.75 0 10-1.06-1.06l-1.06 1.06a.75.75 0 001.06 1.06l1.06-1.06zM18 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 0118 10zM5 10a.75.75 0 01-.75.75h-1.5a.75.75 0 010-1.5h1.5A.75.75 0 015 10zM14.596 15.657a.75.75 0 001.06-1.06l-1.06-1.061a.75.75 0 10-1.06 1.06l1.06 1.06zM5.404 6.464a.75.75 0 001.06-1.06l-1.06-1.06a.75.75 0 10-1.06 1.06l1.06 1.06z" />
               </svg>
-              {isGenerating ? 'Generating…' : 'AI'}
+              {isGenerating ? 'Generating…' : 'Enhance'}
             </button>
           </div>
         </div>

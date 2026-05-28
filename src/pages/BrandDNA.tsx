@@ -13,6 +13,10 @@ import { useParams } from "react-router-dom";
 import type { Json } from "@/integrations/supabase/types";
 import { LayoutFamilyPreview } from "@/components/preview/LayoutFamilyPreview";
 import { layoutFamilyToThemeId } from "@/themes";
+import { useFirstRunTourActiveStep } from "@/contexts/FirstRunTourContext";
+import { getEdgeFunctionInvokeError } from "@/actions/edgeFunctions";
+import { deferBrandImageTagging } from "@/lib/deferBrandImageTagging";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 import "@/styles/brandDnaPage.css";
 
 const LAYOUT_OPTIONS = [
@@ -130,6 +134,9 @@ export default function BrandDNA() {
   const { workspaceId } = useParams<{ workspaceId?: string }>();
   useWorkspaceRouteSync(workspaceId);
   const { toast } = useToast();
+  const tourStep = useFirstRunTourActiveStep();
+
+  const [activeTab, setActiveTab] = useState("overview");
 
   const [loading, setLoading] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
@@ -229,6 +236,12 @@ export default function BrandDNA() {
   useEffect(() => {
     if (currentWorkspace) void loadExistingData();
   }, [currentWorkspace]);
+
+  useEffect(() => {
+    if (tourStep === 6) {
+      setActiveTab("images");
+    }
+  }, [tourStep]);
 
   useEffect(() => {
     const addedLinks: HTMLLinkElement[] = [];
@@ -668,7 +681,19 @@ export default function BrandDNA() {
           brand_description: brandDescription || null,
         },
       });
-      if (error) throw error;
+      if (error) throw new Error(getEdgeFunctionInvokeError(data, error));
+      if (data?.error) throw new Error(String(data.error));
+      if (websiteUrl.trim()) {
+        const trimmed = websiteUrl.trim();
+        const normalizedUrl = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+        const { error: wsError } = await supabase
+          .from("workspaces")
+          .update({ website_url: normalizedUrl })
+          .eq("id", currentWorkspace.id);
+        if (wsError) {
+          console.error("Failed to save website URL:", wsError.message);
+        }
+      }
       if (data) {
         if (data.brand_vibe) setBrandVibe(data.brand_vibe);
         if (data.business_name) setBusinessName(data.business_name);
@@ -686,9 +711,17 @@ export default function BrandDNA() {
       await new Promise((r) => setTimeout(r, 500));
       await loadExistingData();
       await refreshWorkspaces();
-      toast({ title: "Success", description: "Brand DNA generated with AI — data refreshed." });
+
+      const scrapedImages = Array.isArray(data?.images) ? (data.images as string[]).filter(Boolean) : [];
+      if (scrapedImages.length > 0) {
+        deferBrandImageTagging(currentWorkspace.id, scrapedImages);
+      }
+
+      toast({ title: "Success", description: "Brand DNA updated — data refreshed." });
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : "Failed to generate Brand DNA";
+      const message = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "Failed to generate Brand DNA",
+      );
       toast({ title: "Error", description: message, variant: "destructive" });
     } finally {
       setAiLoading(false);
@@ -703,7 +736,7 @@ export default function BrandDNA() {
     <AppLayout mainPadding={false}>
       <div className="brand-dna-page flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 sm:px-5">
         <div className="brand-dna-page-shell mx-auto w-full max-w-[1200px]">
-          <div className="bdp-page-top">
+          <div className="bdp-page-top" data-tour="brand-header">
             <div className="bdp-page-top-title">Your Brand DNA</div>
             <div className="bdp-page-top-sub">
               This is the pulse of your brand. toggled. uses it to create on-brand content that feels unmistakably you.
@@ -711,12 +744,12 @@ export default function BrandDNA() {
           </div>
 
           <div className="bdp-tab-shell mx-auto w-full">
-            <Tabs defaultValue="overview" className="bdp-tabs flex min-h-0 flex-1 flex-col">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="bdp-tabs flex min-h-0 flex-1 flex-col">
               <TabsList className="bdp-tab-list">
                 <TabsTrigger value="overview" className="bdp-tab-trigger">
                   Business Overview
                 </TabsTrigger>
-                <TabsTrigger value="images" className="bdp-tab-trigger">
+                <TabsTrigger value="images" className="bdp-tab-trigger" data-tour="brand-images-tab">
                   Images
                 </TabsTrigger>
               </TabsList>
@@ -776,7 +809,7 @@ export default function BrandDNA() {
                               Generating…
                             </>
                           ) : (
-                            "Generate Brand DNA"
+                            "Analyse my brand"
                           )}
                         </Button>
                       </div>
@@ -790,6 +823,7 @@ export default function BrandDNA() {
                     </div>
                   </div>
 
+                  <div data-tour="brand-colours">
                   <div className="bdp-icard">
                     <div className="bdp-icard-label">Logo</div>
                     <div className="bdp-logo-row">
@@ -913,6 +947,7 @@ export default function BrandDNA() {
                         </div>
                       </div>
                     </div>
+                  </div>
                   </div>
 
                   <div className="bdp-icard">
@@ -1041,7 +1076,7 @@ export default function BrandDNA() {
                     >
                       Upload style references
                     </Button>
-                    <p className="bdp-style-ref-mini">Pin up to 3 active references for AI creatives.</p>
+                    <p className="bdp-style-ref-mini">Pin up to 3 active references for your creatives.</p>
                     {styleReferenceEntries.length > 0 ? (
                       <div className="bdp-style-ref-grid">
                         {styleReferenceEntries.map((entry) => {

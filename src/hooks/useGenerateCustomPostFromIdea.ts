@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 import { supabase } from "@/integrations/supabase/client";
 import type { InterpretedContentIdea } from "@/types/interpretContentIdea";
 import { interpretToToggledLayoutType } from "@/lib/interpretToToggledLayoutType";
@@ -226,7 +227,9 @@ export function useGenerateCustomPostFromIdea() {
 
         navigate(`/workspaces/${workspaceId}/campaigns/${campaign.id}/creatives/${creative.id}`);
       } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Something went wrong";
+        const message = sanitizeUserFacingMessage(
+          error instanceof Error ? error.message : "Something went wrong",
+        );
         toast({
           title: "Could not create content",
           description: message,

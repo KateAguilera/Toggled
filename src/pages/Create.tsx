@@ -419,13 +419,13 @@ export default function Create() {
                   className="flex-1"
                 >
                   <Sparkles className="h-4 w-4 mr-2" />
-                  AI Brand Example
+                  Brand example
                 </Button>
               </div>
               <p className="text-sm text-muted-foreground mt-3">
                 {mode === 'manual' 
                   ? 'Upload your image and add text - we\'ll compose it with your brand assets'
-                  : 'AI generates a fully branded marketing visual based on your Brand DNA'
+                  : 'Get a fully branded marketing visual based on your Brand DNA'
                 }
               </p>
             </CardContent>
@@ -530,7 +530,7 @@ export default function Create() {
               <CardHeader>
                 <CardTitle>Content Description</CardTitle>
                 <CardDescription>
-                  Describe what you want to create - AI will generate everything (image, text, composition)
+                  Describe what you want to create — we&apos;ll generate everything (image, text, composition)
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -544,7 +544,7 @@ export default function Create() {
                 <p className="text-xs text-muted-foreground mt-2">{contentPrompt.length}/500 characters</p>
                 
                 <div className="mt-4 text-xs text-muted-foreground bg-muted p-3 rounded-md">
-                  <strong>AI will automatically:</strong>
+                  <strong>We&apos;ll automatically:</strong>
                   <ul className="list-disc list-inside mt-2 space-y-1">
                     <li>Generate a hero image based on your description</li>
                     <li>Create headline, body text, and CTA matching your brand tone</li>
@@ -578,7 +578,7 @@ export default function Create() {
               ) : (
                 <>
                   {mode === 'ai' ? <Sparkles className="mr-2 h-5 w-5" /> : <Upload className="mr-2 h-5 w-5" />}
-                  {mode === 'ai' ? 'Generate with AI' : 'Create Post'}
+                  {mode === 'ai' ? 'Generate' : 'Create Post'}
                 </>
               )}
             </Button>

@@ -186,7 +186,7 @@ export function LayeredEditor({ creative, brandSettings, onSave }: LayeredEditor
           <Loader2 className="w-12 h-12 animate-spin text-accent mb-4" />
           <h3 className="text-lg font-semibold mb-2">Processing Image Layers</h3>
           <p className="text-sm text-muted-foreground">
-            AI is extracting editable elements from your image...
+            Extracting editable elements from your image...
           </p>
         </div>
       </Card>

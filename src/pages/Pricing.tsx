@@ -18,7 +18,7 @@ import { createBillingPortalSession, createCheckoutSession } from "@/actions/edg
 import { useSubscription } from "@/hooks/useSubscription";
 
 const FEATURES = [
-  "AI-generated on-brand social posts",
+  "On-brand social posts, ready to publish",
   "Campaign creatives and feed layouts",
   "Brand DNA setup and template library",
   "Content Lab for bulk generation",
@@ -93,8 +93,8 @@ export default function Pricing() {
           <ToggledWordmark size="lg" />
           <h1 className="text-3xl font-bold text-foreground">Toggled Beta</h1>
           <p className="max-w-lg text-muted-foreground">
-            Subscribe to unlock the full creative studio — on-brand posts, campaigns, and AI
-            content tools built for small businesses.
+            Subscribe to unlock the full creative studio — on-brand posts, campaigns, and
+            creative tools built for small businesses.
           </p>
         </div>
 

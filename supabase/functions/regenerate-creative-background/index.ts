@@ -236,17 +236,15 @@ Deno.serve(async (req) => {
       throw new Error('Failed to upload generated image');
     }
 
-    // Get public URL
-    const { data: { publicUrl } } = supabase.storage
-      .from('creative-assets')
-      .getPublicUrl(fileName);
+    const supabaseUrl = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
+    const persistUrl = `${supabaseUrl}/storage/v1/object/public/creative-assets/${fileName}`;
 
-    console.log('[regenerate-creative-background] Image uploaded to:', publicUrl);
+    console.log('[regenerate-creative-background] Image uploaded to:', persistUrl);
 
     // Update creative with new image URL
     const { data: updatedCreative, error: updateError } = await supabase
       .from('creatives')
-      .update({ background_image_url: publicUrl })
+      .update({ background_image_url: persistUrl })
       .eq('id', creativeId)
       .select()
       .single();
@@ -256,8 +254,16 @@ Deno.serve(async (req) => {
       throw new Error('Failed to update creative');
     }
 
+    const { data: signedImage } = await supabase.storage
+      .from('creative-assets')
+      .createSignedUrl(fileName, 60 * 60);
+
     return new Response(
-      JSON.stringify({ success: true, creative: updatedCreative, imageUrl: publicUrl }),
+      JSON.stringify({
+        success: true,
+        creative: updatedCreative,
+        imageUrl: signedImage?.signedUrl ?? persistUrl,
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     );
   } catch (error) {

@@ -314,4 +314,9 @@
   .toggled-template-canvas img {
     filter: var(--toggled-img-filter, none);
   }
+
+  .first-run-tour-target {
+    position: relative;
+    z-index: 70 !important;
+  }
 }

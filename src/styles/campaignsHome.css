@@ -498,8 +498,8 @@
 
 .campaigns-home .ch-badge-evergreen {
   background: rgba(200, 245, 60, 0.18);
-  color: #4a6b00;
-  border: 1px solid rgba(200, 245, 60, 0.3);
+  color: var(--text);
+  border: 1px solid rgba(200, 245, 60, 0.35);
 }
 
 .campaigns-home .ch-badge-soon {
@@ -510,8 +510,8 @@
 
 .campaigns-home .ch-badge-seasonal {
   background: rgba(197, 64, 42, 0.12);
-  color: var(--red);
-  border: 1px solid rgba(197, 64, 42, 0.25);
+  color: var(--text);
+  border: 1px solid rgba(197, 64, 42, 0.35);
 }
 
 .campaigns-home .ch-lock-overlay {

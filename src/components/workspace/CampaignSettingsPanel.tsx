@@ -140,7 +140,7 @@ export function CampaignSettingsPanel({
   const handleRewriteAll = () => {
     toast({
       title: "Coming soon",
-      description: "Bulk AI rewrite feature will be available soon",
+      description: "Bulk rewrite feature will be available soon",
     });
     if (import.meta.env.DEV) {
       console.log('[AI] Rewrite all creatives with brand voice');
@@ -150,7 +150,7 @@ export function CampaignSettingsPanel({
   const handleRewriteCurrent = () => {
     toast({
       title: "Coming soon",
-      description: "AI rewrite feature will be available soon",
+      description: "Rewrite feature will be available soon",
     });
     if (import.meta.env.DEV) {
       console.log('[AI] Rewrite current creative');
@@ -334,7 +334,7 @@ export function CampaignSettingsPanel({
       {/* AI Actions */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">AI Actions</CardTitle>
+          <CardTitle className="text-lg">Copy tools</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
           <Button
@@ -356,7 +356,7 @@ export function CampaignSettingsPanel({
           </Button>
 
           <p className="text-xs text-muted-foreground mt-4">
-            AI features will intelligently rewrite copy to match your brand voice and industry.
+            Rewrite copy to match your brand voice and industry.
           </p>
         </CardContent>
       </Card>

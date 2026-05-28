@@ -19,6 +19,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Sparkles, AlertTriangle, Image as ImageIcon, Edit3, Layers } from "lucide-react";
 import { GenerationProgress, type GenerationStep } from "@/components/GenerationProgress";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 
 interface GeneratedTextRecord {
   id: string;
@@ -84,7 +85,7 @@ export default function ContentLab() {
     ? [
         { label: "Reading your brand…", sublabel: "Loading your colours, fonts and voice" },
         { label: "Crafting your content…", sublabel: "Writing on-brand captions and copy" },
-        { label: "Generating your image…", sublabel: "Creating a custom AI visual for your post" },
+        { label: "Generating your image…", sublabel: "Creating a custom visual for your post" },
         { label: "Almost ready…", sublabel: "Finishing up and preparing your content" },
       ]
     : [
@@ -182,7 +183,7 @@ export default function ContentLab() {
     if (!brandReady) {
       toast({
         title: "Brand DNA required",
-        description: "Complete Brand DNA so the AI can stay on-brand.",
+        description: "Complete Brand DNA so content stays on-brand.",
         variant: "destructive",
       });
       return;
@@ -378,7 +379,7 @@ export default function ContentLab() {
             // Show loading toast
             toast({
               title: "Processing image layers",
-              description: "AI is extracting editable elements from your image...",
+              description: "Extracting editable elements from your image...",
             });
             
             const segmented = await pollForSegmentedCreative(imageUrl);
@@ -482,14 +483,18 @@ export default function ContentLab() {
       if (import.meta.env.DEV) {
         console.log("[ContentLab] Generation complete!");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("[ContentLab] Generation failed:", err);
       
-      const errorMessage = err?.message 
-        || err?.error 
-        || (typeof err === 'string' ? err : null)
+      const rawMessage =
+        (err instanceof Error ? err.message : null)
+        || (typeof err === "object" && err !== null && "error" in err && typeof (err as { error?: unknown }).error === "string"
+          ? (err as { error: string }).error
+          : null)
+        || (typeof err === "string" ? err : null)
         || "Please check the console for details and try again.";
-      
+      const errorMessage = sanitizeUserFacingMessage(rawMessage);
+
       toast({
         title: "Generation failed",
         description: errorMessage,
@@ -734,7 +739,7 @@ export default function ContentLab() {
                       Include image
                     </Label>
                     <p className="text-xs text-muted-foreground">
-                      Generate an AI image for this post (~$0.055)
+                      Generate an image for this post (~$0.055)
                     </p>
                   </div>
                 </div>
@@ -860,7 +865,7 @@ export default function ContentLab() {
                     Layered Editor
                   </CardTitle>
                   <CardDescription>
-                    AI-extracted editable layers - drag, resize, or hide any element
+                    Editable layers — drag, resize, or hide any element
                   </CardDescription>
                 </div>
                 <Button 
@@ -898,7 +903,7 @@ export default function ContentLab() {
                   } catch (error: any) {
                     toast({
                       title: "Save failed",
-                      description: error.message || 'Failed to save changes',
+                      description: sanitizeUserFacingMessage(error.message || 'Failed to save changes'),
                       variant: "destructive"
                     });
                     throw error;

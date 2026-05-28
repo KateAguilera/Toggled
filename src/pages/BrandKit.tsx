@@ -80,7 +80,7 @@ export default function BrandKit() {
                 <Sparkles className="h-8 w-8 text-primary" />
                 Brand Kit: {brand.brand_name}
               </h1>
-              <p className="text-muted-foreground">Your AI-generated brand DNA and guidelines</p>
+              <p className="text-muted-foreground">Your brand DNA and guidelines</p>
             </div>
           </div>
         </div>
@@ -93,7 +93,7 @@ export default function BrandKit() {
                 <Sparkles className="h-5 w-5 text-primary" />
                 Brand DNA
               </CardTitle>
-              <CardDescription>AI-generated brand essence and guidelines</CardDescription>
+              <CardDescription>Brand essence and guidelines</CardDescription>
             </CardHeader>
             <CardContent>
               {brand.brand_kit_json ? (

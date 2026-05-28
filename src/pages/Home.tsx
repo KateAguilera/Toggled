@@ -387,7 +387,7 @@ export default function Home() {
         definition: monthlyDef,
         title: monthlyDef.title,
         description: monthlyDef.description,
-        ctaLabel: "activate recipe →",
+        ctaLabel: "generate posts →",
         presetIdForGenerate: monthlyDef.id,
       };
     }
@@ -416,7 +416,7 @@ export default function Home() {
         definition: firstDefActive,
         title: firstDefActive.title,
         description: firstDefActive.description,
-        ctaLabel: "activate recipe →",
+        ctaLabel: "generate posts →",
         presetIdForGenerate: firstDefActive.id,
       };
     }
@@ -1107,7 +1107,7 @@ export default function Home() {
                   onClick={() => void onHeroCta()}
                   disabled={
                     generating ||
-                    (hero.ctaLabel === "activate recipe →" && hero.mode === "definition" && !hero.presetIdForGenerate)
+                    (hero.ctaLabel === "generate posts →" && hero.mode === "definition" && !hero.presetIdForGenerate)
                   }
                 >
                   {generating ? "working…" : hero.ctaLabel}

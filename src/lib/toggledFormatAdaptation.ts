@@ -23,20 +23,36 @@ export function toggledFormatAdaptationCss(
   layout: ToggledLayoutId,
 ): string {
   const r = height / BASE_H;
-  if (Math.abs(r - 1) < 0.02) return "";
-
   const root = "[data-export-root]";
   const canvas = ".toggled-template-canvas";
+
+  const lines: string[] = [];
+
+  if (layout === "hero") {
+    lines.push(
+      `${root} [data-field="badge"] {
+        font-size: 22px !important;
+        padding: 10px 20px !important;
+        letter-spacing: 0.18em !important;
+        line-height: 1.2 !important;
+      }`,
+    );
+  }
+
+  if (Math.abs(r - 1) < 0.02) {
+    lines.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
+    return lines.join("\n");
+  }
 
   if (r < 1) {
     const pad = Math.round(64 * Math.max(0.72, r));
     const scale = Math.max(0.82, Math.min(0.92, 0.78 + r * 0.14));
-    const lines: string[] = [
+    lines.push(
       `${root} [class*="p-[64px]"]:not([data-field="badge"]) { padding: ${pad}px !important; }`,
       `${root} [data-field="badge"] { top: ${pad}px !important; left: ${pad}px !important; }`,
       `${canvas} [data-field="headline"] { font-size: calc(1em * ${scale}) !important; }`,
       `${canvas} h1[data-field="headline"], ${canvas} h2[data-field="headline"], ${canvas} div[data-field="headline"] { line-height: 0.88 !important; }`,
-    ];
+    );
 
     if (layout === "hero" || layout === "promo" || layout === "quote") {
       lines.push(
@@ -46,13 +62,13 @@ export function toggledFormatAdaptationCss(
     if (layout === "split" || layout === "type") {
       lines.push(`${canvas} [data-field="eyebrow"] { font-size: calc(1em * ${scale}) !important; }`);
     }
+    lines.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
     return lines.join("\n");
   }
 
   const isStory = r >= STORY_RATIO_MIN;
   const extraPad = Math.round(24 * (r - 1));
   const bottomPad = 64 + extraPad;
-  const lines: string[] = [];
 
   if (layout === "hero" || layout === "quote") {
     lines.push(
@@ -108,5 +124,6 @@ export function toggledFormatAdaptationCss(
     lines.push(`${canvas} [data-field="headline"] { font-size: calc(1em * 1.05) !important; }`);
   }
 
+  lines.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
   return lines.join("\n");
 }

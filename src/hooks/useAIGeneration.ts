@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useBrandDNACheck } from "@/hooks/useBrandDNACheck";
 import { generateWithAI } from "@/services/aiGeneration";
 import type { AIGenerationRequest, AIGenerationResponse } from "@/types/brandDNA";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 
 interface UseAIGenerationOptions {
   type: 'content' | 'image' | 'enhancement' | 'template';
@@ -32,7 +33,7 @@ export function useAIGeneration(options: UseAIGenerationOptions) {
     additionalContext?: Record<string, any>
   ): Promise<AIGenerationResponse | null> => {
     if (!hasBrandDNA) {
-      const errorMsg = "Brand DNA is required for AI generation. Please set up your Brand DNA first.";
+      const errorMsg = "Brand DNA is required. Please set up your Brand DNA first.";
       setError(errorMsg);
       options.onError?.(errorMsg);
       return {
@@ -42,7 +43,7 @@ export function useAIGeneration(options: UseAIGenerationOptions) {
     }
 
     if (!prompt || !prompt.trim()) {
-      const errorMsg = "Prompt is required for AI generation.";
+      const errorMsg = "Prompt is required.";
       setError(errorMsg);
       options.onError?.(errorMsg);
       return {
@@ -82,13 +83,16 @@ export function useAIGeneration(options: UseAIGenerationOptions) {
         setError(null);
         options.onSuccess?.(response);
       } else {
-        setError(response.error || "Generation failed");
-        options.onError?.(response.error || "Generation failed");
+        const err = sanitizeUserFacingMessage(response.error || "Generation failed");
+        setError(err);
+        options.onError?.(err);
       }
 
       return response;
     } catch (error: unknown) {
-      const errorMsg = error instanceof Error ? error.message : "An unexpected error occurred";
+      const errorMsg = sanitizeUserFacingMessage(
+        error instanceof Error ? error.message : "An unexpected error occurred",
+      );
       setError(errorMsg);
       options.onError?.(errorMsg);
       return {

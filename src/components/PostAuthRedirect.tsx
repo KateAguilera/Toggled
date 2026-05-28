@@ -2,6 +2,7 @@ import { Navigate } from "react-router-dom";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { ToggledWordmark } from "@/components/ToggledWordmark";
+import { SUBSCRIPTION_GATE_ENABLED } from "@/config/subscriptionGate";
 import { useSubscription } from "@/hooks/useSubscription";
 
 /**
@@ -11,7 +12,7 @@ export function PostAuthRedirect() {
   const { currentWorkspace, workspaces, loading } = useWorkspace();
   const { hasAccess, loading: subscriptionLoading } = useSubscription();
 
-  if (loading || subscriptionLoading) {
+  if (loading || (SUBSCRIPTION_GATE_ENABLED && subscriptionLoading)) {
     return <BrandedLoadingScreen variant="fullPage" message="Loading workspace…" />;
   }
 
@@ -30,7 +31,7 @@ export function PostAuthRedirect() {
     return <Navigate to={`/onboarding/${currentWorkspace.id}`} replace />;
   }
 
-  if (!hasAccess) {
+  if (SUBSCRIPTION_GATE_ENABLED && !hasAccess) {
     return <Navigate to="/pricing" replace />;
   }
 

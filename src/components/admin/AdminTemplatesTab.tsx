@@ -316,7 +316,7 @@ export function AdminTemplatesTab() {
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold tracking-tight mb-1">AI creative previews (V1)</h2>
+        <h2 className="text-lg font-semibold tracking-tight mb-1">Creative previews (V1)</h2>
         <p className="text-sm text-muted-foreground mb-4 max-w-2xl">
           Live HTML from the edge function — useful for QA of V1 families, not the in-app toggled. template deck.
         </p>

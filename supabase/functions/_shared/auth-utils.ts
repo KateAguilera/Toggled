@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { isSubscriptionGateEnabled } from './subscription-gate.ts';
 
 /**
  * Validates the Authorization header and returns the authenticated user.
@@ -106,6 +107,10 @@ export async function requireActiveSubscription(
   supabase: ReturnType<typeof createClient>,
   userId: string,
 ): Promise<void> {
+  if (!isSubscriptionGateEnabled()) {
+    return;
+  }
+
   const { data: subscription, error } = await supabase
     .from('user_subscriptions')
     .select('account_status, beta_user')

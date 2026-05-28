@@ -11,6 +11,7 @@ import { useAIGeneration } from "@/hooks/useAIGeneration";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { useToast } from "@/hooks/use-toast";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 
 interface TemplateEditorProps {
   layout: any;
@@ -60,7 +61,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
       }
     },
     onError: (error) => {
-      toast.error(error || "Failed to generate template content");
+      toast.error(sanitizeUserFacingMessage(error || "Failed to generate template content"));
     }
   });
 
@@ -231,7 +232,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
     if (mode === "ai") {
       // Use unified AI generation
       if (!contentPrompt.trim()) {
-        toast({ title: "Error", description: "Please enter a prompt for AI generation", variant: "destructive" });
+        toast({ title: "Error", description: "Please enter a prompt to generate content", variant: "destructive" });
         return;
       }
       
@@ -276,7 +277,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
                 </TabsTrigger>
                 <TabsTrigger value="ai">
                   <Wand2 className="h-4 w-4 mr-2" />
-                  AI Generation
+                  Generate
                 </TabsTrigger>
               </TabsList>
 
@@ -403,7 +404,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
               <TabsContent value="ai" className="space-y-6 mt-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle className="font-heading text-base">AI Content Generation</CardTitle>
+                    <CardTitle className="font-heading text-base">Create from brief</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div>
@@ -416,7 +417,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
                         className="mt-2 min-h-[120px]"
                       />
                       <p className="text-xs text-muted-foreground mt-2">
-                        AI will generate images, headline, body text, and CTA based on your brand DNA and this prompt.
+                        We&apos;ll generate images, headline, body text, and CTA based on your brand DNA and this prompt.
                       </p>
                     </div>
                   </CardContent>
@@ -426,7 +427,7 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
                   <div className="flex items-start gap-3">
                     <Sparkles className="h-5 w-5 text-primary mt-0.5" />
                     <div className="flex-1">
-                      <h4 className="font-semibold text-sm mb-1">AI will automatically:</h4>
+                      <h4 className="font-semibold text-sm mb-1">We&apos;ll automatically:</h4>
                       <ul className="text-sm text-muted-foreground space-y-1">
                         <li>• Generate images that match your brand style</li>
                         <li>• Create compelling copy using your brand voice</li>
@@ -460,13 +461,13 @@ export const VisualTemplateEditor = ({ layout, logoUrl, onRender }: TemplateEdit
           ) : (
             <>
               <Sparkles className="h-4 w-4 mr-2" />
-              {mode === "ai" ? "Generate with AI" : "Generate Final Image"}
+              {mode === "ai" ? "Generate" : "Generate Final Image"}
             </>
           )}
         </Button>
         {mode === "ai" && !hasBrandDNA && !brandDNALoading && (
           <p className="text-sm text-muted-foreground text-center">
-            Please set up your Brand DNA first to use AI generation.
+            Please set up your Brand DNA first to generate from a brief.
           </p>
         )}
       </div>

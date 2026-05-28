@@ -4,6 +4,7 @@ import { imageMappings, textMappings, type TemplateId, type FieldName } from '@/
 import { injectImages } from '@/utils/svgImageSlots';
 import { ENABLE_PUBLIC_SVG_IMAGE_INJECTION } from '@/config/featureFlags';
 import { loadPublicTemplateSvg } from '@/campaigns/publicCampaigns';
+import { sanitizeSvgHtml } from '@/lib/svg-purify-config';
 
 type RenderFields = Record<string, string | undefined>;
 
@@ -437,7 +438,7 @@ export function PublicCampaignRenderer({
     // Namespace at the very end to avoid breaking slot lookups during injection
     svg = namespaceSvgIds(svg, idPrefix);
 
-    return svg;
+    return sanitizeSvgHtml(svg);
   }, [processedWithoutImages, displayTemplateId, image, image_1, image_2, imageCropOffsets, campaignId, idPrefix]);
 
   // Attach click handlers to text elements based on textMappings (public-only)

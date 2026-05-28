@@ -62,10 +62,10 @@ export function WorkspaceChromeNav() {
           <ToggledWordmark size="sm" className="ch-nav-logo" />
         </div>
         <div className="ch-nav-links">
-          <Link className={`ch-nav-link ${isWorkspaceHome ? "ch-active" : ""}`} to={`${basePath}/home`}>
+          <Link className={`ch-nav-link ${isWorkspaceHome ? "ch-active" : ""}`} to={`${basePath}/home`} data-tour="nav-recipes">
             recipes
           </Link>
-          <Link className={`ch-nav-link ${isBrandDna ? "ch-active" : ""}`} to={`${basePath}/brand-dna`}>
+          <Link className={`ch-nav-link ${isBrandDna ? "ch-active" : ""}`} to={`${basePath}/brand-dna`} data-tour="nav-brand">
             brand
           </Link>
           <button

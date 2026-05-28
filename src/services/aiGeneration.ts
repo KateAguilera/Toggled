@@ -1,4 +1,5 @@
-import type { AIGenerationRequest, AIGenerationResponse, BrandSettings } from "@/types/brandDNA";
+import type { AIGenerationRequest, AIGenerationResponse } from "@/types/brandDNA";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 import {
   generateBrandPost,
   enhanceVideo,
@@ -23,14 +24,14 @@ export async function generateWithAI(
     if (!request.brandSettings) {
       return {
         success: false,
-        error: "Brand Settings are required for AI generation"
+        error: "Brand Settings are required"
       };
     }
 
     if (!request.prompt || !request.prompt.trim()) {
       return {
         success: false,
-        error: "Prompt is required for AI generation"
+        error: "Prompt is required"
       };
     }
 
@@ -51,10 +52,10 @@ export async function generateWithAI(
         };
     }
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "An unexpected error occurred during AI generation";
+    const raw = error instanceof Error ? error.message : "An unexpected error occurred during generation";
     return {
       success: false,
-      error: message,
+      error: sanitizeUserFacingMessage(raw),
     };
   }
 }
@@ -78,8 +79,8 @@ async function generateContent(request: AIGenerationRequest): Promise<AIGenerati
       imageUrl: data?.finalImageUrl || data?.imageUrl
     };
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Content generation failed";
-    return { success: false, error: message };
+    const raw = error instanceof Error ? error.message : "Content generation failed";
+    return { success: false, error: sanitizeUserFacingMessage(raw) };
   }
 }
 
@@ -100,8 +101,8 @@ async function generateEnhancement(request: AIGenerationRequest): Promise<AIGene
       videoContentId: data?.videoContentId
     };
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Video enhancement failed";
-    return { success: false, error: message };
+    const raw = error instanceof Error ? error.message : "Video enhancement failed";
+    return { success: false, error: sanitizeUserFacingMessage(raw) };
   }
 }
 
@@ -126,8 +127,8 @@ async function generateTemplate(request: AIGenerationRequest): Promise<AIGenerat
       imageUrl: data?.finalImageUrl || data?.rendered
     };
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Template generation failed";
-    return { success: false, error: message };
+    const raw = error instanceof Error ? error.message : "Template generation failed";
+    return { success: false, error: sanitizeUserFacingMessage(raw) };
   }
 }
 

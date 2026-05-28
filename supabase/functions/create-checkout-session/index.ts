@@ -79,6 +79,7 @@ Deno.serve(async (req) => {
       customer: customerId,
       client_reference_id: user.id,
       line_items: [{ price: priceId, quantity: 1 }],
+      payment_method_types: ['card'],
       allow_promotion_codes: true,
       metadata: { user_id: user.id },
       subscription_data: {

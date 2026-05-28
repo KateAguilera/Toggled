@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
+import { storageUploadResult } from "@/lib/storageSignedUrl";
 
 interface ReferenceImageSelectorProps {
   brandImages?: string[]; // Images from brand settings
@@ -30,17 +32,26 @@ export function ReferenceImageSelector({
   const [isOpen, setIsOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!user?.id) {
+      toast({
+        title: "Not signed in",
+        description: "Sign in to upload a reference image.",
+        variant: "destructive",
+      });
+      return;
+    }
 
     try {
       setUploading(true);
 
       // Upload to Supabase storage
       const fileExt = file.name.split(".").pop();
-      const filename = `reference-images/${workspaceId}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
+      const filename = `${user.id}/reference-images/${workspaceId}/${Date.now()}-${Math.random().toString(36).substring(2, 8)}.${fileExt}`;
 
       const { error: uploadError } = await supabase.storage
         .from("generated-content")
@@ -48,12 +59,8 @@ export function ReferenceImageSelector({
 
       if (uploadError) throw uploadError;
 
-      const { data: urlData } = supabase.storage
-        .from("generated-content")
-        .getPublicUrl(filename);
-
-      const imageUrl = urlData.publicUrl;
-      onImageSelect(imageUrl);
+      const { displayUrl } = await storageUploadResult("generated-content", filename);
+      onImageSelect(displayUrl);
       setIsOpen(false);
 
       toast({
@@ -91,7 +98,7 @@ export function ReferenceImageSelector({
               <DialogTitle>Select Reference Image</DialogTitle>
               <DialogDescription>
                 Choose a style reference from your brand images or upload a new one.
-                The AI will match the layout and style of this image.
+                Toggled will match the layout and style of this image.
               </DialogDescription>
             </DialogHeader>
 
@@ -184,7 +191,7 @@ export function ReferenceImageSelector({
       
       {selectedImage && (
         <p className="text-xs text-muted-foreground">
-          The AI will match the layout and style of this reference image.
+          Toggled will match the layout and style of this reference image.
         </p>
       )}
     </div>

@@ -23,6 +23,7 @@ import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { createBillingPortalSession, createCheckoutSession } from "@/actions/edgeFunctions";
 import { useSubscription } from "@/hooks/useSubscription";
+import { SUBSCRIPTION_GATE_ENABLED } from "@/config/subscriptionGate";
 
 export default function Settings() {
   const { user } = useAuth();
@@ -87,12 +88,14 @@ export default function Settings() {
                 <span className="text-sm font-medium">Integrations</span>
               </div>
             </a>
-            <a href="#billing" className="block rounded-lg px-3 py-2 transition-colors hover:bg-muted">
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4" />
-                <span className="text-sm font-medium">Billing</span>
-              </div>
-            </a>
+            {SUBSCRIPTION_GATE_ENABLED ? (
+              <a href="#billing" className="block rounded-lg px-3 py-2 transition-colors hover:bg-muted">
+                <div className="flex items-center gap-2">
+                  <CreditCard className="h-4 w-4" />
+                  <span className="text-sm font-medium">Billing</span>
+                </div>
+              </a>
+            ) : null}
             <a href="#account" className="block rounded-lg px-3 py-2 transition-colors hover:bg-muted">
               <div className="flex items-center gap-2">
                 <User className="h-4 w-4" />
@@ -142,54 +145,58 @@ export default function Settings() {
 
             <Separator />
 
-            <Separator />
+            {SUBSCRIPTION_GATE_ENABLED ? (
+              <>
+                <Separator />
 
-            <section id="billing" className="scroll-mt-8">
-              <div className="mb-6">
-                <h2 className="mb-2 text-2xl font-semibold">Billing</h2>
-                <p className="text-muted-foreground">Manage your Toggled Beta subscription</p>
-              </div>
+                <section id="billing" className="scroll-mt-8">
+                  <div className="mb-6">
+                    <h2 className="mb-2 text-2xl font-semibold">Billing</h2>
+                    <p className="text-muted-foreground">Manage your Toggled Beta subscription</p>
+                  </div>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle>Toggled Beta</CardTitle>
-                  <CardDescription>{billingStatusLabel}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {currentPeriodEnd && accountStatus === "subscribed" && !betaUser && (
-                    <p className="text-sm text-muted-foreground">
-                      Next billing date: {new Date(currentPeriodEnd).toLocaleDateString()}
-                    </p>
-                  )}
-                  {betaUser ? (
-                    <p className="text-sm text-muted-foreground">
-                      You have complimentary beta access. We&apos;ll notify you before billing is
-                      required.
-                    </p>
-                  ) : hasAccess ? (
-                    <Button
-                      variant="outline"
-                      onClick={() => void handleBillingAction()}
-                      disabled={billingLoading}
-                    >
-                      {billingLoading ? "Opening portal…" : "Manage subscription"}
-                    </Button>
-                  ) : (
-                    <>
-                      <p className="text-sm text-muted-foreground">
-                        Subscribe for £8.99/month to unlock the full app. Coupon codes can be applied
-                        at checkout.
-                      </p>
-                      <Button onClick={() => void handleBillingAction()} disabled={billingLoading}>
-                        {billingLoading ? "Redirecting…" : "Subscribe now"}
-                      </Button>
-                    </>
-                  )}
-                </CardContent>
-              </Card>
-            </section>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Toggled Beta</CardTitle>
+                      <CardDescription>{billingStatusLabel}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      {currentPeriodEnd && accountStatus === "subscribed" && !betaUser && (
+                        <p className="text-sm text-muted-foreground">
+                          Next billing date: {new Date(currentPeriodEnd).toLocaleDateString()}
+                        </p>
+                      )}
+                      {betaUser ? (
+                        <p className="text-sm text-muted-foreground">
+                          You have complimentary beta access. We&apos;ll notify you before billing is
+                          required.
+                        </p>
+                      ) : hasAccess ? (
+                        <Button
+                          variant="outline"
+                          onClick={() => void handleBillingAction()}
+                          disabled={billingLoading}
+                        >
+                          {billingLoading ? "Opening portal…" : "Manage subscription"}
+                        </Button>
+                      ) : (
+                        <>
+                          <p className="text-sm text-muted-foreground">
+                            Subscribe for £8.99/month to unlock the full app. Coupon codes can be applied
+                            at checkout.
+                          </p>
+                          <Button onClick={() => void handleBillingAction()} disabled={billingLoading}>
+                            {billingLoading ? "Redirecting…" : "Subscribe now"}
+                          </Button>
+                        </>
+                      )}
+                    </CardContent>
+                  </Card>
+                </section>
 
-            <Separator />
+                <Separator />
+              </>
+            ) : null}
 
             <section id="account" className="scroll-mt-8">
               <div className="mb-6">

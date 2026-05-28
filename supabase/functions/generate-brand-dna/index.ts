@@ -3,14 +3,16 @@ import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { validateUUID, AuthError, validateExternalUrl } from '../_shared/auth-utils.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
-import { classifyImageTag } from '../_shared/classify-image-tag.ts';
 import { pickLogo } from '../_shared/logo-detection.ts';
 
 const corsHeaders = getCorsHeaders();
 
 const PRIORITY_PATHS = ['/gallery', '/portfolio', '/work', '/about', '/services', '/menu', '/shop'];
-const CRAWL_MAX_PAGES = 10;
-const FETCH_TIMEOUT_MS = 5000;
+const CRAWL_MAX_PAGES = 5;
+const FETCH_TIMEOUT_MS = 12000;
+const IMAGE_FETCH_TIMEOUT_MS = 10000;
+const MAX_CONTENT_IMAGES = 12;
+const MAX_LOGO_UPLOADS = 3;
 
 interface ScrapedData {
   title: string;
@@ -538,7 +540,7 @@ async function scrapeWebsite(url: string): Promise<ScrapedData> {
     if (wa < 300 && wb >= 300) return 1;
     return (wb * (b.height || 0)) - (wa * (a.height || 0));
   });
-  const finalContentImages = contentImages.slice(0, 35).map((img) => img.url);
+  const finalContentImages = contentImages.slice(0, MAX_CONTENT_IMAGES).map((img) => img.url);
   console.log(`Content images selected: ${finalContentImages.length}`);
 
   const hexColors = new Set<string>();
@@ -574,7 +576,14 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
     const { validateExternalUrl } = await import('../_shared/auth-utils.ts');
     validateExternalUrl(imageUrl);
     console.log('Downloading image:', imageUrl);
-    const imageResponse = await fetch(imageUrl);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), IMAGE_FETCH_TIMEOUT_MS);
+    let imageResponse: Response;
+    try {
+      imageResponse = await fetch(imageUrl, { signal: controller.signal });
+    } finally {
+      clearTimeout(timeout);
+    }
     if (!imageResponse.ok) return null;
 
     const blob = await imageResponse.blob();
@@ -697,74 +706,46 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    // === STEP 1: COMPLETE DATA RESET ===
+    // === STEP 1: RESET BRAND DATA (upsert avoids duplicate-key failures) ===
     console.log('=== STEP 1: Resetting existing Brand DNA data ===');
-    
-    // Delete existing brand_assets
-    const { error: deleteAssetsError } = await supabase
-      .from('brand_assets')
-      .delete()
-      .eq('workspace_id', workspace_id);
-    
-    if (deleteAssetsError) {
-      console.error('Error deleting brand_assets:', deleteAssetsError);
-    } else {
-      console.log('✓ Deleted existing brand_assets');
-    }
 
-    // Delete existing brand_voice
-    const { error: deleteVoiceError } = await supabase
-      .from('brand_voice')
-      .delete()
-      .eq('workspace_id', workspace_id);
-    
-    if (deleteVoiceError) {
-      console.error('Error deleting brand_voice:', deleteVoiceError);
-    } else {
-      console.log('✓ Deleted existing brand_voice');
-    }
-
-    // === STEP 2: CREATE FRESH BLANK ROWS ===
-    console.log('=== STEP 2: Creating fresh blank rows ===');
-    
-    // Create blank brand_assets row
-    const { error: insertAssetsError } = await supabase
+    const { error: resetAssetsError } = await supabase
       .from('brand_assets')
-      .insert({
+      .upsert({
         workspace_id,
         logo_url: null,
         images: [],
         image_tags: [],
         image_tags_v2: [],
         colours: [],
-        fonts: []
-      });
-    
-    if (insertAssetsError) {
-      console.error('Error creating blank brand_assets:', insertAssetsError);
-      throw new Error('Failed to initialize brand assets');
-    } else {
-      console.log('✓ Created blank brand_assets row');
-    }
+        fonts: [],
+        style_reference_active_urls: [],
+        style_profile_cache: null,
+        style_profile_cache_updated_at: null,
+      }, { onConflict: 'workspace_id' });
 
-    // Create blank brand_voice row
-    const { error: insertVoiceError } = await supabase
+    if (resetAssetsError) {
+      console.error('Error resetting brand_assets:', resetAssetsError);
+      throw new Error('Failed to initialize brand assets');
+    }
+    console.log('✓ Reset brand_assets');
+
+    const { error: resetVoiceError } = await supabase
       .from('brand_voice')
-      .insert({
+      .upsert({
         workspace_id,
         tone: null,
         keywords: [],
         bio: null,
         audience: null,
-        competitors: null
-      });
-    
-    if (insertVoiceError) {
-      console.error('Error creating blank brand_voice:', insertVoiceError);
+        competitors: null,
+      }, { onConflict: 'workspace_id' });
+
+    if (resetVoiceError) {
+      console.error('Error resetting brand_voice:', resetVoiceError);
       throw new Error('Failed to initialize brand voice');
-    } else {
-      console.log('✓ Created blank brand_voice row');
     }
+    console.log('✓ Reset brand_voice');
 
     console.log('API Key found, preparing prompt...');
 
@@ -795,38 +776,34 @@ Deno.serve(async (req) => {
         console.log('Colors:', scrapedData.colors.slice(0, 10));
         console.log('Fonts:', scrapedData.fonts);
         
-        // Upload all logo variations
-        for (let i = 0; i < Math.min(5, scrapedData.logoUrls.length); i++) {
-          const uploadedUrl = await uploadImageToStorage(
-            supabase,
-            scrapedData.logoUrls[i],
-            workspace_id,
-            user.id,
-            `logo-${i + 1}.png`
-          );
-          if (uploadedUrl) uploadedLogoUrls.push(uploadedUrl);
-        }
+        // Parallel logo uploads (max 3)
+        const logoResults = await Promise.allSettled(
+          scrapedData.logoUrls.slice(0, MAX_LOGO_UPLOADS).map((logoUrl, i) =>
+            uploadImageToStorage(supabase, logoUrl, workspace_id, user.id, `logo-${i + 1}.png`)
+          ),
+        );
+        uploadedLogoUrls = logoResults
+          .filter((r): r is PromiseFulfilledResult<string | null> => r.status === 'fulfilled')
+          .map((r) => r.value)
+          .filter((u): u is string => !!u);
 
-        // Upload up to 35 content images (classify each with Vision before saving)
-        for (let i = 0; i < Math.min(35, scrapedData.images.length); i++) {
-          const sourceUrl = scrapedData.images[i];
-          const uploadedUrl = await uploadImageToStorage(
-            supabase,
-            sourceUrl,
-            workspace_id,
-            user.id,
-            `image-${i + 1}.png`
-          );
-          if (uploadedUrl) {
-            let tags: string[] = ['hand_lifestyle', 'minimal'];
-            try {
-              tags = await classifyImageTag(uploadedUrl, openaiApiKey);
-            } catch {
-              // classifier applies URL heuristics internally on failure
-            }
-            uploadedImageUrls.push(uploadedUrl);
-            uploadedImageTags.push(tags[0] ?? 'hand_lifestyle');
-            uploadedImageTagsV2.push(tags);
+        // Parallel content image uploads (classification deferred to client)
+        const imageResults = await Promise.allSettled(
+          scrapedData.images.slice(0, MAX_CONTENT_IMAGES).map((sourceUrl, i) =>
+            uploadImageToStorage(
+              supabase,
+              sourceUrl,
+              workspace_id,
+              user.id,
+              `image-${i + 1}.png`,
+            ),
+          ),
+        );
+        for (const r of imageResults) {
+          if (r.status === 'fulfilled' && r.value) {
+            uploadedImageUrls.push(r.value);
+            uploadedImageTags.push('hand_lifestyle');
+            uploadedImageTagsV2.push(['hand_lifestyle', 'minimal']);
           }
         }
 
@@ -887,10 +864,16 @@ Based on this, return the JSON object with exactly the fields specified. Infer w
 
     console.log('Calling Anthropic API...');
 
-    const aiResponse = await callAnthropic({
-      system: systemPrompt,
-      userMessage: prompt,
-    });
+    let aiResponse: string;
+    try {
+      aiResponse = await callAnthropic({
+        system: systemPrompt,
+        userMessage: prompt,
+      });
+    } catch (aiError) {
+      console.error('AI generation failed:', aiError);
+      throw new Error('AI generation failed. Please try again.');
+    }
 
     console.log('AI API response received');
     
@@ -1078,6 +1061,8 @@ Based on this, return the JSON object with exactly the fields specified. Infer w
       'AI generation failed. Please try again.',
       'AI did not return a valid response. Please try again.',
       'Failed to parse AI response',
+      'Failed to initialize brand assets',
+      'Failed to initialize brand voice',
     ]);
 
     const clientMessage = safeMessages.has(message) ? message : 'An error occurred. Please try again.';

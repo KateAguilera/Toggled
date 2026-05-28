@@ -86,6 +86,17 @@ export function ToggledTemplateCell({ layout, theme, className }: { layout: Togg
   );
 }
 
+/** Single hero layout preview for onboarding brand-family cards. */
+export function BrandFamilyPreview({ theme, className }: { theme: Theme; className?: string }) {
+  const heroLayout = TOGGLED_DEMO_LAYOUTS[0];
+  if (!heroLayout) return null;
+  return (
+    <div className={cn("overflow-hidden", className)}>
+      <ScaledToggledTemplateCell layout={heroLayout} theme={theme} />
+    </div>
+  );
+}
+
 /** Horizontal strip of all six layouts for a single vibe (e.g. onboarding cards). */
 export function ToggledTemplateDeck({ theme, className }: { theme: Theme; className?: string }) {
   return (

@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 import { Loader2, Upload, Video } from "lucide-react";
 
 export default function UploadVideo() {
@@ -82,11 +83,15 @@ export default function UploadVideo() {
 
       if (enhanceError) throw enhanceError;
 
-      toast.success("Video enhanced with AI!");
+      toast.success("Video enhanced!");
       navigate(`/video/${videoContent.id}`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error uploading video:", error);
-      toast.error(error.message || "Error uploading video");
+      toast.error(
+        sanitizeUserFacingMessage(
+          error instanceof Error ? error.message : "Error uploading video",
+        ),
+      );
     } finally {
       setUploading(false);
       setProcessing(false);
@@ -118,7 +123,7 @@ export default function UploadVideo() {
             <Video className="h-8 w-8 text-primary" />
             Upload Video
           </h1>
-          <p className="text-muted-foreground">Upload your MP4 video file for AI enhancement</p>
+          <p className="text-muted-foreground">Upload your MP4 video file for enhancement</p>
         </div>
 
         {(uploading || processing) && (
@@ -128,7 +133,7 @@ export default function UploadVideo() {
                 <Loader2 className="h-8 w-8 animate-spin text-accent" />
                 <div>
                   <p className="font-semibold text-foreground">
-                    {uploading ? "Uploading video..." : "Enhancing with AI..."}
+                    {uploading ? "Uploading video..." : "Enhancing..."}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {uploading ? "Please wait while we upload your video" : "Generating caption, hashtags, and cover image"}

@@ -109,6 +109,8 @@ export type ToggledSsrDocumentInput = {
   businessName?: string;
   width?: number;
   height?: number;
+  /** Tailwind export bundle; defaults to SSR build define when omitted. */
+  bundledCss?: string;
 };
 
 export function renderToggledDocument(input: ToggledSsrDocumentInput): string {
@@ -130,7 +132,9 @@ export function renderToggledDocument(input: ToggledSsrDocumentInput): string {
     </div>,
   );
 
-  const bundledCss = typeof __TOGGLED_EXPORT_CSS__ !== "undefined" ? __TOGGLED_EXPORT_CSS__ : "";
+  const bundledCss =
+    input.bundledCss ??
+    (typeof __TOGGLED_EXPORT_CSS__ !== "undefined" ? __TOGGLED_EXPORT_CSS__ : "");
   const vis = toggledVisibilityCss(input.fields);
   const formatCss = toggledFormatAdaptationCss(exportSize.width, exportSize.height, input.layoutId);
   const fontLinks = `

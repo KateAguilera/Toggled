@@ -30,3 +30,4 @@ dist-ssr
 
 # Supabase temp files (contain infrastructure details)
 supabase/.temp/
+.vercel

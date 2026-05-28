@@ -4,6 +4,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWorkspace } from "@/contexts/WorkspaceContext";
 import { mergeStyleReferencesIntoBrandAssets } from "@/lib/mergeStyleReferencesIntoBrandAssets";
+import { getEdgeFunctionInvokeError } from "@/actions/edgeFunctions";
+import { deferBrandImageTagging } from "@/lib/deferBrandImageTagging";
+import { sanitizeUserFacingMessage } from "@/lib/sanitizeUserFacingMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,17 +19,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Check } from "lucide-react";
+import { Loader2, Check, ChevronLeft } from "lucide-react";
 import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import { ToggledWordmark } from "@/components/ToggledWordmark";
 import { cn } from "@/lib/utils";
-import { ToggledTemplateDeck } from "@/components/preview/ToggledTemplateCells";
+import { BrandFamilyPreview } from "@/components/preview/ToggledTemplateCells";
 import { themeForLayoutFamily } from "@/themes";
 
-const TOTAL_STEPS = 7;
+const TOTAL_STEPS = 5;
 const STEP_STORAGE = (workspaceId: string) => `onboarding_step_${workspaceId}`;
-const FLOW_STORAGE = (workspaceId: string) => `onboarding_flow_${workspaceId}`;
-const STEP_MIGRATION_FLAG = (workspaceId: string) => `onboarding_step_migrated_7_${workspaceId}`;
+const STEP_MIGRATION_FLAG = (workspaceId: string) => `onboarding_step_migrated_5_${workspaceId}`;
 
 const TONE_OPTIONS = [
   { value: "friendly", label: "Friendly" },
@@ -57,19 +59,7 @@ const FAMILIES = [
   },
 ];
 
-type FlowBranch = "website" | "manual" | null;
-
-function readStoredFlow(workspaceId: string): FlowBranch {
-  try {
-    const v = localStorage.getItem(FLOW_STORAGE(workspaceId));
-    if (v === "website" || v === "manual") return v;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/** One-time bump for users mid-wizard when step count went from 6 to 7 (new reference step). */
+/** Map legacy 7-step wizard progress to the streamlined 5-step flow. */
 function migrateAndReadStoredStep(workspaceId: string): number {
   try {
     let n = 1;
@@ -81,10 +71,20 @@ function migrateAndReadStoredStep(workspaceId: string): number {
     if (n < 1) n = 1;
 
     if (!localStorage.getItem(STEP_MIGRATION_FLAG(workspaceId))) {
-      if (n >= 3 && n <= 6) {
-        n = Math.min(n + 1, TOTAL_STEPS);
+      const OLD_TO_NEW: Record<number, number> = {
+        1: 1,
+        2: 1,
+        3: 2,
+        4: 3,
+        5: 3,
+        6: 4,
+        7: 5,
+      };
+      if (OLD_TO_NEW[n] != null) {
+        n = OLD_TO_NEW[n];
         localStorage.setItem(STEP_STORAGE(workspaceId), String(n));
       }
+      localStorage.removeItem(`onboarding_flow_${workspaceId}`);
       localStorage.setItem(STEP_MIGRATION_FLAG(workspaceId), "1");
     }
 
@@ -107,18 +107,11 @@ export default function Onboarding() {
   const { toast } = useToast();
 
   const [step, setStep] = useState(1);
-  const [flow, setFlow] = useState<FlowBranch>(null);
   const [hydrated, setHydrated] = useState(false);
 
   const [scrapeUrl, setScrapeUrl] = useState("");
   const [scrapeLoading, setScrapeLoading] = useState(false);
-  const [previewBusinessName, setPreviewBusinessName] = useState("");
-  const [previewInstagram, setPreviewInstagram] = useState("");
-  const [previewPrimary, setPreviewPrimary] = useState("#4F46E5");
-  const [previewSecondary, setPreviewSecondary] = useState("#7C3AED");
-  const [previewTone, setPreviewTone] = useState("");
-  const [previewAudience, setPreviewAudience] = useState("");
-  const [previewVibe, setPreviewVibe] = useState("");
+  const [scrapedBrandVibe, setScrapedBrandVibe] = useState("");
 
   const [manualBusiness, setManualBusiness] = useState("");
   const [manualIg, setManualIg] = useState("");
@@ -150,9 +143,14 @@ export default function Onboarding() {
   const [refAcceptSecondary, setRefAcceptSecondary] = useState(true);
   const [refAcceptVibe, setRefAcceptVibe] = useState(true);
 
+  const [suggestedFromReference, setSuggestedFromReference] = useState({
+    family: false,
+    colours: false,
+  });
+
   const [finishing, setFinishing] = useState(false);
 
-  const [step7Meta, setStep7Meta] = useState<{
+  const [summaryMeta, setSummaryMeta] = useState<{
     businessName: string;
     ig: string;
     familyId: string;
@@ -202,9 +200,7 @@ export default function Onboarding() {
     stepHydratedForWorkspaceIdRef.current = workspaceId;
 
     const storedStep = migrateAndReadStoredStep(workspaceId);
-    const storedFlow = readStoredFlow(workspaceId);
-    setFlow(storedFlow);
-    setStep(storedStep === 2 && !storedFlow ? 1 : storedStep);
+    setStep(storedStep);
     setHydrated(true);
   }, [workspaceId, user, ws?.id, ws?.onboarding_completed, navigate]);
 
@@ -214,7 +210,7 @@ export default function Onboarding() {
   }, [step, hydrated, workspaceId]);
 
   useEffect(() => {
-    if (step !== 7 || !workspaceId) return;
+    if (step !== 5 || !workspaceId) return;
     let cancelled = false;
     (async () => {
       const { data: s } = await supabase
@@ -231,7 +227,7 @@ export default function Onboarding() {
       const imgs = Array.isArray(a?.images)
         ? (a!.images as unknown[]).filter((x): x is string => typeof x === "string")
         : [];
-      setStep7Meta({
+      setSummaryMeta({
         businessName: String(s?.business_name || s?.brand_name || "").trim(),
         ig: normalizeIg(String(s?.instagram_handle || "")),
         familyId: String(s?.layout_family || ""),
@@ -308,7 +304,50 @@ export default function Onboarding() {
 
   const skipReferenceStep = () => {
     resetReferenceStep();
-    setStep(4);
+    setStep(3);
+  };
+
+  const syncScrapeToForm = useCallback(
+    (data: {
+      business_name?: string;
+      brand_name?: string;
+      instagram_handle?: string;
+      tone_of_voice?: string;
+      tone?: string;
+      audience?: string;
+      primary_colour?: string;
+      secondary_colour?: string;
+      brand_vibe?: string;
+    }) => {
+      const name = String(data.business_name || data.brand_name || "").trim();
+      if (name) setManualBusiness(name);
+      const ig = normalizeIg(String(data.instagram_handle || ""));
+      if (ig) setManualIg(ig);
+      const tone = String(data.tone_of_voice || data.tone || "").trim();
+      if (tone) {
+        const match = TONE_OPTIONS.find(
+          (t) => t.label.toLowerCase() === tone.toLowerCase() || t.value === tone.toLowerCase(),
+        );
+        if (match) setManualTone(match.value);
+      }
+      const audience = String(data.audience || "").trim();
+      if (audience) setManualAudience(audience);
+      const primary = String(data.primary_colour || "").trim();
+      if (primary) setPrimaryColour(primary);
+      const secondary = String(data.secondary_colour || "").trim();
+      if (secondary) setSecondaryColour(secondary);
+      const vibe = String(data.brand_vibe || "").trim();
+      if (vibe) setScrapedBrandVibe(vibe);
+    },
+    [],
+  );
+
+  const handleBack = () => {
+    if (step === 1) {
+      navigate("/app", { replace: true });
+      return;
+    }
+    setStep((s) => s - 1);
   };
 
   const analyzeReferenceImages = async () => {
@@ -329,12 +368,6 @@ export default function Onboarding() {
         const { data: pub } = supabase.storage.from("brand-assets").getPublicUrl(path);
         publicUrls.push(pub.publicUrl);
       }
-
-      await Promise.all(
-        publicUrls.map((imageUrl) =>
-          supabase.functions.invoke("classify-image-tag", { body: { imageUrl } }),
-        ),
-      );
 
       const { data: extractData, error: extractErr } = await supabase.functions.invoke(
         "extract-onboarding-reference-style",
@@ -383,9 +416,15 @@ export default function Onboarding() {
       return;
     }
     if (refSuggestions) {
+      let appliedColours = false;
       if (refAcceptPrimary) setPrimaryColour(refSuggestions.primary_hex);
       if (refAcceptSecondary) setSecondaryColour(refSuggestions.secondary_hex);
+      if (refAcceptPrimary || refAcceptSecondary) appliedColours = true;
       if (refAcceptVibe) setSelectedFamily(refSuggestions.brand_vibe);
+      setSuggestedFromReference({
+        family: refAcceptVibe,
+        colours: appliedColours,
+      });
     }
     if (refStorageUrls.length > 0) {
       const { error: mergeErr } = await mergeStyleReferencesIntoBrandAssets(supabase, workspaceId!, refStorageUrls);
@@ -395,7 +434,7 @@ export default function Onboarding() {
       }
     }
     resetReferenceStep();
-    setStep(4);
+    setStep(3);
   };
 
   const handleScrape = async () => {
@@ -414,51 +453,37 @@ export default function Onboarding() {
           brand_description: null,
         },
       });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(getEdgeFunctionInvokeError(data, error));
       if (data?.error) throw new Error(String(data.error));
 
-      setPreviewBusinessName(
-        String(data?.business_name || data?.brand_name || "").trim() || "",
-      );
-      setPreviewInstagram(normalizeIg(String(data?.instagram_handle || "")));
-      setPreviewPrimary(String(data?.primary_colour || "#4F46E5"));
-      setPreviewSecondary(String(data?.secondary_colour || "#7C3AED"));
-      setPreviewTone(String(data?.tone_of_voice || data?.tone || ""));
-      setPreviewAudience(String(data?.audience || ""));
-      setPreviewVibe(String(data?.brand_vibe || ""));
+      const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+      const { error: wsError } = await supabase
+        .from("workspaces")
+        .update({ website_url: normalizedUrl })
+        .eq("id", workspaceId);
+      if (wsError) {
+        console.error("Failed to save website URL:", wsError.message);
+      }
 
-      toast({ title: "Website analyzed", description: "Review and edit the details below." });
+      syncScrapeToForm(data);
+      toast({
+        title: "Website analyzed",
+        description: "We filled in your details below — edit anything before continuing.",
+      });
+
+      const scrapedImages = Array.isArray(data?.images) ? (data.images as string[]).filter(Boolean) : [];
+      if (scrapedImages.length > 0) {
+        deferBrandImageTagging(workspaceId, scrapedImages);
+      }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Scrape failed";
+      const message = sanitizeUserFacingMessage(err instanceof Error ? err.message : "Scrape failed");
       toast({ title: "Could not scrape site", description: message, variant: "destructive" });
     } finally {
       setScrapeLoading(false);
     }
   };
 
-  const confirmScrapePreview = async () => {
-    if (!workspaceId) return;
-    try {
-      await persistBrandSettingsPatch({
-        business_name: previewBusinessName.trim() || null,
-        brand_name: previewBusinessName.trim() || undefined,
-        instagram_handle: previewInstagram.trim() || null,
-        primary_colour: previewPrimary,
-        secondary_colour: previewSecondary || null,
-        tone_of_voice: previewTone.trim() || null,
-        audience: previewAudience.trim() || null,
-        brand_vibe: previewVibe.trim() || null,
-      });
-      setPrimaryColour(previewPrimary);
-      setSecondaryColour(previewSecondary || "#7C3AED");
-      setStep(3);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Save failed";
-      toast({ title: "Error", description: message, variant: "destructive" });
-    }
-  };
-
-  const saveManualStep = async () => {
+  const saveBrandInfoStep = async () => {
     if (!workspaceId) return;
     const name = manualBusiness.trim();
     if (!name) {
@@ -474,40 +499,33 @@ export default function Onboarding() {
         location: manualLocation.trim() || null,
         tone_of_voice: label,
         audience: manualAudience.trim() || null,
+        primary_colour: primaryColour,
+        secondary_colour: secondaryColour.trim() ? secondaryColour : null,
+        brand_vibe: scrapedBrandVibe.trim() || null,
       });
-      setPrimaryColour((p) => p);
-      setStep(3);
+      setStep(2);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Save failed";
       toast({ title: "Error", description: message, variant: "destructive" });
     }
   };
 
-  const saveFamily = async () => {
+  const saveVisualStyle = async () => {
     if (!selectedFamily) {
       toast({ title: "Choose a style", description: "Pick the card that fits your brand.", variant: "destructive" });
       return;
     }
-    try {
-      await persistBrandSettingsPatch({ layout_family: selectedFamily });
-      setStep(5);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Save failed";
-      toast({ title: "Error", description: message, variant: "destructive" });
-    }
-  };
-
-  const saveColours = async () => {
     if (!primaryColour.trim()) {
       toast({ title: "Primary colour required", variant: "destructive" });
       return;
     }
     try {
       await persistBrandSettingsPatch({
+        layout_family: selectedFamily,
         primary_colour: primaryColour,
         secondary_colour: secondaryColour.trim() ? secondaryColour : null,
       });
-      setStep(6);
+      setStep(4);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Save failed";
       toast({ title: "Error", description: message, variant: "destructive" });
@@ -520,34 +538,22 @@ export default function Onboarding() {
     setPhotosSkipped(false);
     try {
       let urls: string[] = [];
-      let tags: string[] = [];
-      let tagsV2: string[][] = [];
 
       if (photoFiles.length > 0) {
-        for (const file of photoFiles) {
-          const ext = file.name.split(".").pop() || "jpg";
-          const path = `${workspaceId}/onboarding/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-          const { error: upErr } = await supabase.storage.from("brand-assets").upload(path, file);
-          if (upErr) throw new Error(upErr.message);
-          const { data: pub } = supabase.storage.from("brand-assets").getPublicUrl(path);
-          const publicUrl = pub.publicUrl;
-          urls.push(publicUrl);
-
-          let visionTags: string[] = ["lifestyle"];
-          try {
-            const { data: classifyData } = await supabase.functions.invoke("classify-image-tag", {
-              body: { imageUrl: publicUrl },
-            });
-            if (classifyData?.tags && Array.isArray(classifyData.tags)) {
-              visionTags = classifyData.tags as string[];
-            }
-          } catch {
-            // keep default
-          }
-          tags.push(typeof visionTags[0] === "string" ? visionTags[0] : "lifestyle");
-          tagsV2.push(visionTags);
-        }
+        urls = await Promise.all(
+          photoFiles.map(async (file) => {
+            const ext = file.name.split(".").pop() || "jpg";
+            const path = `${workspaceId}/onboarding/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+            const { error: upErr } = await supabase.storage.from("brand-assets").upload(path, file);
+            if (upErr) throw new Error(upErr.message);
+            const { data: pub } = supabase.storage.from("brand-assets").getPublicUrl(path);
+            return pub.publicUrl;
+          }),
+        );
       }
+
+      const tags = urls.map(() => "lifestyle");
+      const tagsV2 = urls.map(() => ["lifestyle"]);
 
       const { data: existing } = await supabase
         .from("brand_assets")
@@ -584,8 +590,12 @@ export default function Onboarding() {
       );
       if (assetErr) throw new Error(assetErr.message);
 
+      if (urls.length > 0) {
+        deferBrandImageTagging(workspaceId, urls);
+      }
+
       setSavedPhotoCount(mergedImages.length);
-      setStep(7);
+      setStep(5);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Upload failed";
       toast({ title: "Error", description: message, variant: "destructive" });
@@ -597,7 +607,7 @@ export default function Onboarding() {
   const skipPhotos = () => {
     setPhotosSkipped(true);
     setSavedPhotoCount(0);
-    setStep(7);
+    setStep(5);
   };
 
   const completeOnboarding = async () => {
@@ -611,10 +621,12 @@ export default function Onboarding() {
         .eq("owner_id", user.id);
       if (error) throw new Error(error.message);
       localStorage.removeItem(STEP_STORAGE(workspaceId));
-      if (workspaceId) localStorage.removeItem(FLOW_STORAGE(workspaceId));
       localStorage.removeItem(STEP_MIGRATION_FLAG(workspaceId));
       await refreshWorkspaces();
-      navigate(`/workspaces/${workspaceId}/home`, { replace: true });
+      navigate(`/workspaces/${workspaceId}/home`, {
+        replace: true,
+        state: { showFirstRunTour: true },
+      });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not finish setup";
       toast({ title: "Error", description: message, variant: "destructive" });
@@ -642,19 +654,30 @@ export default function Onboarding() {
   }
 
   const familyLabelResolved =
-    FAMILIES.find((f) => f.id === (step7Meta?.familyId || selectedFamily || ""))?.label ?? "—";
+    FAMILIES.find((f) => f.id === (summaryMeta?.familyId || selectedFamily || ""))?.label ?? "—";
 
-  const businessDisplay =
-    step7Meta?.businessName || previewBusinessName || manualBusiness || ws.name;
-  const igDisplay = step7Meta?.ig || normalizeIg(previewInstagram || manualIg);
-  const primaryDisplay = step7Meta?.primary || primaryColour;
+  const businessDisplay = summaryMeta?.businessName || manualBusiness || ws.name;
+  const igDisplay = summaryMeta?.ig || normalizeIg(manualIg);
+  const primaryDisplay = summaryMeta?.primary || primaryColour;
+  const photoCount = summaryMeta?.photoCount ?? savedPhotoCount;
   const photoLine = photosSkipped
-    ? "Using placeholder photos"
-    : `${step7Meta?.photoCount ?? savedPhotoCount} uploaded`;
+    ? "None added yet"
+    : photoCount > 0
+    ? `${photoCount} uploaded`
+    : "None added yet";
 
   return (
-    <div className="min-h-screen bg-[#DDDCDD] text-[#575464]">
-      <div className="mx-auto flex min-h-screen max-w-lg flex-col px-4 py-6 sm:max-w-2xl sm:py-10">
+    <div className="min-h-screen overflow-y-auto bg-[#DDDCDD] text-[#575464] [&_input]:text-foreground [&_textarea]:text-foreground [&_[role=combobox]]:text-foreground">
+      <div className="mx-auto flex min-h-min max-w-lg flex-col px-4 py-6 pb-10 sm:max-w-2xl sm:py-10">
+        <div className="mb-4 flex items-center justify-between gap-2 sm:mb-6">
+          <Button variant="ghost" size="sm" className="-ml-2 shrink-0 gap-1 px-2" onClick={handleBack}>
+            <ChevronLeft className="h-4 w-4" />
+            {step === 1 ? "Exit" : "Back"}
+          </Button>
+          <ToggledWordmark size="sm" className="shrink-0" />
+          <div className="w-[72px] shrink-0" aria-hidden />
+        </div>
+
         <div className="mb-6 flex items-center justify-center gap-1.5 sm:mb-8">
           {Array.from({ length: TOTAL_STEPS }, (_, i) => i + 1).map((n) => (
             <div
@@ -668,147 +691,48 @@ export default function Onboarding() {
         </div>
 
         {step === 1 && (
-          <div className="flex flex-1 flex-col justify-center space-y-6 text-center sm:space-y-8">
+          <div className="space-y-5 pb-8">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Let&apos;s set up your brand.</h1>
-              <p className="mt-3 text-sm text-muted-foreground sm:text-base">
+              <h2 className="text-xl font-semibold sm:text-2xl">Tell us about your brand</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
                 It takes less than 2 minutes and helps toggled. create content that actually looks like you.
               </p>
             </div>
-            <div className="flex flex-col gap-3 sm:mx-auto sm:w-full sm:max-w-md">
-              <Button
-                size="lg"
-                className="w-full"
-                onClick={() => {
-                  if (workspaceId) localStorage.setItem(FLOW_STORAGE(workspaceId), "website");
-                  setFlow("website");
-                  setStep(2);
-                }}
-              >
-                I have a website
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  if (workspaceId) localStorage.setItem(FLOW_STORAGE(workspaceId), "manual");
-                  setFlow("manual");
-                  setStep(2);
-                }}
-              >
-                Set up manually
-              </Button>
-            </div>
-          </div>
-        )}
 
-        {step === 2 && flow === "website" && (
-          <div className="space-y-5 pb-8">
-            <div>
-              <h2 className="text-xl font-semibold sm:text-2xl">Your website</h2>
-              <p className="mt-1 text-sm text-muted-foreground">We&apos;ll pull colours, tone, and more from your site.</p>
-            </div>
-            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
-              Running the website scrape replaces any existing brand assets for this workspace (photos, tags, and related brand-voice data from a previous scrape).
-            </p>
-            <div className="space-y-2">
-              <Label htmlFor="site-url">Website URL</Label>
+            <div className="space-y-3 rounded-lg border border-[#cac8ce] bg-[#cccace]/30 p-4">
+              <div>
+                <Label htmlFor="site-url">Got a website? Import your details in one click</Label>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  We&apos;ll pull your business name, tone, colours, and more from your site.
+                </p>
+              </div>
               <Input
                 id="site-url"
                 type="url"
                 placeholder="https://yoursalon.com"
                 value={scrapeUrl}
                 onChange={(e) => setScrapeUrl(e.target.value)}
-                className="text-base"
+                className="text-base text-foreground"
               />
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button className="w-full sm:w-auto" onClick={handleScrape} disabled={scrapeLoading}>
+              <Button className="w-full sm:w-auto" onClick={handleScrape} disabled={scrapeLoading || !scrapeUrl.trim()}>
                 {scrapeLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {scrapeLoading ? "Scraping…" : "Analyze website"}
+                {scrapeLoading ? "Analyzing…" : "Analyze website"}
               </Button>
-              <Button variant="ghost" type="button" onClick={() => setStep(1)}>
-                Back
-              </Button>
+              {scrapeUrl.trim() && (
+                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-100">
+                  Running the website scrape replaces any existing brand assets for this workspace (photos, tags, and
+                  related brand-voice data from a previous scrape).
+                </p>
+              )}
             </div>
 
-            {(previewBusinessName || previewTone || previewAudience) && (
-              <div className="space-y-4 border-t pt-5">
-                <p className="text-sm font-medium">Preview — edit anything before continuing</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label>Business name</Label>
-                    <Input value={previewBusinessName} onChange={(e) => setPreviewBusinessName(e.target.value)} className="text-base" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Instagram</Label>
-                    <Input
-                      value={previewInstagram}
-                      onChange={(e) => setPreviewInstagram(e.target.value)}
-                      placeholder="@yourbrand"
-                      className="text-base"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Brand vibe suggestion</Label>
-                    <Input value={previewVibe} onChange={(e) => setPreviewVibe(e.target.value)} className="text-base" />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="flex items-center gap-2">Primary colour</Label>
-                    <div className="flex gap-2">
-                      <input
-                        type="color"
-                        className="h-10 w-14 cursor-pointer rounded border border-[#cac8ce] bg-[#f5f5f5]"
-                        value={previewPrimary}
-                        onChange={(e) => setPreviewPrimary(e.target.value)}
-                        aria-label="Primary colour"
-                      />
-                      <Input value={previewPrimary} onChange={(e) => setPreviewPrimary(e.target.value)} className="font-mono text-sm" />
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    <Label>Secondary colour</Label>
-                    <div className="flex gap-2">
-                      <input
-                        type="color"
-                        className="h-10 w-14 cursor-pointer rounded border border-[#cac8ce] bg-[#f5f5f5]"
-                        value={previewSecondary}
-                        onChange={(e) => setPreviewSecondary(e.target.value)}
-                        aria-label="Secondary colour"
-                      />
-                      <Input value={previewSecondary} onChange={(e) => setPreviewSecondary(e.target.value)} className="font-mono text-sm" />
-                    </div>
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label>Tone of voice</Label>
-                    <Textarea value={previewTone} onChange={(e) => setPreviewTone(e.target.value)} rows={2} className="text-base" />
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label>Audience</Label>
-                    <Textarea value={previewAudience} onChange={(e) => setPreviewAudience(e.target.value)} rows={2} className="text-base" />
-                  </div>
-                </div>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button className="flex-1" onClick={confirmScrapePreview}>
-                    Looks good, continue
-                  </Button>
-                  <Button variant="ghost" className="text-muted-foreground sm:flex-none" onClick={() => setStep(1)}>
-                    Back
-                  </Button>
-                </div>
-                <p className="text-center text-xs text-muted-foreground">Edit everything above, then continue when you&apos;re happy.</p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {step === 2 && flow === "manual" && (
-          <div className="space-y-5 pb-8">
-            <h2 className="text-xl font-semibold sm:text-2xl">Tell us about your business</h2>
             <div className="space-y-2">
               <Label>Business name *</Label>
-              <Input value={manualBusiness} onChange={(e) => setManualBusiness(e.target.value)} className="text-base" />
+              <Input
+                value={manualBusiness}
+                onChange={(e) => setManualBusiness(e.target.value)}
+                className="text-base text-foreground"
+              />
             </div>
             <div className="space-y-2">
               <Label>Instagram handle (optional)</Label>
@@ -816,17 +740,21 @@ export default function Onboarding() {
                 value={manualIg}
                 onChange={(e) => setManualIg(e.target.value)}
                 placeholder="@yourbrand"
-                className="text-base"
+                className="text-base text-foreground"
               />
             </div>
             <div className="space-y-2">
               <Label>Location / city (optional)</Label>
-              <Input value={manualLocation} onChange={(e) => setManualLocation(e.target.value)} className="text-base" />
+              <Input
+                value={manualLocation}
+                onChange={(e) => setManualLocation(e.target.value)}
+                className="text-base text-foreground"
+              />
             </div>
             <div className="space-y-2">
               <Label>Tone of voice</Label>
               <Select value={manualTone} onValueChange={setManualTone}>
-                <SelectTrigger className="text-base">
+                <SelectTrigger className="text-base text-foreground">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -845,21 +773,16 @@ export default function Onboarding() {
                 onChange={(e) => setManualAudience(e.target.value)}
                 placeholder="e.g. women 25-40 who want beautiful low-maintenance nails"
                 rows={3}
-                className="text-base"
+                className="text-base text-foreground"
               />
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <Button className="flex-1" onClick={saveManualStep}>
-                Continue
-              </Button>
-              <Button variant="ghost" onClick={() => setStep(1)}>
-                Back
-              </Button>
-            </div>
+            <Button className="w-full" onClick={saveBrandInfoStep}>
+              Continue
+            </Button>
           </div>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <div className="space-y-5 pb-8">
             <div>
               <h2 className="text-xl font-semibold sm:text-2xl">Need some inspiration?</h2>
@@ -998,28 +921,33 @@ export default function Onboarding() {
                 </div>
               </div>
             )}
-            <Button className="w-full" onClick={continueReferenceStep} disabled={refAnalyzing}>
-              Continue
-            </Button>
-            <button
-              type="button"
-              className="w-full text-center text-xs text-muted-foreground underline"
-              onClick={skipReferenceStep}
-            >
-              Skip this step
-            </button>
-            <Button variant="ghost" className="w-full" onClick={() => setStep(2)}>
-              Back
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {refItems.length > 0 ? (
+                <Button className="flex-1" onClick={continueReferenceStep} disabled={refAnalyzing}>
+                  Continue
+                </Button>
+              ) : (
+                <Button className="flex-1" onClick={skipReferenceStep}>
+                  Skip this step
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <div className="space-y-5 pb-8">
             <div>
-              <h2 className="text-xl font-semibold sm:text-2xl">Choose your brand family</h2>
-              <p className="mt-1 text-sm text-muted-foreground">This defines how your content looks. You can change it later.</p>
+              <h2 className="text-xl font-semibold sm:text-2xl">Your visual style</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Pick how your content looks and set your brand colours. You can change these anytime.
+              </p>
             </div>
+            {suggestedFromReference.family && selectedFamily && (
+              <p className="rounded-md border border-[#cac8ce] bg-[#cccace]/40 px-3 py-2 text-sm text-muted-foreground">
+                Style suggested from your inspiration images — change anytime.
+              </p>
+            )}
             <div className="grid gap-3 sm:grid-cols-3">
               {FAMILIES.map((f) => (
                 <button
@@ -1033,7 +961,7 @@ export default function Onboarding() {
                       : "border-[#cac8ce] hover:border-primary/40",
                   )}
                 >
-                  <ToggledTemplateDeck theme={themeForLayoutFamily(f.id)} className="pointer-events-none aspect-[4/5] w-full" />
+                  <BrandFamilyPreview theme={themeForLayoutFamily(f.id)} className="pointer-events-none rounded-t-xl" />
                   <div className="space-y-1 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">{f.label}</span>
@@ -1044,20 +972,12 @@ export default function Onboarding() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button className="flex-1" onClick={saveFamily}>
-                Continue
-              </Button>
-              <Button variant="ghost" onClick={() => setStep(3)}>
-                Back
-              </Button>
-            </div>
-          </div>
-        )}
 
-        {step === 5 && (
-          <div className="space-y-5 pb-8">
-            <h2 className="text-xl font-semibold sm:text-2xl">Set your brand colours</h2>
+            {suggestedFromReference.colours && (
+              <p className="rounded-md border border-[#cac8ce] bg-[#cccace]/40 px-3 py-2 text-sm text-muted-foreground">
+                Colours suggested from your inspiration images — tweak them below.
+              </p>
+            )}
             <div className="space-y-2">
               <Label>Primary colour — used for buttons and accents *</Label>
               <div className="flex flex-wrap items-center gap-2">
@@ -1069,7 +989,7 @@ export default function Onboarding() {
                   aria-label="Primary colour"
                 />
                 <Input
-                  className="max-w-[200px] font-mono text-sm"
+                  className="max-w-[200px] font-mono text-sm text-foreground"
                   value={primaryColour}
                   onChange={(e) => setPrimaryColour(e.target.value)}
                 />
@@ -1086,7 +1006,7 @@ export default function Onboarding() {
                   aria-label="Secondary colour"
                 />
                 <Input
-                  className="max-w-[200px] font-mono text-sm"
+                  className="max-w-[200px] font-mono text-sm text-foreground"
                   value={secondaryColour}
                   onChange={(e) => setSecondaryColour(e.target.value)}
                 />
@@ -1102,18 +1022,13 @@ export default function Onboarding() {
                 Book now
               </button>
             </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button className="flex-1" onClick={saveColours}>
-                Continue
-              </Button>
-              <Button variant="ghost" onClick={() => setStep(4)}>
-                Back
-              </Button>
-            </div>
+            <Button className="w-full" onClick={saveVisualStyle}>
+              Continue
+            </Button>
           </div>
         )}
 
-        {step === 6 && (
+        {step === 4 && (
           <div className="space-y-5 pb-8">
             <div>
               <h2 className="text-xl font-semibold sm:text-2xl">Add photos of your work</h2>
@@ -1140,7 +1055,7 @@ export default function Onboarding() {
             </label>
             {photoPreviews.length > 0 && (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                {photoPreviews.map((src, i) => (
+                {photoPreviews.map((src) => (
                   <img key={src} src={src} alt="" className="aspect-square rounded-md object-cover" />
                 ))}
               </div>
@@ -1156,13 +1071,10 @@ export default function Onboarding() {
             >
               Skip for now
             </button>
-            <Button variant="ghost" className="w-full" onClick={() => setStep(5)}>
-              Back
-            </Button>
           </div>
         )}
 
-        {step === 7 && (
+        {step === 5 && (
           <div className="flex flex-1 flex-col space-y-6 pb-8">
             <div>
               <h2 className="text-xl font-semibold sm:text-2xl">Your brand is ready</h2>
@@ -1196,10 +1108,10 @@ export default function Onboarding() {
             </ul>
             <Button size="lg" className="w-full" onClick={completeOnboarding} disabled={finishing}>
               {finishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Generate my first recipe
+              Go to my recipes
             </Button>
             <p className="text-center text-xs text-muted-foreground">
-              We&apos;ll take you to recipes — tap Generate there when you&apos;re ready.
+              We&apos;ll show you around, then you can pick your first recipe.
             </p>
           </div>
         )}

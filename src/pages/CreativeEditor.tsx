@@ -33,6 +33,7 @@ import { EditorFooter } from "@/components/CreativeEditor/EditorFooter";
 import { CanvasViewport } from "@/components/CreativeEditor/CanvasViewport";
 import { ToggledLayoutSwitcher } from "@/components/CreativeEditor/ToggledLayoutSwitcher";
 import { ExportDialog } from "@/components/ExportDialog";
+import { ExportProgressPanel, type ExportProgressStatus } from "@/components/ExportProgressPanel";
 import { ToggledWordmark } from "@/components/ToggledWordmark";
 import { BrandedLoadingScreen } from "@/components/BrandedLoadingScreen";
 import type { CropOffset } from "@/utils/svgImageSlots";
@@ -47,6 +48,10 @@ import { getSVGTemplate, svgTemplates } from "@/config/svgTemplates";
 import type { Database } from "@/integrations/supabase/types";
 import { enhanceText } from "@/actions/aiGeneration";
 import { callEdgeFunction, type ExportCreativeAiPngResponse } from "@/actions/edgeFunctions";
+import {
+  runCreativeExportJob,
+  type ExportJobPhase,
+} from "@/lib/runCreativeExportJob";
 import { loadPublicCampaignDefinition, prefetchPublicTemplateSvgs } from "@/campaigns/publicCampaigns";
 import type { PublicCampaignDefinition } from "@/types/publicCampaign";
 import type { PublicDraftCreative } from "@/campaigns/drafts/storage";
@@ -539,6 +544,13 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
   const [rewriting, setRewriting] = useState(false);
   const [exportingAiPng, setExportingAiPng] = useState(false);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportJob, setExportJob] = useState<{
+    current: number;
+    total: number;
+    status: ExportProgressStatus;
+    phase?: ExportJobPhase;
+    message?: string;
+  } | null>(null);
   const [creative, setCreative] = useState<Creative | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
@@ -2965,78 +2977,88 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     }
   };
 
-  const handleBatchExportAiPng = async (
-    ids: string[],
-    onProgress: (current: number) => void
-  ) => {
-    const downloadBlob = (blob: Blob, filename: string) => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-
-    let completed = 0;
-    for (const id of ids) {
-      try {
-        const data = await callEdgeFunction<ExportCreativeAiPngResponse>(
-          "export-creative-ai-png",
-          { creativeId: id }
-        );
-
-        if (!data.success || typeof data.imageUrl !== "string") {
-          throw new Error("Invalid export response from server");
-        }
-
-        if (id === creativeId) {
-          setCreative((prev) =>
-            prev ? { ...prev, ai_image_url: data.imageUrl } : null
-          );
-        }
-
-        const filename = `creative-${id.slice(0, 8)}.png`;
-
-        if (typeof data.imagePngBase64 === "string" && data.imagePngBase64.length > 0) {
-          const binary = atob(data.imagePngBase64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i);
-          }
-          downloadBlob(new Blob([bytes], { type: "image/png" }), filename);
-        } else {
-          try {
-            const imgRes = await fetch(data.imageUrl);
-            if (!imgRes.ok) throw new Error(`Download failed: ${imgRes.status}`);
-            const blob = await imgRes.blob();
-            downloadBlob(blob, filename);
-          } catch {
-            window.open(data.imageUrl, "_blank", "noopener,noreferrer");
-          }
-        }
-
-        completed += 1;
-        onProgress(completed);
-      } catch (error: unknown) {
-        const message = sanitizeUserFacingMessage(
-          error instanceof Error ? error.message : "Could not export PNG",
-        );
+  const handleStartExport = useCallback(
+    (ids: string[]) => {
+      if (exportJob?.status === "running") {
         toast({
-          title: `Export failed for post ${id.slice(0, 8)}`,
-          description: message,
-          variant: "destructive",
+          title: "Export in progress",
+          description: "Please wait for the current export to finish.",
         });
+        return;
       }
-    }
 
-    if (completed > 0) {
-      toast({
-        title: "Export complete",
-        description: `${completed} post${completed !== 1 ? "s" : ""} downloaded successfully.`,
+      const creativesById = new Map(
+        (campaignCreatives.length > 0 ? campaignCreatives : creative ? [creative] : []).map(
+          (c) => [c.id, c] as const,
+        ),
+      );
+
+      setExportJob({
+        current: 0,
+        total: ids.length,
+        status: "running",
+        phase: "exporting",
       });
-    }
-  };
+
+      void runCreativeExportJob({
+        ids,
+        creativesById,
+        campaignTitle: campaign?.title,
+        onProgress: (current, total, phase) => {
+          setExportJob((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  current,
+                  total,
+                  phase: phase ?? "exporting",
+                }
+              : null,
+          );
+        },
+        onCreativeExported: (id, imageUrl) => {
+          if (id === creativeId) {
+            setCreative((prev) => (prev ? { ...prev, ai_image_url: imageUrl } : null));
+          }
+        },
+      })
+        .then((result) => {
+          if (result.downloadFilename) {
+            const partialNote =
+              result.failedCount > 0 ? ` (${result.failedCount} failed)` : "";
+            const message =
+              result.successCount === 1
+                ? `Downloaded ${result.downloadFilename}`
+                : `Downloaded ${result.downloadFilename}${partialNote}`;
+            setExportJob({
+              current: ids.length,
+              total: ids.length,
+              status: "success",
+              message,
+            });
+            return;
+          }
+
+          setExportJob({
+            current: ids.length,
+            total: ids.length,
+            status: "error",
+            message: result.errorMessage ?? "Export failed. Please try again.",
+          });
+        })
+        .catch((error: unknown) => {
+          const message =
+            error instanceof Error ? error.message : "Export failed. Please try again.";
+          setExportJob({
+            current: 0,
+            total: ids.length,
+            status: "error",
+            message: sanitizeUserFacingMessage(message),
+          });
+        });
+    },
+    [exportJob?.status, campaignCreatives, creative, campaign?.title, creativeId, toast],
+  );
 
   const handleLogoPositionChange = (position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right') => {
     // Always update local state so overlay logo (public templates) moves as well
@@ -4418,7 +4440,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 }}
               >
                 <ArrowLeft className="h-4 w-4 shrink-0" />
-                <span className="truncate">{isDraft ? "Templates" : "Recipes"}</span>
+                <span className="truncate">{isDraft ? "Templates" : "recipes"}</span>
               </button>
             </div>
             <div className="cep-topbar-center">
@@ -4485,7 +4507,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                 <button
                   type="button"
                   className="cep-btn-export"
-                  onClick={() => setExportDialogOpen(true)}
+                  onClick={() => {
+                    if (exportJob?.status === "running") {
+                      toast({
+                        title: "Export in progress",
+                        description: "Please wait for the current export to finish.",
+                      });
+                      return;
+                    }
+                    setExportDialogOpen(true);
+                  }}
                   disabled={saving || rewriting}
                 >
                   ↓ export
@@ -6191,11 +6222,22 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         </div>
       )}
 
+      <ExportProgressPanel
+        visible={exportJob !== null}
+        current={exportJob?.current ?? 0}
+        total={exportJob?.total ?? 0}
+        status={exportJob?.status ?? "running"}
+        phase={exportJob?.phase}
+        message={exportJob?.message}
+        onDismiss={() => setExportJob(null)}
+      />
+
       <ExportDialog
         open={exportDialogOpen}
         onOpenChange={setExportDialogOpen}
         creatives={campaignCreatives.length > 0 ? campaignCreatives : creative ? [creative] : []}
-        onExport={handleBatchExportAiPng}
+        onStartExport={handleStartExport}
+        exportInProgress={exportJob?.status === "running"}
       />
     </AppLayout>
   );

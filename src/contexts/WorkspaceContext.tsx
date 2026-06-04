@@ -157,6 +157,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const fetchWorkspaces = async () => {
     if (fetchingWorkspacesRef.current) return;
     fetchingWorkspacesRef.current = true;
+    // Always show loading while a real fetch is in-flight so the UI never
+    // flashes "No workspace found" while the workspace is being created.
+    setLoading(true);
     try {
       if (!user) {
         setCurrentWorkspace(null);

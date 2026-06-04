@@ -10538,12 +10538,14 @@ function EditorialSplit({ theme, image, title, subtitle, eyebrow }) {
             {
               "data-field": "headline",
               className: cn(
-                // Studio Minimal: soft luxury 80px
-                theme.id === "studio-minimal" && "text-[80px] font-light leading-tight",
-                // Downtown Muse: bold uppercase 110px
-                theme.id === "downtown-muse" && "text-[110px] font-black leading-[0.82] tracking-[-0.06em] uppercase",
-                // Night Luxe: elegant light 100px
-                theme.id === "night-luxe" && "text-[100px] font-light leading-[0.9] tracking-[-0.04em]"
+                theme.headingProps ? cn("text-[90px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
+                  // Studio Minimal: soft luxury 80px
+                  theme.id === "studio-minimal" && "text-[80px] font-light leading-tight",
+                  // Downtown Muse: bold uppercase 110px
+                  theme.id === "downtown-muse" && "text-[110px] font-black leading-[0.82] tracking-[-0.06em] uppercase",
+                  // Night Luxe: elegant light 100px
+                  theme.id === "night-luxe" && "text-[100px] font-light leading-[0.9] tracking-[-0.04em]"
+                )
               ),
               style: { color: theme.text },
               children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "block", children: line }, i))
@@ -10578,12 +10580,14 @@ function HeroCampaign({ theme, image, title, subtitle, eyebrow }) {
           "data-field": "headline",
           className: cn(
             "text-white mb-6",
-            // Studio Minimal: soft luxury 120px
-            theme.id === "studio-minimal" && "text-[120px] font-light tracking-tight leading-[0.9]",
-            // Downtown Muse: bold caps 150px
-            theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
-            // Night Luxe: elegant 120px
-            theme.id === "night-luxe" && "text-[120px] font-light tracking-[-0.04em] leading-[0.9]"
+            theme.headingProps ? cn("text-[120px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
+              // Studio Minimal: soft luxury 120px
+              theme.id === "studio-minimal" && "text-[120px] font-light tracking-tight leading-[0.9]",
+              // Downtown Muse: bold caps 150px
+              theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
+              // Night Luxe: elegant 120px
+              theme.id === "night-luxe" && "text-[120px] font-light tracking-[-0.04em] leading-[0.9]"
+            )
           ),
           children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "block", children: line }, i))
         }
@@ -10628,7 +10632,7 @@ function MoodboardGrid({ theme, images, title, image, eyebrow }) {
           {
             className: "flex flex-col items-start justify-end p-[32px] rounded-[32px]",
             style: {
-              background: theme.id === "studio-minimal" ? theme.accent : theme.moodboardLabelBg
+              background: theme.moodboardLabelBg
             },
             children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
@@ -10639,9 +10643,7 @@ function MoodboardGrid({ theme, images, title, image, eyebrow }) {
                     "uppercase tracking-[0.18em] text-[26px]",
                     theme.id === "downtown-muse" && "font-bold"
                   ),
-                  style: {
-                    color: theme.id === "studio-minimal" ? theme.text : theme.moodboardLabelText
-                  },
+                  style: { color: theme.moodboardLabelText },
                   children: title ?? "Moodboard Grid"
                 }
               ),
@@ -10666,7 +10668,10 @@ function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }) {
           "div",
           {
             "data-field": "headline",
-            className: "text-[120px] font-light leading-none",
+            className: cn(
+              "text-[120px] leading-none",
+              theme.headingProps ? cn(theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : "font-light"
+            ),
             style: { color: theme.promoTitleColor },
             children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "block", children: line }, i))
           }
@@ -10676,7 +10681,10 @@ function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }) {
           {
             "data-field": "cta",
             type: "button",
-            className: "inline-flex w-fit items-center rounded-full px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
+            className: cn(
+              "inline-flex w-fit items-center px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
+              theme.ctaRadiusClass || "rounded-full"
+            ),
             style: {
               background: theme.ctaBackground,
               color: theme.ctaText
@@ -10735,8 +10743,10 @@ function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }) {
             {
               "data-field": "headline",
               className: cn(
-                theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
-                theme.id === "night-luxe" && "text-[140px] font-light leading-[0.84] tracking-[-0.06em]"
+                theme.headingProps ? cn("text-[140px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
+                  theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
+                  theme.id === "night-luxe" && "text-[140px] font-light leading-[0.84] tracking-[-0.06em]"
+                )
               ),
               style: { color: theme.promoTitleColor },
               children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { children: line }, i))
@@ -10758,9 +10768,12 @@ function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }) {
             "data-field": "cta",
             type: "button",
             className: cn(
-              "inline-flex items-center rounded-full px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
-              theme.id === "downtown-muse" && "font-bold",
-              theme.id === "night-luxe" && "font-normal"
+              "inline-flex items-center px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
+              theme.ctaRadiusClass || "rounded-full",
+              theme.headingProps ? theme.headingProps.weight : cn(
+                theme.id === "downtown-muse" && "font-bold",
+                theme.id === "night-luxe" && "font-normal"
+              )
             ),
             style: {
               background: theme.ctaBackground,
@@ -10788,12 +10801,14 @@ function QuotePost({ theme, image, title, subtitle, eyebrow }) {
             "data-field": "headline",
             className: cn(
               "text-white",
-              // Studio Minimal: soft, clean 110px
-              theme.id === "studio-minimal" && "text-[110px] font-light leading-[0.95] drop-shadow-sm",
-              // Downtown Muse: bold caps 120px
-              theme.id === "downtown-muse" && "text-[120px] font-black leading-[0.85] tracking-[-0.08em] uppercase drop-shadow-2xl",
-              // Night Luxe: elegant 110px
-              theme.id === "night-luxe" && "text-[110px] font-light leading-[0.92] tracking-[-0.04em] drop-shadow-lg"
+              theme.headingProps ? cn("text-[110px] drop-shadow-md", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
+                // Studio Minimal: soft, clean 110px
+                theme.id === "studio-minimal" && "text-[110px] font-light leading-[0.95] drop-shadow-sm",
+                // Downtown Muse: bold caps 120px
+                theme.id === "downtown-muse" && "text-[120px] font-black leading-[0.85] tracking-[-0.08em] uppercase drop-shadow-2xl",
+                // Night Luxe: elegant 110px
+                theme.id === "night-luxe" && "text-[110px] font-light leading-[0.92] tracking-[-0.04em] drop-shadow-lg"
+              )
             ),
             style: { color: theme.quoteForeground },
             children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block", children: line }, i))
@@ -10895,12 +10910,14 @@ function TypographyPost({ theme, image, title, subtitle, eyebrow }) {
           "data-field": "headline",
           className: cn(
             "mb-8",
-            // Studio Minimal: clean, soft 130px
-            theme.id === "studio-minimal" && "text-[130px] font-light tracking-[-0.04em] leading-[0.9]",
-            // Downtown Muse: bold caps 140px
-            theme.id === "downtown-muse" && "text-[140px] font-black tracking-[-0.08em] leading-[0.8] uppercase",
-            // Night Luxe: elegant caps 140px
-            theme.id === "night-luxe" && "text-[140px] font-light tracking-[-0.06em] leading-[0.84]"
+            theme.headingProps ? cn("text-[130px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
+              // Studio Minimal: clean, soft 130px
+              theme.id === "studio-minimal" && "text-[130px] font-light tracking-[-0.04em] leading-[0.9]",
+              // Downtown Muse: bold caps 140px
+              theme.id === "downtown-muse" && "text-[140px] font-black tracking-[-0.08em] leading-[0.8] uppercase",
+              // Night Luxe: elegant caps 140px
+              theme.id === "night-luxe" && "text-[140px] font-light tracking-[-0.06em] leading-[0.84]"
+            )
           ),
           style: { color: theme.text },
           children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "block", children: line }, i))
@@ -11069,6 +11086,77 @@ var THEME_MAP = {
   "downtown-muse": downtownMuse,
   "night-luxe": nightLuxe
 };
+function hexLuminance(hex) {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return 0.5;
+  const r2 = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  return 0.2126 * toLinear(r2) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+var HEADING_STYLE_PROPS = {
+  "light-editorial": { weight: "font-light", tracking: "tracking-tight", transform: "", leading: "leading-[0.9]" },
+  "bold-uppercase": { weight: "font-black", tracking: "tracking-[-0.08em]", transform: "uppercase", leading: "leading-[0.85]" },
+  "modern-medium": { weight: "font-medium", tracking: "tracking-[-0.03em]", transform: "", leading: "leading-[0.92]" },
+  "serif-elegant": { weight: "font-light", tracking: "tracking-[-0.02em]", transform: "", leading: "leading-[0.92]" },
+  "heavy-condensed": { weight: "font-bold", tracking: "tracking-[-0.06em]", transform: "uppercase", leading: "leading-[0.85]" }
+};
+function applyBrandOverrides(base, overrides) {
+  if (!overrides) return base;
+  if (!Object.values(overrides).some((v) => v !== void 0)) return base;
+  const theme = { ...base };
+  if (overrides.backgroundColor) theme.background = overrides.backgroundColor;
+  if (overrides.textColor) theme.text = overrides.textColor;
+  if (overrides.mutedTextColor) theme.mutedText = overrides.mutedTextColor;
+  if (overrides.surfaceColor) {
+    theme.surface = overrides.surfaceColor;
+    theme.splitTextPanelBg = overrides.surfaceColor;
+    theme.promoCardBackground = overrides.surfaceColor;
+  }
+  if (overrides.borderColor) theme.border = overrides.borderColor;
+  const accent = overrides.accentColor || overrides.primaryColor;
+  if (accent) {
+    const isLight = hexLuminance(accent) > 0.45;
+    theme.accent = accent;
+    theme.ctaBackground = accent;
+    theme.ctaText = isLight ? "#0a0a0a" : "#ffffff";
+    theme.promoTitleColor = accent;
+    theme.moodboardLabelBg = accent;
+    theme.moodboardLabelText = isLight ? "#0a0a0a" : "#ffffff";
+    if (theme.heroBadge) {
+      theme.heroBadge = {
+        ...theme.heroBadge,
+        className: theme.heroBadge.className?.replace(/bg-\[#[0-9a-fA-F]+\]/, `bg-[${accent}]`).replace(/bg-\[\w+\]/, `bg-[${accent}]`) ?? theme.heroBadge.className
+      };
+    }
+  }
+  if (overrides.heroOverlay) theme.heroOverlay = overrides.heroOverlay;
+  if (overrides.promoVariant) theme.promoVariant = overrides.promoVariant;
+  if (overrides.ctaRadiusClass) theme.ctaRadiusClass = overrides.ctaRadiusClass;
+  if (overrides.radiusCard) {
+    theme.radiusCard = overrides.radiusCard;
+    const outerPx = parseFloat(overrides.radiusCard);
+    if (!isNaN(outerPx)) {
+      theme.radiusInner = `${Math.max(0, outerPx - 8)}px`;
+    }
+  }
+  if (overrides.innerSpacing !== void 0) {
+    theme.spacing = { ...theme.spacing, inner: overrides.innerSpacing };
+  }
+  if (overrides.imageBrightness !== void 0 || overrides.imageContrast !== void 0 || overrides.imageSaturation !== void 0) {
+    theme.image = {
+      brightness: overrides.imageBrightness ?? base.image.brightness,
+      contrast: overrides.imageContrast ?? base.image.contrast,
+      saturation: overrides.imageSaturation ?? base.image.saturation,
+      blur: base.image.blur
+    };
+  }
+  if (overrides.headingStyle) {
+    theme.headingProps = HEADING_STYLE_PROPS[overrides.headingStyle];
+  }
+  return theme;
+}
 function toggledVisibilityCss(f) {
   const lines = [];
   if (f.showHeader === false) {
@@ -11142,8 +11230,37 @@ function renderLayoutInner(theme, layout, props) {
       return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(HeroCampaign, { ...props });
   }
 }
+var SYSTEM_FONTS = /* @__PURE__ */ new Set([
+  "inter",
+  "system-ui",
+  "sans-serif",
+  "serif",
+  "monospace",
+  "helvetica",
+  "helvetica neue",
+  "arial",
+  "georgia",
+  "times new roman",
+  "trebuchet ms",
+  "verdana",
+  "courier new",
+  "impact"
+]);
+function buildFontLinks(brandFontFamily) {
+  const base = `
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=block" />`;
+  if (!brandFontFamily) return base;
+  const normalized = brandFontFamily.trim().toLowerCase();
+  if (SYSTEM_FONTS.has(normalized) || normalized === "inter") return base;
+  const encoded = encodeURIComponent(brandFontFamily.trim()).replace(/%20/g, "+");
+  return `${base}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${encoded}:wght@300;400;500;600;700;900&display=block" />`;
+}
 function renderToggledDocument(input) {
-  const theme = THEME_MAP[input.themeId];
+  const baseTheme = THEME_MAP[input.themeId];
+  const theme = applyBrandOverrides(baseTheme, input.brandOverrides);
   const props = fieldsToTemplateProps(theme, input.fields);
   const businessName = input.businessName?.trim() || "Brand";
   const inner = renderLayoutInner(theme, input.layoutId, props);
@@ -11155,14 +11272,12 @@ function renderToggledDocument(input) {
   const cardMarkup = (0, import_server.renderToStaticMarkup)(
     /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { "data-toggled-layout": input.layoutId, "data-toggled-theme": input.themeId, "data-toggled-ssr": "1", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TemplateFrame, { theme, variant: "export", exportOverlay: chrome, exportSize, children: inner }) })
   );
-  const bundledCss = input.bundledCss ?? (true ? '*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.bottom-0{bottom:0}.bottom-6{bottom:1.5rem}.left-\\[64px\\]{left:64px}.right-0{right:0}.right-6{right:1.5rem}.top-0{top:0}.top-6{top:1.5rem}.top-\\[64px\\]{top:64px}.z-10{z-index:10}.z-20{z-index:20}.z-30{z-index:30}.z-\\[1\\]{z-index:1}.mb-4{margin-bottom:1rem}.mb-6{margin-bottom:1.5rem}.mb-8{margin-bottom:2rem}.mt-6{margin-top:1.5rem}.block{display:block}.inline{display:inline}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.aspect-\\[4\\/5\\]{aspect-ratio:4/5}.h-\\[24px\\]{height:24px}.h-\\[58\\%\\]{height:58%}.h-full{height:100%}.min-h-0{min-height:0}.w-\\[24px\\]{width:24px}.w-\\[34\\%\\]{width:34%}.w-fit{width:-moz-fit-content;width:fit-content}.w-full{width:100%}.max-w-\\[200px\\]{max-width:200px}.max-w-\\[420px\\]{max-width:420px}.max-w-\\[500px\\]{max-width:500px}.max-w-\\[72\\%\\]{max-width:72%}.max-w-\\[78\\%\\]{max-width:78%}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-\\[55fr_45fr\\]{grid-template-columns:55fr 45fr}.grid-rows-2{grid-template-rows:repeat(2,minmax(0,1fr))}.flex-col{flex-direction:column}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-10{gap:2.5rem}.gap-2{gap:.5rem}.gap-6{gap:1.5rem}.gap-\\[24px\\]{gap:24px}.overflow-hidden{overflow:hidden}.rounded{border-radius:.25rem}.rounded-\\[32px\\]{border-radius:32px}.rounded-full{border-radius:9999px}.border{border-width:1px}.border-2{border-width:2px}.border-black{--tw-border-opacity:1;border-color:rgb(0 0 0/var(--tw-border-opacity,1))}.bg-\\[\\#FF4FA2\\]{--tw-bg-opacity:1;background-color:rgb(255 79 162/var(--tw-bg-opacity,1))}.bg-neutral-200{--tw-bg-opacity:1;background-color:rgb(229 229 229/var(--tw-bg-opacity,1))}.object-cover{-o-object-fit:cover;object-fit:cover}.p-\\[24px\\]{padding:24px}.p-\\[32px\\]{padding:32px}.p-\\[64px\\]{padding:64px}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-\\[20px\\]{padding-left:20px;padding-right:20px}.px-\\[24px\\]{padding-left:24px;padding-right:24px}.px-\\[40px\\]{padding-left:40px;padding-right:40px}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-\\[10px\\]{padding-top:10px;padding-bottom:10px}.py-\\[12px\\]{padding-top:12px;padding-bottom:12px}.py-\\[24px\\]{padding-top:24px;padding-bottom:24px}.pb-\\[380px\\]{padding-bottom:380px}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-\\[100px\\]{font-size:100px}.text-\\[10px\\]{font-size:10px}.text-\\[110px\\]{font-size:110px}.text-\\[120px\\]{font-size:120px}.text-\\[130px\\]{font-size:130px}.text-\\[140px\\]{font-size:140px}.text-\\[150px\\]{font-size:150px}.text-\\[18px\\]{font-size:18px}.text-\\[22px\\]{font-size:22px}.text-\\[26px\\]{font-size:26px}.text-\\[36px\\]{font-size:36px}.text-\\[80px\\]{font-size:80px}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-light{font-weight:300}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-\\[0\\.82\\]{line-height:.82}.leading-\\[0\\.84\\]{line-height:.84}.leading-\\[0\\.85\\]{line-height:.85}.leading-\\[0\\.8\\]{line-height:.8}.leading-\\[0\\.92\\]{line-height:.92}.leading-\\[0\\.95\\]{line-height:.95}.leading-\\[0\\.9\\]{line-height:.9}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.tracking-\\[-0\\.04em\\]{letter-spacing:-.04em}.tracking-\\[-0\\.05em\\]{letter-spacing:-.05em}.tracking-\\[-0\\.06em\\]{letter-spacing:-.06em}.tracking-\\[-0\\.08em\\]{letter-spacing:-.08em}.tracking-\\[0\\.18em\\]{letter-spacing:.18em}.tracking-\\[0\\.22em\\]{letter-spacing:.22em}.tracking-\\[0\\.24em\\]{letter-spacing:.24em}.tracking-\\[0\\.28em\\]{letter-spacing:.28em}.tracking-\\[0\\.2em\\]{letter-spacing:.2em}.tracking-tight{letter-spacing:-.025em}.text-neutral-500{--tw-text-opacity:1;color:rgb(115 115 115/var(--tw-text-opacity,1))}.text-neutral-600{--tw-text-opacity:1;color:rgb(82 82 82/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-white\\/60{color:hsla(0,0%,100%,.6)}.text-white\\/70{color:hsla(0,0%,100%,.7)}.text-white\\/75{color:hsla(0,0%,100%,.75)}.text-white\\/80{color:hsla(0,0%,100%,.8)}.opacity-\\[0\\.06\\]{opacity:.06}.shadow-2xl{--tw-shadow:var(--shadow-2xl);--tw-shadow-colored:var(--shadow-2xl);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.blur{--tw-blur:blur(8px)}.blur,.drop-shadow-2xl{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-2xl{--tw-drop-shadow:drop-shadow(0 25px 25px rgba(0,0,0,.15))}.drop-shadow-lg{--tw-drop-shadow:drop-shadow(0 10px 8px rgba(0,0,0,.04)) drop-shadow(0 4px 3px rgba(0,0,0,.1))}.drop-shadow-lg,.drop-shadow-sm{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-sm{--tw-drop-shadow:drop-shadow(0 1px 1px rgba(0,0,0,.05))}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}@keyframes enter{0%{opacity:var(--tw-enter-opacity,1);transform:translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0) scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1)) rotate(var(--tw-enter-rotate,0))}}@keyframes exit{to{opacity:var(--tw-exit-opacity,1);transform:translate3d(var(--tw-exit-translate-x,0),var(--tw-exit-translate-y,0),0) scale3d(var(--tw-exit-scale,1),var(--tw-exit-scale,1),var(--tw-exit-scale,1)) rotate(var(--tw-exit-rotate,0))}}@media (min-width:640px){.sm\\:max-w-\\[480px\\]{max-width:480px}.sm\\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\\:text-5xl{font-size:3rem;line-height:1}.sm\\:text-base{font-size:1rem;line-height:1.5rem}}@media (min-width:768px){.md\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.md\\:text-5xl{font-size:3rem;line-height:1}.md\\:text-6xl{font-size:3.75rem;line-height:1}}' : "");
+  const bundledCss = input.bundledCss ?? (true ? '*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.bottom-0{bottom:0}.bottom-6{bottom:1.5rem}.left-\\[64px\\]{left:64px}.right-0{right:0}.right-6{right:1.5rem}.top-0{top:0}.top-6{top:1.5rem}.top-\\[64px\\]{top:64px}.z-10{z-index:10}.z-20{z-index:20}.z-30{z-index:30}.z-\\[1\\]{z-index:1}.mb-4{margin-bottom:1rem}.mb-6{margin-bottom:1.5rem}.mb-8{margin-bottom:2rem}.mt-6{margin-top:1.5rem}.block{display:block}.inline{display:inline}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.aspect-\\[4\\/5\\]{aspect-ratio:4/5}.h-\\[24px\\]{height:24px}.h-\\[58\\%\\]{height:58%}.h-full{height:100%}.min-h-0{min-height:0}.w-\\[24px\\]{width:24px}.w-\\[34\\%\\]{width:34%}.w-fit{width:-moz-fit-content;width:fit-content}.w-full{width:100%}.max-w-\\[200px\\]{max-width:200px}.max-w-\\[420px\\]{max-width:420px}.max-w-\\[500px\\]{max-width:500px}.max-w-\\[72\\%\\]{max-width:72%}.max-w-\\[78\\%\\]{max-width:78%}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-\\[55fr_45fr\\]{grid-template-columns:55fr 45fr}.grid-rows-2{grid-template-rows:repeat(2,minmax(0,1fr))}.flex-col{flex-direction:column}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-10{gap:2.5rem}.gap-2{gap:.5rem}.gap-6{gap:1.5rem}.gap-\\[24px\\]{gap:24px}.overflow-hidden{overflow:hidden}.rounded{border-radius:.25rem}.rounded-\\[32px\\]{border-radius:32px}.rounded-full{border-radius:9999px}.border{border-width:1px}.border-2{border-width:2px}.border-black{--tw-border-opacity:1;border-color:rgb(0 0 0/var(--tw-border-opacity,1))}.bg-\\[\\#FF4FA2\\]{--tw-bg-opacity:1;background-color:rgb(255 79 162/var(--tw-bg-opacity,1))}.bg-neutral-200{--tw-bg-opacity:1;background-color:rgb(229 229 229/var(--tw-bg-opacity,1))}.object-cover{-o-object-fit:cover;object-fit:cover}.p-\\[24px\\]{padding:24px}.p-\\[32px\\]{padding:32px}.p-\\[64px\\]{padding:64px}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-\\[20px\\]{padding-left:20px;padding-right:20px}.px-\\[24px\\]{padding-left:24px;padding-right:24px}.px-\\[40px\\]{padding-left:40px;padding-right:40px}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-\\[10px\\]{padding-top:10px;padding-bottom:10px}.py-\\[12px\\]{padding-top:12px;padding-bottom:12px}.py-\\[24px\\]{padding-top:24px;padding-bottom:24px}.pb-\\[380px\\]{padding-bottom:380px}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-\\[100px\\]{font-size:100px}.text-\\[10px\\]{font-size:10px}.text-\\[110px\\]{font-size:110px}.text-\\[120px\\]{font-size:120px}.text-\\[130px\\]{font-size:130px}.text-\\[140px\\]{font-size:140px}.text-\\[150px\\]{font-size:150px}.text-\\[18px\\]{font-size:18px}.text-\\[22px\\]{font-size:22px}.text-\\[26px\\]{font-size:26px}.text-\\[36px\\]{font-size:36px}.text-\\[80px\\]{font-size:80px}.text-\\[90px\\]{font-size:90px}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-light{font-weight:300}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-\\[0\\.82\\]{line-height:.82}.leading-\\[0\\.84\\]{line-height:.84}.leading-\\[0\\.85\\]{line-height:.85}.leading-\\[0\\.8\\]{line-height:.8}.leading-\\[0\\.92\\]{line-height:.92}.leading-\\[0\\.95\\]{line-height:.95}.leading-\\[0\\.9\\]{line-height:.9}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.tracking-\\[-0\\.02em\\]{letter-spacing:-.02em}.tracking-\\[-0\\.03em\\]{letter-spacing:-.03em}.tracking-\\[-0\\.04em\\]{letter-spacing:-.04em}.tracking-\\[-0\\.05em\\]{letter-spacing:-.05em}.tracking-\\[-0\\.06em\\]{letter-spacing:-.06em}.tracking-\\[-0\\.08em\\]{letter-spacing:-.08em}.tracking-\\[0\\.18em\\]{letter-spacing:.18em}.tracking-\\[0\\.22em\\]{letter-spacing:.22em}.tracking-\\[0\\.24em\\]{letter-spacing:.24em}.tracking-\\[0\\.28em\\]{letter-spacing:.28em}.tracking-\\[0\\.2em\\]{letter-spacing:.2em}.tracking-tight{letter-spacing:-.025em}.text-neutral-500{--tw-text-opacity:1;color:rgb(115 115 115/var(--tw-text-opacity,1))}.text-neutral-600{--tw-text-opacity:1;color:rgb(82 82 82/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-white\\/60{color:hsla(0,0%,100%,.6)}.text-white\\/70{color:hsla(0,0%,100%,.7)}.text-white\\/75{color:hsla(0,0%,100%,.75)}.text-white\\/80{color:hsla(0,0%,100%,.8)}.opacity-\\[0\\.06\\]{opacity:.06}.shadow-2xl{--tw-shadow:var(--shadow-2xl);--tw-shadow-colored:var(--shadow-2xl);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.blur{--tw-blur:blur(8px)}.blur,.drop-shadow-2xl{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-2xl{--tw-drop-shadow:drop-shadow(0 25px 25px rgba(0,0,0,.15))}.drop-shadow-lg{--tw-drop-shadow:drop-shadow(0 10px 8px rgba(0,0,0,.04)) drop-shadow(0 4px 3px rgba(0,0,0,.1))}.drop-shadow-lg,.drop-shadow-md{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-md{--tw-drop-shadow:drop-shadow(0 4px 3px rgba(0,0,0,.07)) drop-shadow(0 2px 2px rgba(0,0,0,.06))}.drop-shadow-sm{--tw-drop-shadow:drop-shadow(0 1px 1px rgba(0,0,0,.05))}.drop-shadow-sm,.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}@keyframes enter{0%{opacity:var(--tw-enter-opacity,1);transform:translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0) scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1)) rotate(var(--tw-enter-rotate,0))}}@keyframes exit{to{opacity:var(--tw-exit-opacity,1);transform:translate3d(var(--tw-exit-translate-x,0),var(--tw-exit-translate-y,0),0) scale3d(var(--tw-exit-scale,1),var(--tw-exit-scale,1),var(--tw-exit-scale,1)) rotate(var(--tw-exit-rotate,0))}}@media (min-width:640px){.sm\\:max-w-\\[480px\\]{max-width:480px}.sm\\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\\:text-5xl{font-size:3rem;line-height:1}.sm\\:text-base{font-size:1rem;line-height:1.5rem}}@media (min-width:768px){.md\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.md\\:text-5xl{font-size:3rem;line-height:1}.md\\:text-6xl{font-size:3.75rem;line-height:1}}' : "");
   const vis = toggledVisibilityCss(input.fields);
   const formatCss = toggledFormatAdaptationCss(exportSize.width, exportSize.height, input.layoutId);
-  const fontLinks = `
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=block" />
-  `;
+  const brandFontFamily = input.brandOverrides?.fontFamily?.trim() || void 0;
+  const fontLinks = buildFontLinks(brandFontFamily);
+  const primaryFontCss = brandFontFamily ? `body { font-family: "${brandFontFamily}", "Inter", system-ui, -apple-system, sans-serif; }` : `body { font-family: "Inter", system-ui, -apple-system, sans-serif; }`;
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -11172,7 +11287,7 @@ function renderToggledDocument(input) {
   ${fontLinks}
   <style>
     html, body { margin: 0; padding: 0; }
-    body { font-family: "Inter", system-ui, -apple-system, sans-serif; }
+    ${primaryFontCss}
     ${bundledCss}
     ${vis}
     ${formatCss}
@@ -11197,7 +11312,8 @@ function renderToggledCreativeDbRow(record) {
     fields,
     businessName: name,
     width,
-    height
+    height,
+    brandOverrides: record.brandOverrides
   });
 }
 export {

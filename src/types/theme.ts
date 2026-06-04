@@ -107,6 +107,17 @@ export type Theme = {
   /** Small caption under quote */
   quoteSubtitleForeground: string;
   cornerImageBorder: string;
+  /**
+   * When present, templates use these resolved Tailwind heading properties
+   * instead of branching on theme.id. Set by applyBrandOverrides when
+   * a generated theme specifies a headingStyle token.
+   */
+  headingProps?: {
+    weight: string;
+    tracking: string;
+    transform: string;
+    leading: string;
+  };
 };
 
 export type TemplateContentProps = {

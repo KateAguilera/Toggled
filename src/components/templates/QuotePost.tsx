@@ -20,12 +20,16 @@ export function QuotePost({ theme, image, title, subtitle, eyebrow }: TemplateCo
               data-field="headline"
               className={cn(
                 "text-white",
-                // Studio Minimal: soft, clean 110px
-                theme.id === "studio-minimal" && "text-[110px] font-light leading-[0.95] drop-shadow-sm",
-                // Downtown Muse: bold caps 120px
-                theme.id === "downtown-muse" && "text-[120px] font-black leading-[0.85] tracking-[-0.08em] uppercase drop-shadow-2xl",
-                // Night Luxe: elegant 110px
-                theme.id === "night-luxe" && "text-[110px] font-light leading-[0.92] tracking-[-0.04em] drop-shadow-lg"
+                theme.headingProps
+                  ? cn("text-[110px] drop-shadow-md", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
+                  : cn(
+                      // Studio Minimal: soft, clean 110px
+                      theme.id === "studio-minimal" && "text-[110px] font-light leading-[0.95] drop-shadow-sm",
+                      // Downtown Muse: bold caps 120px
+                      theme.id === "downtown-muse" && "text-[120px] font-black leading-[0.85] tracking-[-0.08em] uppercase drop-shadow-2xl",
+                      // Night Luxe: elegant 110px
+                      theme.id === "night-luxe" && "text-[110px] font-light leading-[0.92] tracking-[-0.04em] drop-shadow-lg",
+                    ),
               )}
               style={{ color: theme.quoteForeground }}
             >

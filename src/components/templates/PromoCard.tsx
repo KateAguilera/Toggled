@@ -22,7 +22,12 @@ export function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }:
           {title ? (
             <div
               data-field="headline"
-              className="text-[120px] font-light leading-none"
+              className={cn(
+                "text-[120px] leading-none",
+                theme.headingProps
+                  ? cn(theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
+                  : "font-light",
+              )}
               style={{ color: theme.promoTitleColor }}
             >
               {title.split("\n").map((line, i) => (
@@ -36,7 +41,10 @@ export function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }:
             <button
               data-field="cta"
               type="button"
-              className="inline-flex w-fit items-center rounded-full px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]"
+              className={cn(
+                "inline-flex w-fit items-center px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
+                theme.ctaRadiusClass || "rounded-full",
+              )}
               style={{
                 background: theme.ctaBackground,
                 color: theme.ctaText,
@@ -102,8 +110,12 @@ export function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }:
           <div
             data-field="headline"
             className={cn(
-              theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
-              theme.id === "night-luxe" && "text-[140px] font-light leading-[0.84] tracking-[-0.06em]",
+              theme.headingProps
+                ? cn("text-[140px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
+                : cn(
+                    theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
+                    theme.id === "night-luxe" && "text-[140px] font-light leading-[0.84] tracking-[-0.06em]",
+                  ),
             )}
             style={{ color: theme.promoTitleColor }}
           >
@@ -129,9 +141,14 @@ export function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }:
             data-field="cta"
             type="button"
             className={cn(
-              "inline-flex items-center rounded-full px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
-              theme.id === "downtown-muse" && "font-bold",
-              theme.id === "night-luxe" && "font-normal",
+              "inline-flex items-center px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
+              theme.ctaRadiusClass || "rounded-full",
+              theme.headingProps
+                ? theme.headingProps.weight
+                : cn(
+                    theme.id === "downtown-muse" && "font-bold",
+                    theme.id === "night-luxe" && "font-normal",
+                  ),
             )}
             style={{
               background: theme.ctaBackground,

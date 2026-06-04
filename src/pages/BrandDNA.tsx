@@ -35,6 +35,46 @@ const BRAND_VALUE_OPTIONS = [
   "Continuous Learning",
 ] as const;
 
+const GOOGLE_FONTS = [
+  // Sans-serif
+  "Inter",
+  "DM Sans",
+  "Plus Jakarta Sans",
+  "Outfit",
+  "Nunito",
+  "Lato",
+  "Raleway",
+  "Poppins",
+  "Montserrat",
+  "Open Sans",
+  "Source Sans 3",
+  "Jost",
+  "Mulish",
+  "Urbanist",
+  "Barlow",
+  "Work Sans",
+  // Serif
+  "Cormorant Garamond",
+  "Playfair Display",
+  "Libre Baskerville",
+  "Lora",
+  "EB Garamond",
+  "DM Serif Display",
+  "Fraunces",
+  "Spectral",
+  "Bodoni Moda",
+  // Display / editorial
+  "Bebas Neue",
+  "Anton",
+  "Oswald",
+  "Space Grotesk",
+  "Syne",
+  "Clash Display",
+  // Mono
+  "JetBrains Mono",
+  "Space Mono",
+] as const;
+
 function parseImageTagsV2Client(raw: unknown): string[][] | null {
   if (!Array.isArray(raw)) return null;
   const out: string[][] = [];
@@ -650,6 +690,27 @@ export default function BrandDNA() {
       await loadExistingData();
       showSavedToast();
       toast({ title: "Saved", description: "Brand DNA updated." });
+
+      // Fire-and-forget: regenerate the brand theme cache in the background.
+      // No await — the user is not blocked while AI generation runs (~5s).
+      void supabase.functions
+        .invoke("generate-brand-theme", {
+          body: { workspaceId: currentWorkspace.id },
+        })
+        .then(({ error }) => {
+          if (error) {
+            toast({
+              title: "Theme generation failed",
+              description: "Your brand settings were saved, but the visual theme couldn't be refreshed. Try saving again.",
+              variant: "destructive",
+            });
+          } else {
+            toast({
+              title: "Visual theme updated",
+              description: "Your brand colours and font have been applied to the template engine.",
+            });
+          }
+        });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : "Failed to save Brand DNA";
       toast({ title: "Error", description: message, variant: "destructive" });
@@ -911,7 +972,7 @@ export default function BrandDNA() {
                           <div className="bdp-font-preview" style={{ fontFamily: fontPreference || "DM Sans" }}>
                             Aa
                           </div>
-                          <input
+                          <select
                             className="bdp-field-input text-center"
                             value={fontPreference}
                             onChange={(e) => {
@@ -923,15 +984,19 @@ export default function BrandDNA() {
                                 return n;
                               });
                             }}
-                            placeholder="Primary font"
-                          />
+                          >
+                            <option value="">— choose —</option>
+                            {GOOGLE_FONTS.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
                           <div className="bdp-font-name">primary</div>
                         </div>
                         <div className="bdp-font-item">
                           <div className="bdp-font-preview" style={{ fontFamily: fonts[1] || "DM Sans", fontWeight: 300 }}>
                             Aa
                           </div>
-                          <input
+                          <select
                             className="bdp-field-input text-center"
                             value={fonts[1] ?? ""}
                             onChange={(e) =>
@@ -941,8 +1006,12 @@ export default function BrandDNA() {
                                 return n;
                               })
                             }
-                            placeholder="Secondary"
-                          />
+                          >
+                            <option value="">— none —</option>
+                            {GOOGLE_FONTS.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
                           <div className="bdp-font-name">secondary</div>
                         </div>
                       </div>

@@ -41,12 +41,16 @@ export function TypographyPost({ theme, image, title, subtitle, eyebrow }: Templ
                 data-field="headline"
                 className={cn(
                   "mb-8",
-                  // Studio Minimal: clean, soft 130px
-                  theme.id === "studio-minimal" && "text-[130px] font-light tracking-[-0.04em] leading-[0.9]",
-                  // Downtown Muse: bold caps 140px
-                  theme.id === "downtown-muse" && "text-[140px] font-black tracking-[-0.08em] leading-[0.8] uppercase",
-                  // Night Luxe: elegant caps 140px
-                  theme.id === "night-luxe" && "text-[140px] font-light tracking-[-0.06em] leading-[0.84]"
+                  theme.headingProps
+                    ? cn("text-[130px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
+                    : cn(
+                        // Studio Minimal: clean, soft 130px
+                        theme.id === "studio-minimal" && "text-[130px] font-light tracking-[-0.04em] leading-[0.9]",
+                        // Downtown Muse: bold caps 140px
+                        theme.id === "downtown-muse" && "text-[140px] font-black tracking-[-0.08em] leading-[0.8] uppercase",
+                        // Night Luxe: elegant caps 140px
+                        theme.id === "night-luxe" && "text-[140px] font-light tracking-[-0.06em] leading-[0.84]",
+                      ),
                 )}
                 style={{ color: theme.text }}
               >

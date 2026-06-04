@@ -30,12 +30,16 @@ export function HeroCampaign({ theme, image, title, subtitle, eyebrow }: Templat
               data-field="headline"
               className={cn(
                 "text-white mb-6",
-                // Studio Minimal: soft luxury 120px
-                theme.id === "studio-minimal" && "text-[120px] font-light tracking-tight leading-[0.9]",
-                // Downtown Muse: bold caps 150px
-                theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
-                // Night Luxe: elegant 120px
-                theme.id === "night-luxe" && "text-[120px] font-light tracking-[-0.04em] leading-[0.9]"
+                theme.headingProps
+                  ? cn("text-[120px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
+                  : cn(
+                      // Studio Minimal: soft luxury 120px
+                      theme.id === "studio-minimal" && "text-[120px] font-light tracking-tight leading-[0.9]",
+                      // Downtown Muse: bold caps 150px
+                      theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
+                      // Night Luxe: elegant 120px
+                      theme.id === "night-luxe" && "text-[120px] font-light tracking-[-0.04em] leading-[0.9]",
+                    ),
               )}
             >
               {title.split("\n").map((line, i) => (

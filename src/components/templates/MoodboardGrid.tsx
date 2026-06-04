@@ -38,7 +38,7 @@ export function MoodboardGrid({ theme, images, title, image, eyebrow }: Template
       <div
         className="flex flex-col items-start justify-end p-[32px] rounded-[32px]"
         style={{
-          background: theme.id === "studio-minimal" ? theme.accent : theme.moodboardLabelBg,
+          background: theme.moodboardLabelBg,
         }}
       >
         <div
@@ -47,9 +47,7 @@ export function MoodboardGrid({ theme, images, title, image, eyebrow }: Template
             "uppercase tracking-[0.18em] text-[26px]",
             theme.id === "downtown-muse" && "font-bold"
           )}
-          style={{ 
-            color: theme.id === "studio-minimal" ? theme.text : theme.moodboardLabelText 
-          }}
+          style={{ color: theme.moodboardLabelText }}
         >
           {title ?? "Moodboard Grid"}
         </div>

@@ -18,6 +18,7 @@ import {
 import {
   renderToggledDocument,
   toggledCampaignSlotsToFields,
+  generatedThemeToBrandOverrides,
 } from '../_dist/toggled-ssr.mjs';
 import { renderPostV1 } from '../_shared/post-v1/PostRenderer.ts';
 import {
@@ -1353,6 +1354,7 @@ Deno.serve(async (req) => {
 
     let photoUrls: string[] = [];
     let styleReferenceUrls: string[] = [];
+    let cachedBrandOverrides: Record<string, unknown> | null = null;
     const brandName = brandProfile.name ?? 'Brand';
     const logoUrl = brandProfile.logo_url ?? null;
     const instagramHandle = brandProfile.instagram_handle ?? '';
@@ -1364,10 +1366,11 @@ Deno.serve(async (req) => {
         image_tags: string[] | null;
         image_tags_v2: Json | null;
         style_reference_active_urls: string[] | null;
+        style_profile_cache: unknown | null;
       } | null = null;
       const withActive = await supabaseAuth
         .from('brand_assets')
-        .select('images, image_tags, image_tags_v2, style_reference_active_urls')
+        .select('images, image_tags, image_tags_v2, style_reference_active_urls, style_profile_cache')
         .eq('workspace_id', workspaceId)
         .maybeSingle();
       if (withActive.error && withActive.error.message.toLowerCase().includes('style_reference_active_urls')) {
@@ -1386,6 +1389,7 @@ Deno.serve(async (req) => {
             image_tags: Array.isArray(fallback.data.image_tags) ? fallback.data.image_tags : null,
             image_tags_v2: (fallback.data as { image_tags_v2?: Json }).image_tags_v2 ?? null,
             style_reference_active_urls: null,
+            style_profile_cache: null,
           }
           : null;
       } else if (withActive.error) {
@@ -1399,9 +1403,37 @@ Deno.serve(async (req) => {
             style_reference_active_urls: Array.isArray(withActive.data.style_reference_active_urls)
               ? withActive.data.style_reference_active_urls
               : null,
+            style_profile_cache: (withActive.data as { style_profile_cache?: unknown }).style_profile_cache ?? null,
           }
           : null;
       }
+      // Convert cached generated theme → BrandOverrides for Toggled renderer
+      const rawCache = brandAssets?.style_profile_cache;
+      if (rawCache && typeof rawCache === 'object' && !Array.isArray(rawCache)) {
+        const c = rawCache as Record<string, unknown>;
+        if (typeof c.accentColor === 'string' && c.accentColor.startsWith('#')) {
+          cachedBrandOverrides = {
+            primaryColor: c.accentColor,
+            fontFamily: typeof c.fontFamily === 'string' ? c.fontFamily : undefined,
+            backgroundColor: c.backgroundColor,
+            textColor: c.textColor,
+            mutedTextColor: c.mutedTextColor,
+            accentColor: c.accentColor,
+            surfaceColor: c.surfaceColor,
+            borderColor: c.borderColor,
+            heroOverlay: c.heroOverlay,
+            promoVariant: c.promoVariant,
+            ctaRadiusClass: c.ctaRadiusClass,
+            radiusCard: c.radiusCard,
+            innerSpacing: c.innerSpacing,
+            headingStyle: c.headingStyle,
+            imageBrightness: c.imageBrightness,
+            imageContrast: c.imageContrast,
+            imageSaturation: c.imageSaturation,
+          };
+        }
+      }
+
       const images = brandAssets?.images;
       const imageTags = brandAssets?.image_tags;
       const imageTagsV2Raw = brandAssets?.image_tags_v2 ?? null;
@@ -1555,11 +1587,24 @@ Deno.serve(async (req) => {
       );
       const workspaceThemeOverride = layoutFamilyToToggledThemeId(brandSettingsLayoutFamily);
       const effectiveTheme = (workspaceThemeOverride as typeof toggledSpec.theme) ?? toggledSpec.theme;
+      // Use full generated theme cache if available; fall back to Phase 1 simple overrides.
+      // Always merge fontFamily from brand_settings if the cache was generated before a font was set.
+      const toggledBrandOverrides = cachedBrandOverrides
+        ? {
+            ...cachedBrandOverrides,
+            fontFamily: (cachedBrandOverrides.fontFamily as string | undefined) ?? (fontFamily || undefined),
+          }
+        : {
+            primaryColor: primaryColor || undefined,
+            secondaryColor: secondaryColor || undefined,
+            fontFamily: fontFamily || undefined,
+          };
       const toggledHtml = renderToggledDocument({
         layoutId: toggledSpec.layout,
         themeId: effectiveTheme,
         fields,
         businessName: brandName,
+        brandOverrides: toggledBrandOverrides,
       });
       return new Response(
         JSON.stringify({

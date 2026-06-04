@@ -42,12 +42,16 @@ export function EditorialSplit({ theme, image, title, subtitle, eyebrow }: Templ
           <h2 
             data-field="headline" 
             className={cn(
-              // Studio Minimal: soft luxury 80px
-              theme.id === "studio-minimal" && "text-[80px] font-light leading-tight",
-              // Downtown Muse: bold uppercase 110px
-              theme.id === "downtown-muse" && "text-[110px] font-black leading-[0.82] tracking-[-0.06em] uppercase",
-              // Night Luxe: elegant light 100px
-              theme.id === "night-luxe" && "text-[100px] font-light leading-[0.9] tracking-[-0.04em]"
+              theme.headingProps
+                ? cn("text-[90px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
+                : cn(
+                    // Studio Minimal: soft luxury 80px
+                    theme.id === "studio-minimal" && "text-[80px] font-light leading-tight",
+                    // Downtown Muse: bold uppercase 110px
+                    theme.id === "downtown-muse" && "text-[110px] font-black leading-[0.82] tracking-[-0.06em] uppercase",
+                    // Night Luxe: elegant light 100px
+                    theme.id === "night-luxe" && "text-[100px] font-light leading-[0.9] tracking-[-0.04em]",
+                  ),
             )} 
             style={{ color: theme.text }}
           >

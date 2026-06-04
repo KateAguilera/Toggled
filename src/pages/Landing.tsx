@@ -5,7 +5,6 @@ import { LandingHero } from "@/components/landing/LandingHero";
 import { LandingHowItWorks } from "@/components/landing/LandingHowItWorks";
 import { LandingWhoItsFor } from "@/components/landing/LandingWhoItsFor";
 import { LandingExamples } from "@/components/landing/LandingExamples";
-import { LandingPricing } from "@/components/landing/LandingPricing";
 import { LandingFooter } from "@/components/landing/LandingFooter";
 import "@/styles/landingPage.css";
 
@@ -24,7 +23,6 @@ export default function Landing() {
         <LandingHowItWorks />
         <LandingWhoItsFor />
         <LandingExamples />
-        <LandingPricing />
       </main>
       <LandingFooter />
     </div>

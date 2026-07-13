@@ -22,6 +22,7 @@ import {
   captionForCreative,
   captionStatusLabel,
   packProgress,
+  photoUrlForCreativeReview,
   postRoleLabel,
   reviewStatusClassName,
   reviewStatusForCreative,
@@ -48,6 +49,7 @@ type PostDraft = {
   description_text: string;
   cta_text: string;
   background_image_url: string;
+  background_image_url_touched: boolean;
 };
 
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
@@ -108,19 +110,26 @@ export default function CampaignEditorRedirect() {
       const draft = postDrafts[creative.id];
       if (!draft) return creative;
 
+      const photoUrlChanged =
+        draft.background_image_url_touched &&
+        draft.background_image_url.trim() !== photoUrlForCreativeReview(creative);
       const draftIsDirty =
         draft.header_text.trim() !== (creative.header_text ?? "").trim() ||
         draft.description_text.trim() !== (creative.description_text ?? "").trim() ||
         draft.cta_text.trim() !== (creative.cta_text ?? "").trim() ||
-        draft.background_image_url.trim() !== (creative.background_image_url ?? "").trim();
+        photoUrlChanged;
 
       return {
         ...creative,
         header_text: draft.header_text,
         description_text: draft.description_text,
         cta_text: draft.cta_text,
-        background_image_url: draft.background_image_url || null,
-        image_a_url: draft.background_image_url || creative.image_a_url,
+        background_image_url: photoUrlChanged
+          ? draft.background_image_url || null
+          : creative.background_image_url,
+        image_a_url: photoUrlChanged
+          ? draft.background_image_url || creative.image_a_url
+          : creative.image_a_url,
         ai_image_url: draftIsDirty ? null : creative.ai_image_url,
       };
     },
@@ -189,6 +198,7 @@ export default function CampaignEditorRedirect() {
               description_text: row.description_text ?? "",
               cta_text: row.cta_text ?? "",
               background_image_url: row.background_image_url ?? "",
+              background_image_url_touched: false,
             };
           }
           return next;
@@ -303,6 +313,8 @@ export default function CampaignEditorRedirect() {
         cta_text: previous[selectedCreative.id]?.cta_text ?? selectedCreative.cta_text ?? "",
         background_image_url:
           previous[selectedCreative.id]?.background_image_url ?? selectedCreative.background_image_url ?? "",
+        background_image_url_touched:
+          previous[selectedCreative.id]?.background_image_url_touched ?? false,
         ...patch,
       },
     }));
@@ -435,7 +447,7 @@ export default function CampaignEditorRedirect() {
       const photoUrl = publicUrlData.publicUrl;
       if (!photoUrl) throw new Error("Could not prepare your photo URL.");
 
-      updateSelectedDraft({ background_image_url: photoUrl });
+      updateSelectedDraft({ background_image_url: photoUrl, background_image_url_touched: true });
       const update = { background_image_url: photoUrl, image_a_url: photoUrl, ai_image_url: null };
       const updatedCreative = { ...selectedCreative, ...update };
       const toggledFields = syncCampaignReviewToggledFields(updatedCreative);
@@ -650,7 +662,8 @@ export default function CampaignEditorRedirect() {
     ? postDraft.header_text.trim() !== (selectedCreative.header_text ?? "").trim() ||
       postDraft.description_text.trim() !== (selectedCreative.description_text ?? "").trim() ||
       postDraft.cta_text.trim() !== (selectedCreative.cta_text ?? "").trim() ||
-      postDraft.background_image_url.trim() !== (selectedCreative.background_image_url ?? "").trim()
+      (postDraft.background_image_url_touched &&
+        postDraft.background_image_url.trim() !== photoUrlForCreativeReview(selectedCreative))
     : false;
   const selectedReviewStatus = selectedCreative ? reviewStatusForCreative(selectedCreative) : "needs_review";
   const progress = packProgress(creatives);
@@ -932,8 +945,17 @@ export default function CampaignEditorRedirect() {
                       <div className="mt-1 flex gap-2">
                         <input
                           className="min-w-0 flex-1 rounded-[var(--radius)] border border-border bg-muted px-3 py-2 text-sm text-foreground outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/25"
-                          value={postDraft?.background_image_url ?? ""}
-                          onChange={(event) => updateSelectedDraft({ background_image_url: event.target.value })}
+                          value={
+                            postDraft?.background_image_url_touched
+                              ? postDraft.background_image_url
+                              : selectedCreative
+                                ? photoUrlForCreativeReview(selectedCreative)
+                                : ""
+                          }
+                          onChange={(event) => updateSelectedDraft({
+                            background_image_url: event.target.value,
+                            background_image_url_touched: true,
+                          })}
                           placeholder="Paste an image URL or upload a photo"
                           disabled={!selectedCreative || savingPostEdits || replacingImage}
                         />

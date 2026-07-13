@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { buildPackDisplayDetails, formatPackCreatedAt } from "./campaignReview";
+import {
+  buildPackDisplayDetails,
+  formatPackCreatedAt,
+  photoUrlForCreativeReview,
+} from "./campaignReview";
 
 const weeklyPack = buildPackDisplayDetails(
   {
@@ -68,5 +72,48 @@ assert.ok((longNotePack.summary?.length ?? 0) <= 96);
 assert.match(longNotePack.summary ?? "", /…$/);
 assert.equal(longNotePack.countsLabel, "0 posts · 0 captions");
 assert.equal(formatPackCreatedAt(null), null);
+
+const canonicalPhotoUrl = "https://example.com/canonical-nail-photo.jpg";
+assert.equal(
+  photoUrlForCreativeReview({
+    layout_type: "toggled:hero:studio-minimal",
+    background_image_url: null,
+    image_a_url: "https://example.com/legacy-image-a.jpg",
+    toggled_fields: { image: `  ${canonicalPhotoUrl}  ` },
+  }),
+  canonicalPhotoUrl,
+);
+
+assert.equal(
+  photoUrlForCreativeReview({
+    layout_type: "toggled:grid:studio-minimal",
+    background_image_url: null,
+    image_a_url: null,
+    toggled_fields: {
+      image: null,
+      images: ["", "https://example.com/canonical-grid-photo.jpg"],
+    },
+  }),
+  "https://example.com/canonical-grid-photo.jpg",
+);
+
+assert.equal(
+  photoUrlForCreativeReview({
+    layout_type: "toggled:hero:studio-minimal",
+    background_image_url: "https://example.com/legacy-background.jpg",
+    image_a_url: "https://example.com/legacy-image-a.jpg",
+    toggled_fields: { image: canonicalPhotoUrl },
+  }),
+  "https://example.com/legacy-background.jpg",
+);
+
+assert.equal(
+  photoUrlForCreativeReview({
+    layout_type: "legacy-template",
+    background_image_url: null,
+    image_a_url: "https://example.com/legacy-image-a.jpg",
+  }),
+  "https://example.com/legacy-image-a.jpg",
+);
 
 console.log("campaignReview display tests passed");

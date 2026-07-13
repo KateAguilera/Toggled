@@ -1,3 +1,8 @@
+import {
+  mergeToggledFieldsFromCreative,
+  type CreativeRowForToggled,
+} from "@/lib/toggledFields";
+
 export type CreativeReviewStatus = "needs_review" | "approved" | "posted";
 
 export type ReviewCreativeLike = {
@@ -44,6 +49,25 @@ export type PackProgress = {
   captions: number;
   ready: number;
 };
+
+function trimmedPhotoUrl(value: string | null | undefined): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** Resolve the editable review photo without reading the derived ai_html cache. */
+export function photoUrlForCreativeReview(creative: CreativeRowForToggled): string {
+  const legacyBackgroundUrl = trimmedPhotoUrl(creative.background_image_url);
+  if (legacyBackgroundUrl) return legacyBackgroundUrl;
+
+  const canonicalFields = mergeToggledFieldsFromCreative(creative);
+  const canonicalImageUrl = trimmedPhotoUrl(canonicalFields?.image);
+  if (canonicalImageUrl) return canonicalImageUrl;
+
+  const canonicalImagesUrl = canonicalFields?.images
+    ?.map((url) => trimmedPhotoUrl(url))
+    .find(Boolean);
+  return canonicalImagesUrl || trimmedPhotoUrl(creative.image_a_url);
+}
 
 function displayText(value: unknown, maxLength = 96): string | null {
   if (typeof value !== "string") return null;

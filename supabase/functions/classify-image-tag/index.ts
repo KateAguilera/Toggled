@@ -3,7 +3,7 @@ import { classifyImageTag } from '../_shared/classify-image-tag.ts';
 
 const corsHeaders = getCorsHeaders();
 
-const FALLBACK_TAGS = ['hand_lifestyle', 'minimal'];
+const FALLBACK_TAGS = ['context_only', 'minimal'];
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {

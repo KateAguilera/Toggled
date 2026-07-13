@@ -3,8 +3,9 @@ import { DOMParser } from 'https://deno.land/x/deno_dom@v0.1.38/deno-dom-wasm.ts
 import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts';
 import { createServiceClient, requireActiveSubscription } from '../_shared/auth-utils.ts';
 import { callAnthropic, callAnthropicVision } from '../_shared/anthropic-utils.ts';
-import { selectPhotosForCampaign } from '../_shared/select-photos-for-campaign.ts';
+import { filterUsableWorkPhotoAssets, selectPhotosForCampaign } from '../_shared/select-photos-for-campaign.ts';
 import type { Json } from '../_shared/image-tag-resolution.ts';
+import { brandCardToBrandOverrides, parseBrandCard, resolveBrandOverridesForWorkspace } from '../_shared/brand-card.ts';
 import {
   augmentBrandAssetsWithPlaceholders,
   alignLegacyImageTagsToCount,
@@ -30,13 +31,25 @@ import type { BrandDNA as PostBrandDNA } from '../_shared/post-v1/types.ts';
 
 const corsHeaders = getCorsHeaders();
 
+// Compatibility renderer for one-off/legacy creative flows. Canonical weekly
+// packs render approved Toggled layouts in generate-campaign, and saved Toggled
+// edits refresh through render-toggled-creative instead of generating HTML here.
+
 function layoutFamilyToToggledThemeId(family: string | null | undefined): string | null {
   const map: Record<string, string> = {
     'editorial-minimal': 'studio-minimal',
     'cool-girl': 'downtown-muse',
     'bold-promo': 'night-luxe',
+    'editorial-luxury': 'editorial-luxury',
+    'studio-minimal': 'studio-minimal',
+    'downtown-muse': 'downtown-muse',
+    'night-luxe': 'night-luxe',
   };
   return (family && map[family]) ? map[family]! : null;
+}
+
+function defaultCardToggledLayoutType(preferredLayoutStyle: string | null | undefined): string {
+  return `toggled:hero:${layoutFamilyToToggledThemeId(preferredLayoutStyle) ?? 'studio-minimal'}`;
 }
 
 interface BrandProfile {
@@ -89,6 +102,8 @@ interface RequestBody {
   creative_background_image_url?: string;
   creative_image_a_url?: string;
   creative_image_b_url?: string;
+  /** Require a user-confirmed BrandCard and render Toggled output from it. */
+  requireConfirmedBrandCard?: boolean;
 }
 
 const CONTROLLED_LAYOUT_SLUGS = new Set<string>(['float', 'bottom-strip', 'announcement', 'duo']);
@@ -1314,7 +1329,7 @@ Deno.serve(async (req) => {
       typeof body.layout_type === 'string'
         ? body.layout_type.trim()
         : '';
-    const layoutType = coerceLegacyCampaignLayoutTypeToToggled(layoutTypeRaw);
+    let layoutType = coerceLegacyCampaignLayoutTypeToToggled(layoutTypeRaw);
     const campaignPresetId =
       typeof body.campaignPresetId === 'string'
         ? body.campaignPresetId.trim()
@@ -1332,10 +1347,12 @@ Deno.serve(async (req) => {
         : 3;
 
     let brandSettingsLayoutFamily: string | undefined;
+    let harmonizeImagesEnabled = false;
+    let workspaceBrandSettings: Record<string, unknown> | null = null;
     if (workspaceId) {
       const { data: settingsRow, error: settingsLayoutFamilyError } = await supabaseAuth
         .from('brand_settings')
-        .select('layout_family')
+        .select('layout_family, harmonize_images_enabled, primary_colour, secondary_colour, font_family, instagram_handle, business_name, brand_name')
         .eq('workspace_id', workspaceId)
         .maybeSingle();
       if (settingsLayoutFamilyError) {
@@ -1345,6 +1362,8 @@ Deno.serve(async (req) => {
       if (typeof raw === 'string' && raw.trim()) {
         brandSettingsLayoutFamily = raw.trim();
       }
+      harmonizeImagesEnabled = settingsRow?.harmonize_images_enabled === true;
+      workspaceBrandSettings = settingsRow as Record<string, unknown> | null;
     }
 
     const campaignName = campaignData.campaign_name ?? 'Campaign';
@@ -1355,8 +1374,10 @@ Deno.serve(async (req) => {
     let photoUrls: string[] = [];
     let styleReferenceUrls: string[] = [];
     let cachedBrandOverrides: Record<string, unknown> | null = null;
-    const brandName = brandProfile.name ?? 'Brand';
-    const logoUrl = brandProfile.logo_url ?? null;
+    const requireConfirmedBrandCard = body.requireConfirmedBrandCard === true;
+    let validWorkspaceBrandCard: NonNullable<ReturnType<typeof parseBrandCard>> | null = null;
+    let brandName = brandProfile.name ?? 'Brand';
+    let logoUrl = brandProfile.logo_url ?? null;
     const instagramHandle = brandProfile.instagram_handle ?? '';
     let styleProfile = normalizeStyleProfile(body.style_profile, [], 'provided');
 
@@ -1366,18 +1387,19 @@ Deno.serve(async (req) => {
         image_tags: string[] | null;
         image_tags_v2: Json | null;
         style_reference_active_urls: string[] | null;
-        style_profile_cache: unknown | null;
+        brand_card: unknown | null;
+        brand_card_confirmed_at?: string | null;
       } | null = null;
       const withActive = await supabaseAuth
         .from('brand_assets')
-        .select('images, image_tags, image_tags_v2, style_reference_active_urls, style_profile_cache')
+        .select('images, image_tags, image_tags_v2, style_reference_active_urls, brand_card, brand_card_confirmed_at')
         .eq('workspace_id', workspaceId)
         .maybeSingle();
       if (withActive.error && withActive.error.message.toLowerCase().includes('style_reference_active_urls')) {
         console.warn('[generate-creative-ai] style_reference_active_urls not available yet; falling back to tag-only refs.');
         const fallback = await supabaseAuth
           .from('brand_assets')
-          .select('images, image_tags')
+          .select('images, image_tags, image_tags_v2, brand_card, brand_card_confirmed_at')
           .eq('workspace_id', workspaceId)
           .maybeSingle();
         if (fallback.error) {
@@ -1389,7 +1411,11 @@ Deno.serve(async (req) => {
             image_tags: Array.isArray(fallback.data.image_tags) ? fallback.data.image_tags : null,
             image_tags_v2: (fallback.data as { image_tags_v2?: Json }).image_tags_v2 ?? null,
             style_reference_active_urls: null,
-            style_profile_cache: null,
+            brand_card: (fallback.data as { brand_card?: unknown }).brand_card ?? null,
+            brand_card_confirmed_at:
+              typeof (fallback.data as { brand_card_confirmed_at?: unknown }).brand_card_confirmed_at === 'string'
+                ? (fallback.data as { brand_card_confirmed_at: string }).brand_card_confirmed_at
+                : null,
           }
           : null;
       } else if (withActive.error) {
@@ -1403,44 +1429,59 @@ Deno.serve(async (req) => {
             style_reference_active_urls: Array.isArray(withActive.data.style_reference_active_urls)
               ? withActive.data.style_reference_active_urls
               : null,
-            style_profile_cache: (withActive.data as { style_profile_cache?: unknown }).style_profile_cache ?? null,
+            brand_card: (withActive.data as { brand_card?: unknown }).brand_card ?? null,
+            brand_card_confirmed_at:
+              typeof (withActive.data as { brand_card_confirmed_at?: unknown }).brand_card_confirmed_at === 'string'
+                ? (withActive.data as { brand_card_confirmed_at: string }).brand_card_confirmed_at
+                : null,
           }
           : null;
       }
-      // Convert cached generated theme → BrandOverrides for Toggled renderer
-      const rawCache = brandAssets?.style_profile_cache;
-      if (rawCache && typeof rawCache === 'object' && !Array.isArray(rawCache)) {
-        const c = rawCache as Record<string, unknown>;
-        if (typeof c.accentColor === 'string' && c.accentColor.startsWith('#')) {
-          cachedBrandOverrides = {
-            primaryColor: c.accentColor,
-            fontFamily: typeof c.fontFamily === 'string' ? c.fontFamily : undefined,
-            backgroundColor: c.backgroundColor,
-            textColor: c.textColor,
-            mutedTextColor: c.mutedTextColor,
-            accentColor: c.accentColor,
-            surfaceColor: c.surfaceColor,
-            borderColor: c.borderColor,
-            heroOverlay: c.heroOverlay,
-            promoVariant: c.promoVariant,
-            ctaRadiusClass: c.ctaRadiusClass,
-            radiusCard: c.radiusCard,
-            innerSpacing: c.innerSpacing,
-            headingStyle: c.headingStyle,
-            imageBrightness: c.imageBrightness,
-            imageContrast: c.imageContrast,
-            imageSaturation: c.imageSaturation,
-          };
+      validWorkspaceBrandCard = parseBrandCard(brandAssets?.brand_card);
+      if (requireConfirmedBrandCard) {
+        const confirmedAt = brandAssets?.brand_card_confirmed_at;
+        if (typeof confirmedAt !== 'string' || confirmedAt.trim().length === 0) {
+          throw new Error('Confirm your Brand Identity in Brand DNA before generating custom posts.');
         }
+        if (!validWorkspaceBrandCard) {
+          throw new Error('Your saved Brand Identity is invalid. Reconfirm it in Brand DNA before generating custom posts.');
+        }
+      }
+      if (validWorkspaceBrandCard) {
+        cachedBrandOverrides = brandCardToBrandOverrides(validWorkspaceBrandCard, { harmonizeImagesEnabled });
+        brandSettingsLayoutFamily = validWorkspaceBrandCard.preferredLayoutStyle || brandSettingsLayoutFamily;
+        brandName = validWorkspaceBrandCard.brandName || brandName;
+        logoUrl = validWorkspaceBrandCard.logoUrl || logoUrl;
+        // BrandCard mode is intentionally not a style-reference re-analysis path.
+        // References may have seeded the card earlier, but the live render source
+        // is now the card plus approved Toggled layouts.
+        styleProfile = null;
+      } else {
+        const identity = await resolveBrandOverridesForWorkspace({
+          supabase: supabaseAuth,
+          workspaceId,
+          brandSettings: workspaceBrandSettings,
+          brandAssets: brandAssets as Record<string, unknown> | null,
+          legacyProfileToOverrides: generatedThemeToBrandOverrides,
+        });
+        cachedBrandOverrides = identity.brandOverrides;
       }
 
       const images = brandAssets?.images;
       const imageTags = brandAssets?.image_tags;
       const imageTagsV2Raw = brandAssets?.image_tags_v2 ?? null;
+      if (requireConfirmedBrandCard && !Array.isArray(images)) {
+        throw new Error('Add at least one nail work photo before generating custom posts.');
+      }
       if (Array.isArray(images)) {
         const validImages = images.filter((u): u is string => typeof u === 'string' && u.length > 0);
         const alignedLegacy = alignLegacyImageTagsToCount(imageTags ?? null, validImages.length);
-        const augmented = augmentBrandAssetsWithPlaceholders(validImages, alignedLegacy, imageTagsV2Raw);
+        const imagePoolAssets = validWorkspaceBrandCard
+          ? filterUsableWorkPhotoAssets(validImages, alignedLegacy, imageTagsV2Raw)
+          : augmentBrandAssetsWithPlaceholders(validImages, alignedLegacy, imageTagsV2Raw);
+        if (requireConfirmedBrandCard && imagePoolAssets.images.length === 0) {
+          throw new Error('Add at least one nail work photo before generating custom posts.');
+        }
         const tags = Array.isArray(imageTags) ? imageTags : [];
         const taggedStyleReferenceUrls = validImages.filter((_, index) => {
           const eff = effectiveTagsForImageIndex(index, tags, imageTagsV2Raw);
@@ -1449,23 +1490,24 @@ Deno.serve(async (req) => {
         const activeRaw = Array.isArray(brandAssets?.style_reference_active_urls)
           ? brandAssets.style_reference_active_urls.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
           : [];
-        const taggedSet = new Set(taggedStyleReferenceUrls);
         const activeStyleReferenceUrls = activeRaw
           .map((url) => url.trim())
-          .filter((url, index, arr) => taggedSet.has(url) && arr.indexOf(url) === index)
+          .filter((url, index, arr) => arr.indexOf(url) === index)
           .slice(0, 3);
-        // Style reference URLs from brand_assets are not used here (onboarding-only).
-        // generate-creative-ai never runs the workspace style-reference vision pass; request body style_profile is unchanged.
-        styleReferenceUrls = [];
+        styleReferenceUrls = validWorkspaceBrandCard
+          ? []
+          : (activeStyleReferenceUrls.length > 0 ? activeStyleReferenceUrls : taggedStyleReferenceUrls)
+            .filter((url, index, arr) => arr.indexOf(url) === index)
+            .slice(0, 3);
         const maxPhotos = Math.max(3, Math.min(12, totalPosts));
         const presetId =
           typeof campaignPresetId === 'string' && campaignPresetId.trim()
             ? campaignPresetId.trim()
             : undefined;
         photoUrls = selectPhotosForCampaign(
-          augmented.images,
-          augmented.legacy,
-          augmented.v2Json,
+          imagePoolAssets.images,
+          imagePoolAssets.legacy,
+          imagePoolAssets.v2Json,
           presetId,
           campaignName,
           { max: maxPhotos },
@@ -1485,7 +1527,9 @@ Deno.serve(async (req) => {
 
     const previewPhotoRaw =
       typeof body.preview_photo_url === 'string' ? body.preview_photo_url.trim().slice(0, 2048) : '';
-    if (previewPhotoRaw.length > 0) {
+    if (previewPhotoRaw.length > 0 && validWorkspaceBrandCard) {
+      console.warn('[generate-creative-ai] preview_photo_url ignored in BrandCard mode');
+    } else if (previewPhotoRaw.length > 0) {
       try {
         const u = new URL(previewPhotoRaw);
         if (u.protocol === 'https:' || u.protocol === 'http:') {
@@ -1498,10 +1542,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    const styleReferenceVisionUrls = styleReferenceUrls.length > 0
+    let toggledSpec = parseToggledLayoutType(layoutType);
+    if (validWorkspaceBrandCard && !toggledSpec) {
+      layoutType = defaultCardToggledLayoutType(validWorkspaceBrandCard.preferredLayoutStyle);
+      toggledSpec = parseToggledLayoutType(layoutType);
+    }
+    if ((requireConfirmedBrandCard || validWorkspaceBrandCard) && !toggledSpec) {
+      throw new Error('BrandCard posts must use an approved Toggled layout.');
+    }
+    const useStyleReferencesForLegacyHtml = !toggledSpec;
+    const styleReferenceVisionUrls = useStyleReferencesForLegacyHtml && styleReferenceUrls.length > 0
       ? await ensureVisionReachableUrls(supabaseAuth, styleReferenceUrls, 'style reference')
       : [];
-    if (styleReferenceUrls.length > 0) {
+    if (useStyleReferencesForLegacyHtml && styleReferenceUrls.length > 0) {
       console.log('[generate-creative-ai] style reference vision URLs prepared:', {
         raw_count: styleReferenceUrls.length,
         signed_count: styleReferenceVisionUrls.length,
@@ -1553,17 +1606,19 @@ Deno.serve(async (req) => {
       ? await ensureVisionReachableUrl(supabaseAuth, heroPhotoUrl, 'hero photo')
       : null;
 
-    const toggledSpec = parseToggledLayoutType(layoutType);
     if (toggledSpec) {
       const slots = slotsFromCampaign(headline, subheading, ctaText, brandName);
       const trimUrl = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 2048) : '');
-      const bg = trimUrl(body.creative_background_image_url);
-      const a = trimUrl(body.creative_image_a_url);
-      const b = trimUrl(body.creative_image_b_url);
+      const bg = requireConfirmedBrandCard ? '' : trimUrl(body.creative_background_image_url);
+      const a = requireConfirmedBrandCard ? '' : trimUrl(body.creative_image_a_url);
+      const b = requireConfirmedBrandCard ? '' : trimUrl(body.creative_image_b_url);
       const p0 = heroPhotoUrl ?? '';
       const p1 = photoUrls.length > 1 ? (photoUrls[1] ?? '') : '';
       const p2 = photoUrls.length > 2 ? (photoUrls[2] ?? '') : '';
       const heroImg = bg || a || p0 || '';
+      if (requireConfirmedBrandCard && !heroImg) {
+        throw new Error('Confirmed Brand Identity posts must use an uploaded nail work photo.');
+      }
       const imageA =
         (a && a !== heroImg ? a : '') || (b && b !== heroImg ? b : '') || p1 || heroImg;
       const imageB =
@@ -1598,6 +1653,7 @@ Deno.serve(async (req) => {
             primaryColor: primaryColor || undefined,
             secondaryColor: secondaryColor || undefined,
             fontFamily: fontFamily || undefined,
+            harmonizeImagesEnabled,
           };
       const toggledHtml = renderToggledDocument({
         layoutId: toggledSpec.layout,
@@ -1613,6 +1669,10 @@ Deno.serve(async (req) => {
           toggled_layout_id: toggledSpec.layout,
           toggled_theme_id: effectiveTheme,
           toggled_fields: fields,
+          background_image_url: heroImg || null,
+          image_a_url: imageA || null,
+          image_b_url: imageB || null,
+          background_source: requireConfirmedBrandCard ? 'brand_assets' : null,
           style_profile: styleProfile,
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -1947,9 +2007,10 @@ DATA-FIELD ATTRIBUTES (required for live editing):
             const selected = pickBestStoredTemplate(templates, layoutType);
 
             // Resolve logo URL: prefer brand_assets tagged logo; fall back to request-provided logo_url.
+            const brandAssetsForLogo = brandAssets as { images?: unknown; image_tags?: unknown } | null;
             const logoFromAssets = pickLogoUrlFromBrandAssets(
-              Array.isArray((brandAssets as any)?.images) ? ((brandAssets as any).images as string[]) : null,
-              Array.isArray((brandAssets as any)?.image_tags) ? ((brandAssets as any).image_tags as string[]) : null,
+              Array.isArray(brandAssetsForLogo?.images) ? (brandAssetsForLogo.images as string[]) : null,
+              Array.isArray(brandAssetsForLogo?.image_tags) ? (brandAssetsForLogo.image_tags as string[]) : null,
             );
             const effectiveLogoUrlRaw = logoFromAssets ?? (typeof logoUrl === 'string' ? logoUrl.trim() : '');
             const effectiveLogoUrl = effectiveLogoUrlRaw

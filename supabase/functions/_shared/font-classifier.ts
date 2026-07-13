@@ -1,3 +1,5 @@
+// Quarantined 2026-06-30: reference-image extraction was removed from default onboarding.
+// Enum font classification is retained intact for website assets and a future inspiration step.
 import { callAnthropicVision, type AnthropicContentBlock } from './anthropic-utils.ts';
 import { FONT_FAMILIES, isBrandCardFontId, type BrandCardFontId } from './brand-card.ts';
 

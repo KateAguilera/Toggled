@@ -28,6 +28,8 @@ export interface CallAnthropicVisionOptions {
   model?: string; // Optional override; defaults to OPENAI_DEFAULT_MODEL
   apiKey?: string; // Optional override; otherwise uses OPENAI_API_KEY from env
   imageDetail?: 'auto' | 'low' | 'high';
+  temperature?: number;
+  responseFormat?: 'json_object';
 }
 
 type OpenAIChatCompletionResponse = {
@@ -124,7 +126,7 @@ export async function callAnthropicVision(options: CallAnthropicVisionOptions): 
     throw new Error('OPENAI_API_KEY is not configured');
   }
 
-  const { system, userContent, maxTokens = 1024, model, imageDetail } = options;
+  const { system, userContent, maxTokens = 1024, model, imageDetail, temperature, responseFormat } = options;
   const resolvedModel = resolveModel(model);
 
   const content = userContent.map((block) => {
@@ -147,6 +149,8 @@ export async function callAnthropicVision(options: CallAnthropicVisionOptions): 
     messages,
     [tokenKey]: maxTokens,
   };
+  if (typeof temperature === 'number') body.temperature = temperature;
+  if (responseFormat) body.response_format = { type: responseFormat };
 
   return openaiRequest(body, apiKey, 'callAnthropicVision');
 }

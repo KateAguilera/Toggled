@@ -72,8 +72,12 @@ export function expandLegacyTagToTags(raw: string): string[] {
       return ['hand_lifestyle', 'soft'];
     case 'style_reference':
       return ['style_reference'];
+    case 'good_example':
+      return ['good_example', 'style_reference'];
     case 'product':
       return ['product', 'minimal'];
+    case 'logo':
+      return ['logo'];
     case 'logo_or_ad':
       return ['logo_or_ad'];
     default:

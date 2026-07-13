@@ -12,8 +12,12 @@ export const SUBJECT_TAGS = [
   'hand_lifestyle',
   'salon_interior',
   'portrait',
+  'team_photo',
   'behind_the_scenes',
   'product',
+  'product_shelf',
+  'reception',
+  'context_only',
 ] as const;
 
 export const MOOD_TAGS = ['minimal', 'bold', 'soft', 'dark'] as const;
@@ -25,7 +29,7 @@ const SUBJECT_SET = new Set<string>(SUBJECT_TAGS);
 const MOOD_SET = new Set<string>(MOOD_TAGS);
 const SUBJECT_ORDERED_BY_LENGTH = [...SUBJECT_TAGS].sort((a, b) => b.length - a.length);
 
-const DEFAULT_TAGS: [SubjectTag, MoodTag] = ['hand_lifestyle', 'minimal'];
+const DEFAULT_TAGS: [SubjectTag, MoodTag] = ['context_only', 'minimal'];
 
 const CLASSIFY_IMAGE_PROMPT = `You classify nail/beauty brand photos for social campaigns.
 
@@ -38,9 +42,13 @@ Subject tags (pick exactly one):
 - nail_closeup — extreme close up, one or two nails
 - hand_lifestyle — hand in lifestyle context: flowers, coffee, outfit, outdoors
 - salon_interior — workspace, chair, desk, salon environment
-- portrait — person visible, client or nail tech
-- behind_the_scenes — nail tech working, in-process shots
-- product — polish, tools, nail products
+- portrait — one person or model is the main subject; nails are not the clear focus
+- team_photo — multiple staff/clients/team members are the main subject
+- behind_the_scenes — nail tech working or in-process care where hands/nails are clearly visible
+- product — one polish, tool, nail product, or packaging item
+- product_shelf — product shelf, retail display, polish bottles, tools, gift card, card, phone, or packaging collection
+- reception — reception desk, booking desk, treatment table, waiting area, or front-of-salon scene
+- context_only — general business, salon, lifestyle, promo, or environment image where nail work is not the clear subject
 
 Mood tags (pick exactly one):
 - minimal — clean, neutral, simple
@@ -91,12 +99,18 @@ function heuristicTagsFromUrl(imageUrl: string): string[] {
     return ['logo_or_ad'];
   }
   if (/product|polish|bottle|tool/.test(urlLower)) {
-    return ['product', 'minimal'];
+    return ['product_shelf', 'minimal'];
   }
-  if (/salon|interior|shop/.test(urlLower)) {
+  if (/team|staff|group/.test(urlLower)) {
+    return ['team_photo', 'soft'];
+  }
+  if (/reception|desk|booking|front/.test(urlLower)) {
+    return ['reception', 'minimal'];
+  }
+  if (/salon|interior|shop|studio|chair|table/.test(urlLower)) {
     return ['salon_interior', 'minimal'];
   }
-  return [...DEFAULT_TAGS];
+  return ['context_only', 'minimal'];
 }
 
 function normalizeHeuristicTags(heuristic: string[]): string[] {

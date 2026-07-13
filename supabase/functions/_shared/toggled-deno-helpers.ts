@@ -3,8 +3,22 @@
  * Hand-authored layout HTML lives in React SSR; keep this file free of HTML string builders.
  */
 
-export type ToggledLayoutId = 'hero' | 'split' | 'type' | 'grid' | 'promo' | 'quote';
-export type ToggledThemeId = 'studio-minimal' | 'downtown-muse' | 'night-luxe';
+export type ToggledLayoutId =
+  | 'hero'
+  | 'split'
+  | 'type'
+  | 'grid'
+  | 'promo'
+  | 'quote'
+  | 'photo'
+  | 'slots'
+  | 'treatment'
+  | 'proof'
+  | 'checklist'
+  | 'voucher'
+  | 'notice'
+  | 'menu';
+export type ToggledThemeId = 'studio-minimal' | 'downtown-muse' | 'night-luxe' | 'editorial-luxury';
 
 export type ToggledHtmlSlots = {
   eyebrow: string;
@@ -26,8 +40,23 @@ export type CreativeRowPlain = {
   label_text?: string | null;
 };
 
-const LAYOUTS: ToggledLayoutId[] = ['hero', 'split', 'type', 'grid', 'promo', 'quote'];
-const THEMES: ToggledThemeId[] = ['studio-minimal', 'downtown-muse', 'night-luxe'];
+const LAYOUTS: ToggledLayoutId[] = [
+  'hero',
+  'split',
+  'type',
+  'grid',
+  'promo',
+  'quote',
+  'photo',
+  'slots',
+  'treatment',
+  'proof',
+  'checklist',
+  'voucher',
+  'notice',
+  'menu',
+];
+const THEMES: ToggledThemeId[] = ['studio-minimal', 'downtown-muse', 'night-luxe', 'editorial-luxury'];
 
 const LEGACY_CAMPAIGN_LAYOUT_TO_TOGGLED: Record<string, string> = {
   announcement: 'toggled:hero:studio-minimal',
@@ -85,7 +114,7 @@ export function toggledDataFieldTextMap(layout: ToggledLayoutId, row: CreativeRo
     case 'split':
       return { eyebrow: intro, headline, body: sub, subheading: '', cta };
     case 'type': {
-      const eyebrow = intro || sub;
+      const eyebrow = intro;
       const caption = intro ? sub : content;
       return { eyebrow, headline, caption, subheading: '', cta };
     }
@@ -94,13 +123,22 @@ export function toggledDataFieldTextMap(layout: ToggledLayoutId, row: CreativeRo
         headline: '',
         subheading: '',
         cta,
-        moodboardEyebrow: intro || sub,
+        moodboardEyebrow: intro,
         moodboardTitle: headline || label,
       };
     case 'promo':
       return { eyebrow: intro, headline, subheading: sub, cta };
     case 'quote':
       return { eyebrow: intro, headline, subheading: sub, cta };
+    case 'photo':
+    case 'slots':
+    case 'treatment':
+    case 'proof':
+    case 'checklist':
+    case 'voucher':
+    case 'notice':
+    case 'menu':
+      return { eyebrow: intro || label, headline, subheading: sub || content, cta };
     default:
       return { headline, subheading: sub, cta };
   }

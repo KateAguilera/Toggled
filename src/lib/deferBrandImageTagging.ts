@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { normalizeUploadedWorkPhotoTagsForHeroPool } from "../../supabase/functions/_shared/brand-asset-rules.ts";
 
 /** Classify uploaded brand images in the background and patch tags on brand_assets. */
 export function deferBrandImageTagging(workspaceId: string, newUrls: string[]): void {
@@ -14,9 +15,9 @@ export function deferBrandImageTagging(workspaceId: string, newUrls: string[]): 
             });
             const tags =
               data?.tags && Array.isArray(data.tags) ? (data.tags as string[]) : (["lifestyle"] as string[]);
-            return { imageUrl, tags };
+            return { imageUrl, tags: normalizeUploadedWorkPhotoTagsForHeroPool(tags) };
           } catch {
-            return { imageUrl, tags: ["lifestyle"] as string[] };
+            return { imageUrl, tags: normalizeUploadedWorkPhotoTagsForHeroPool(["context_only", "minimal"]) };
           }
         }),
       );

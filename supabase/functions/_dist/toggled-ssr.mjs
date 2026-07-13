@@ -7569,8 +7569,23 @@ var coerce = {
 var NEVER = INVALID;
 
 // src/lib/toggledLayoutRegistry.ts
-var TOGGLED_LAYOUT_IDS = ["hero", "split", "type", "grid", "promo", "quote"];
-var TOGGLED_THEME_IDS = ["studio-minimal", "downtown-muse", "night-luxe"];
+var TOGGLED_LAYOUT_IDS = [
+  "hero",
+  "split",
+  "type",
+  "grid",
+  "promo",
+  "quote",
+  "photo",
+  "slots",
+  "treatment",
+  "proof",
+  "checklist",
+  "voucher",
+  "notice",
+  "menu"
+];
+var TOGGLED_THEME_IDS = ["studio-minimal", "downtown-muse", "night-luxe", "editorial-luxury"];
 var LAYOUT_SET = new Set(TOGGLED_LAYOUT_IDS);
 var THEME_SET = new Set(TOGGLED_THEME_IDS);
 function parseToggledLayoutType(layoutType) {
@@ -7595,7 +7610,7 @@ function toggledDataFieldTextMap(layout, row) {
     case "split":
       return { eyebrow: intro, headline, body: sub, subheading: "", cta };
     case "type": {
-      const eyebrow = intro || sub;
+      const eyebrow = intro;
       const caption = intro ? sub : content;
       return { eyebrow, headline, caption, subheading: "", cta };
     }
@@ -7604,13 +7619,22 @@ function toggledDataFieldTextMap(layout, row) {
         headline: "",
         subheading: "",
         cta,
-        moodboardEyebrow: intro || sub,
+        moodboardEyebrow: intro,
         moodboardTitle: headline || label
       };
     case "promo":
       return { eyebrow: intro, headline, subheading: sub, cta };
     case "quote":
       return { eyebrow: intro, headline, subheading: sub, cta };
+    case "photo":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+    case "slots":
+      return { eyebrow: intro || label, headline, subheading: sub || content, cta };
     default:
       return { headline, subheading: sub, cta };
   }
@@ -7669,6 +7693,89 @@ var downtownMuse = {
   quoteForeground: "#ffffff",
   quoteSubtitleForeground: "rgba(255,255,255,0.5)",
   cornerImageBorder: "1px solid rgba(255,255,255,0.35)"
+};
+
+// src/themes/editorialLuxury.ts
+var editorialLuxury = {
+  id: "editorial-luxury",
+  name: "Editorial Luxury",
+  background: "#090806",
+  text: "#F8F2EA",
+  mutedText: "#C8B7A0",
+  accent: "#C8A765",
+  surface: "#F4EFE8",
+  border: "#3A3228",
+  heroOverlay: "linear-gradient(to top, rgba(9,8,6,0.72), rgba(9,8,6,0.2), transparent)",
+  quoteOverlay: "rgba(9,8,6,0.55)",
+  radiusCard: "8px",
+  radiusInner: "4px",
+  cardShadow: "0 32px 70px -30px rgba(0, 0, 0, 0.72)",
+  borderWidthClass: "border",
+  spacing: { outer: 0, inner: 24 },
+  image: { brightness: 1.02, contrast: 1.12, saturation: 0.95, blur: 0 },
+  fontFamily: "Playfair Display",
+  typography: {
+    display: "font-light tracking-[-0.045em] text-5xl leading-[0.88]",
+    heading: "font-light tracking-[-0.035em] text-4xl leading-[0.9]",
+    body: "font-light leading-relaxed text-base",
+    eyebrow: "uppercase tracking-[0.28em] text-xs font-medium"
+  },
+  headingClass: "font-light tracking-[-0.04em]",
+  bodyClass: "font-light leading-relaxed",
+  eyebrowClass: "uppercase tracking-[0.28em] text-xs",
+  quoteClass: "font-light leading-[0.9] tracking-[-0.04em]",
+  splitTextPanelBg: "#F4EFE8",
+  moodboardLabelBg: "#090806",
+  moodboardLabelText: "#F8F2EA",
+  promoImageOpacity: 0.82,
+  promoVariant: "fullbleed",
+  promoCardBackground: "#090806",
+  promoTitleColor: "#F8F2EA",
+  ctaBackground: "#C8A765",
+  ctaText: "#090806",
+  ctaRadiusClass: "rounded-none",
+  cta: { enabled: true, className: "text-xs uppercase tracking-[0.24em] px-5 py-3 font-medium" },
+  eyebrowStyle: { className: "uppercase tracking-[0.28em]" },
+  heroBadge: null,
+  typographyStripe: "#C8A765",
+  moodboardImageRadius: "4px",
+  promoHeaderAccentDot: false,
+  promoMetaChip: {
+    border: "1px solid rgba(200,167,101,0.45)",
+    background: "rgba(9,8,6,0.72)",
+    text: "#F8F2EA"
+  },
+  promoSubtitleForeground: "rgba(248,242,234,0.78)",
+  promoHeaderForeground: "#C8A765",
+  quoteForeground: "#F8F2EA",
+  quoteSubtitleForeground: "rgba(248,242,234,0.68)",
+  cornerImageBorder: "1px solid rgba(200,167,101,0.42)",
+  textAlign: "left",
+  photoDominance: "high",
+  logoTreatment: "subtle",
+  textCase: "sentence",
+  density: "airy",
+  referenceInfluence: "high",
+  headingScale: "oversized",
+  headingWeight: "light",
+  letterSpacing: "tight",
+  layoutMood: "editorial",
+  textPlacement: "caption-strip",
+  imageFrameStyle: "full-bleed",
+  imageCropStyle: "detail",
+  overlayStrength: "soft",
+  borderWeight: "hairline",
+  brandMarkPosition: "top-right",
+  ctaStyle: "label",
+  visualWorldId: "editorial_luxury",
+  visualWorldConfidence: 90,
+  visualWorldNotes: "Neutral black editorial beauty system with restrained metallic accents, full-bleed manicure photography, and refined magazine typography.",
+  visualWorldTraits: [
+    "full-bleed manicure photography",
+    "oversized editorial headings",
+    "restrained metallic accents",
+    "strong negative space"
+  ]
 };
 
 // src/themes/nightLuxe.ts
@@ -7783,7 +7890,8 @@ var studioMinimal = {
 var TOGGLED_THEME_BY_ID = {
   "studio-minimal": studioMinimal,
   "downtown-muse": downtownMuse,
-  "night-luxe": nightLuxe
+  "night-luxe": nightLuxe,
+  "editorial-luxury": editorialLuxury
 };
 function defaultHeroBadgeLabel(themeId) {
   return TOGGLED_THEME_BY_ID[themeId]?.heroBadge?.label;
@@ -7794,6 +7902,7 @@ var toggledFieldsV1Schema = external_exports.object({
   eyebrow: external_exports.string().optional(),
   cta: external_exports.string().optional(),
   meta: external_exports.string().optional(),
+  visualRecipeId: external_exports.string().optional(),
   image: external_exports.string().nullable().optional(),
   images: external_exports.array(external_exports.string()).optional(),
   logoUrl: external_exports.string().nullable().optional(),
@@ -7802,7 +7911,22 @@ var toggledFieldsV1Schema = external_exports.object({
   showDescription: external_exports.boolean().optional(),
   showCta: external_exports.boolean().optional(),
   showLogo: external_exports.boolean().optional(),
-  showInstagramHandle: external_exports.boolean().optional()
+  showInstagramHandle: external_exports.boolean().optional(),
+  layoutSpec: external_exports.unknown().optional(),
+  layoutLibraryEntryId: external_exports.string().optional(),
+  layoutLibraryRole: external_exports.enum([
+    "announcement",
+    "promo_availability",
+    "image_led_post",
+    "educational_tip",
+    "testimonial_proof",
+    "type_led_statement"
+  ]).optional(),
+  layoutSpecSource: external_exports.literal("brand_layout_library").optional(),
+  layoutLibraryMatchType: external_exports.enum(["exact", "fallback", "none"]).optional(),
+  generation: external_exports.record(external_exports.unknown()).optional(),
+  vibePackId: external_exports.string().optional(),
+  postType: external_exports.string().optional()
 });
 function firstImageUrl(...candidates) {
   for (const c of candidates) {
@@ -7905,6 +8029,25 @@ function buildToggledFieldsFromCreativeRow(layout, row) {
         logoUrl: row.brand_logo_url ?? null,
         instagramHandle: row.show_instagram_handle === false ? void 0 : normalizeHandle(row.instagram_handle)
       };
+    case "photo":
+    case "slots":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+      return {
+        ...baseVisibility,
+        eyebrow: m.eyebrow ?? "",
+        title: m.headline ?? "",
+        subtitle: m.subheading ?? "",
+        cta: m.cta ?? "",
+        image: bg || a,
+        images: [a || bg, b || a || bg, bg || a].filter(Boolean),
+        logoUrl: row.brand_logo_url ?? null,
+        instagramHandle: row.show_instagram_handle === false ? void 0 : normalizeHandle(row.instagram_handle)
+      };
     default:
       return { ...baseVisibility, title: m.headline ?? "", subtitle: m.subheading ?? "", image: bg };
   }
@@ -7916,6 +8059,17 @@ function stripUndefined(obj) {
   }
   return out;
 }
+function normalizeComparableText(value) {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().toLowerCase() : "";
+}
+function removeDescriptionEyebrowFallback(fields, row) {
+  const eyebrow = normalizeComparableText(fields.eyebrow);
+  if (!eyebrow) return fields;
+  const description = normalizeComparableText(row.description_text);
+  const content = normalizeComparableText(row.content_text);
+  if (eyebrow !== description && eyebrow !== content) return fields;
+  return { ...fields, eyebrow: "" };
+}
 function mergeToggledFieldsFromCreative(row) {
   const markers = resolveToggledMarkers(row);
   if (!markers) return null;
@@ -7923,7 +8077,7 @@ function mergeToggledFieldsFromCreative(row) {
   const parsed = toggledFieldsV1Schema.partial().safeParse(row.toggled_fields);
   if (!parsed.success) return withHeroBadgeDefault(base, markers);
   const merged = { ...base, ...stripUndefined(parsed.data) };
-  return withHeroBadgeDefault(merged, markers);
+  return withHeroBadgeDefault(removeDescriptionEyebrowFallback(merged, row), markers);
 }
 function withHeroBadgeDefault(fields, markers) {
   if (markers.layout !== "hero" || fields.eyebrow?.trim()) return fields;
@@ -7966,7 +8120,7 @@ function toggledCampaignSlotsToFields(layout, slots, images, extras) {
       };
     case "type":
       return {
-        eyebrow: slots.eyebrow || slots.subheading,
+        eyebrow: slots.eyebrow,
         title: slots.headline,
         subtitle: slots.caption || slots.subheading,
         image: hero,
@@ -8020,13 +8174,35 @@ function toggledCampaignSlotsToFields(layout, slots, images, extras) {
         showLogo: true,
         showInstagramHandle: Boolean(ig)
       };
+    case "photo":
+    case "slots":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+      return {
+        eyebrow: slots.eyebrow,
+        title: slots.headline,
+        subtitle: slots.body || slots.subheading || slots.caption,
+        cta: slots.cta,
+        image: hero,
+        images: [imgA || hero, imgB || imgA || hero, hero].filter(Boolean),
+        logoUrl: extras.logoUrl ?? null,
+        instagramHandle: ig,
+        showHeader: true,
+        showDescription: true,
+        showCta: true,
+        showLogo: true,
+        showInstagramHandle: Boolean(ig)
+      };
     default:
       return { title: slots.headline, subtitle: slots.subheading, image: hero };
   }
 }
 
 // src/server/renderToggledDocument.tsx
-var import_react = __toESM(require_react(), 1);
 var import_server = __toESM(require_server_browser(), 1);
 
 // node_modules/clsx/dist/clsx.mjs
@@ -8444,7 +8620,7 @@ var getDefaultConfig = () => {
   const borderRadius = fromTheme("borderRadius");
   const borderSpacing = fromTheme("borderSpacing");
   const borderWidth = fromTheme("borderWidth");
-  const contrast = fromTheme("contrast");
+  const contrast2 = fromTheme("contrast");
   const grayscale = fromTheme("grayscale");
   const hueRotate = fromTheme("hueRotate");
   const invert = fromTheme("invert");
@@ -9904,7 +10080,7 @@ var getDefaultConfig = () => {
        * @see https://tailwindcss.com/docs/contrast
        */
       contrast: [{
-        contrast: [contrast]
+        contrast: [contrast2]
       }],
       /**
        * Drop Shadow
@@ -9975,7 +10151,7 @@ var getDefaultConfig = () => {
        * @see https://tailwindcss.com/docs/backdrop-contrast
        */
       "backdrop-contrast": [{
-        "backdrop-contrast": [contrast]
+        "backdrop-contrast": [contrast2]
       }],
       /**
        * Backdrop Grayscale
@@ -10509,27 +10685,102 @@ function cn(...inputs) {
   return twMerge(clsx(inputs));
 }
 
+// src/components/templates/templateTypography.ts
+function labelClass(theme, className) {
+  const treatment = {
+    "tracked-caps": "uppercase tracking-[0.2em]",
+    "small-caps": "normal-case tracking-[0.08em] [font-variant-caps:small-caps]",
+    "sentence-sans": "normal-case tracking-normal"
+  }[theme.labelCategory ?? "tracked-caps"];
+  return cn(treatment, className);
+}
+function headlineLeadingClass(scale, fallback = "large") {
+  const resolved = scale ?? fallback;
+  return resolved === "small" || resolved === "medium" ? "leading-[0.9]" : "leading-[0.86]";
+}
+
 // src/components/templates/EditorialSplit.tsx
 var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
+function hexToRgb(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio(foreground, background) {
+  const fg = luminance(foreground);
+  const bg = luminance(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor(background) {
+  return contrastRatio("#0A0A0A", background) >= contrastRatio("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor(mutedText, background, fallbackText) {
+  if (contrastRatio(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor(background);
+}
+function headingClass(theme) {
+  const scale = theme.headingScale ?? "large";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[72px]",
+    medium: "text-[90px]",
+    large: "text-[112px]",
+    oversized: "text-[130px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
 function EditorialSplit({ theme, image, title, subtitle, eyebrow }) {
-  const topLabel = eyebrow ?? subtitle;
-  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "grid h-full min-h-0 w-full flex-1 grid-cols-[55fr_45fr] overflow-hidden", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "relative h-full overflow-hidden", children: image ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "h-full w-full object-cover" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-full bg-neutral-200" }) }),
+  const topLabel = eyebrow?.trim() ? eyebrow : void 0;
+  const mutedColor = readableMutedColor(theme.mutedText, theme.surface, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { className: "grid h-full min-h-0 w-full flex-1 grid-cols-[55fr_45fr] overflow-hidden", style: { background: theme.background, color: theme.text }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "relative h-full overflow-hidden", style: { background: theme.surface }, children: image ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "h-full w-full object-cover" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { className: "h-full", style: { background: theme.surface } }) }),
     /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
       "div",
       {
         className: "flex h-full min-h-0 flex-col justify-end p-[64px]",
-        style: { background: theme.splitTextPanelBg },
+        style: { background: theme.surface },
         children: [
           topLabel ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             "div",
             {
               "data-field": "eyebrow",
-              className: cn(
-                "uppercase mb-4",
-                theme.id === "downtown-muse" ? "tracking-[0.22em] text-[26px] font-normal" : "tracking-[0.2em] text-[26px] font-normal"
-              ),
-              style: { color: theme.mutedText },
+              className: labelClass(theme, "mb-4 text-[26px] font-normal"),
+              style: { color: mutedColor },
               children: topLabel
             }
           ) : null,
@@ -10538,14 +10789,7 @@ function EditorialSplit({ theme, image, title, subtitle, eyebrow }) {
             {
               "data-field": "headline",
               className: cn(
-                theme.headingProps ? cn("text-[90px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
-                  // Studio Minimal: soft luxury 80px
-                  theme.id === "studio-minimal" && "text-[80px] font-light leading-tight",
-                  // Downtown Muse: bold uppercase 110px
-                  theme.id === "downtown-muse" && "text-[110px] font-black leading-[0.82] tracking-[-0.06em] uppercase",
-                  // Night Luxe: elegant light 100px
-                  theme.id === "night-luxe" && "text-[100px] font-light leading-[0.9] tracking-[-0.04em]"
-                )
+                headingClass(theme)
               ),
               style: { color: theme.text },
               children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "block", children: line }, i))
@@ -10561,45 +10805,189 @@ function EditorialSplit({ theme, image, title, subtitle, eyebrow }) {
 
 // src/components/templates/HeroCampaign.tsx
 var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
+function hexToRgb2(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance2(hex) {
+  const rgb = hexToRgb2(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio2(foreground, background) {
+  const fg = luminance2(foreground);
+  const bg = luminance2(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor2(background) {
+  return contrastRatio2("#0A0A0A", background) >= contrastRatio2("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor2(mutatedText, background, fallbackText) {
+  if (contrastRatio2(mutatedText, background) >= 3) return mutatedText;
+  if (contrastRatio2(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor2(background);
+}
+function headingClass2(theme) {
+  const scale = theme.headingScale ?? "large";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[72px]",
+    medium: "text-[90px]",
+    large: "text-[112px]",
+    oversized: "text-[130px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
+function imageFrameStyle(theme) {
+  const frame = theme.imageFrameStyle ?? "soft-card";
+  const unframed = frame === "none" || frame === "full-bleed";
+  const radius = unframed ? "0px" : frame === "thin-border" || frame === "editorial-crop" ? "12px" : theme.radiusInner;
+  return {
+    background: theme.surface,
+    borderColor: unframed ? "transparent" : theme.border,
+    borderRadius: radius,
+    borderWidth: unframed ? 0 : 1,
+    borderStyle: "solid"
+  };
+}
+function imageClass(theme) {
+  return theme.imageCropStyle === "framed" ? "h-full w-full object-contain" : "h-full w-full object-cover";
+}
 function HeroCampaign({ theme, image, title, subtitle, eyebrow }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "relative h-full min-h-0 w-full flex-1", children: [
-    image ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "absolute inset-0 h-full w-full object-cover" }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "pointer-events-none absolute inset-0", style: { background: theme.heroOverlay } }),
-    theme.heroBadge ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+  const label = eyebrow?.trim() || subtitle?.trim();
+  const mutedColor = readableMutedColor2(theme.mutedText, theme.background, theme.text);
+  const alignCenter = theme.textAlign === "center" || theme.textPlacement === "center";
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden", style: { background: theme.background, color: theme.text }, children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "flex h-full min-h-0 flex-col gap-[34px] p-[64px]", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
       "div",
       {
-        "data-field": "badge",
-        className: cn("absolute z-20 top-[64px] left-[64px]", theme.heroBadge.className),
-        children: eyebrow?.trim() || theme.heroBadge.label
+        className: "relative h-[58%] min-h-0 shrink-0 overflow-hidden",
+        "data-brand-image-frame": theme.imageFrameStyle ?? void 0,
+        "data-brand-image-crop": theme.imageCropStyle ?? void 0,
+        style: imageFrameStyle(theme),
+        children: image ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("img", { "data-field": "hero", src: image, alt: "", className: imageClass(theme) }) : null
       }
-    ) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "relative z-10 flex h-full min-h-0 flex-col justify-end p-[64px]", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: "max-w-[72%]", children: [
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { className: cn("shrink-0", alignCenter ? "max-w-[820px] text-center" : "max-w-[78%] text-left"), children: [
+      label ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+        "div",
+        {
+          "data-field": "eyebrow",
+          className: labelClass(theme, "mb-[18px] text-[24px] font-medium"),
+          style: { color: mutedColor },
+          children: label
+        }
+      ) : null,
       title ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
         "h1",
         {
           "data-field": "headline",
-          className: cn(
-            "text-white mb-6",
-            theme.headingProps ? cn("text-[120px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
-              // Studio Minimal: soft luxury 120px
-              theme.id === "studio-minimal" && "text-[120px] font-light tracking-tight leading-[0.9]",
-              // Downtown Muse: bold caps 150px
-              theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
-              // Night Luxe: elegant 120px
-              theme.id === "night-luxe" && "text-[120px] font-light tracking-[-0.04em] leading-[0.9]"
-            )
-          ),
+          className: headingClass2(theme),
+          style: { color: theme.text },
           children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: "block", children: line }, i))
         }
       ) : null,
-      subtitle && theme.id === "night-luxe" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { "data-field": "subheading", className: "text-[26px] uppercase tracking-[0.22em] text-white/60", children: subtitle }) : null,
+      subtitle && eyebrow ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("p", { "data-field": "subheading", className: "mt-[18px] max-w-[720px] text-[28px] leading-tight", style: { color: mutedColor }, children: subtitle }) : null,
       /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "data-field": "cta", style: { display: "none" }, "aria-hidden": true })
-    ] }) })
-  ] });
+    ] })
+  ] }) });
 }
 
 // src/components/templates/MoodboardGrid.tsx
 var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
+function hexToRgb3(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance3(hex) {
+  const rgb = hexToRgb3(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio3(foreground, background) {
+  const fg = luminance3(foreground);
+  const bg = luminance3(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor3(background) {
+  return contrastRatio3("#0A0A0A", background) >= contrastRatio3("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor3(mutedText, background, fallbackText) {
+  if (contrastRatio3(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio3(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor3(background);
+}
+function headingClass3(theme) {
+  const scale = theme.headingScale ?? "medium";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[38px]",
+    medium: "text-[48px]",
+    large: "text-[58px]",
+    oversized: "text-[68px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
 function fourImages(images, fallback) {
   const src = images?.filter(Boolean) ?? [];
   const out = [];
@@ -10611,39 +10999,55 @@ function fourImages(images, fallback) {
 function MoodboardGrid({ theme, images, title, image, eyebrow }) {
   const fallback = image ?? "";
   const cells = fourImages(images, fallback);
+  const mutedColor = readableMutedColor3(theme.mutedText, theme.surface, theme.text);
   return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
     "div",
     {
       className: "grid h-full min-h-0 w-full flex-1 grid-cols-2 grid-rows-2 gap-[24px] p-[24px]",
-      style: { background: theme.surface },
+      style: { background: theme.background, color: theme.text },
       children: [
         cells.slice(0, 3).map((src, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-          "img",
+          "div",
           {
-            "data-field": i === 0 ? "hero" : void 0,
-            src,
-            alt: "",
-            className: "h-full w-full object-cover rounded-[32px]"
+            className: "h-full w-full overflow-hidden border",
+            style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner },
+            children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+              "img",
+              {
+                "data-field": i === 0 ? "hero" : void 0,
+                src,
+                alt: "",
+                className: "h-full w-full object-cover"
+              }
+            )
           },
           `${src}-${i}`
         )),
         /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
           "div",
           {
-            className: "flex flex-col items-start justify-end p-[32px] rounded-[32px]",
+            className: "flex flex-col items-start justify-end border p-[32px]",
             style: {
-              background: theme.moodboardLabelBg
+              background: theme.surface,
+              borderColor: theme.border,
+              borderRadius: theme.radiusInner
             },
             children: [
+              eyebrow ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
+                "div",
+                {
+                  "data-field": "moodboardEyebrow",
+                  className: labelClass(theme, "mb-[18px] text-[22px] font-medium"),
+                  style: { color: mutedColor },
+                  children: eyebrow
+                }
+              ) : null,
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
                 "div",
                 {
                   "data-field": "moodboardTitle",
-                  className: cn(
-                    "uppercase tracking-[0.18em] text-[26px]",
-                    theme.id === "downtown-muse" && "font-bold"
-                  ),
-                  style: { color: theme.moodboardLabelText },
+                  className: headingClass3(theme),
+                  style: { color: theme.text },
                   children: title ?? "Moodboard Grid"
                 }
               ),
@@ -10658,196 +11062,891 @@ function MoodboardGrid({ theme, images, title, image, eyebrow }) {
 
 // src/components/templates/PromoCard.tsx
 var import_jsx_runtime4 = __toESM(require_jsx_runtime(), 1);
+function hexToRgb4(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance4(hex) {
+  const rgb = hexToRgb4(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio4(foreground, background) {
+  const fg = luminance4(foreground);
+  const bg = luminance4(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor4(background) {
+  return contrastRatio4("#0A0A0A", background) >= contrastRatio4("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor4(mutedText, background, fallbackText) {
+  if (contrastRatio4(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio4(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor4(background);
+}
+function headingClass4(theme) {
+  const scale = theme.headingScale ?? "large";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[72px]",
+    medium: "text-[96px]",
+    large: "text-[118px]",
+    oversized: "text-[138px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
+function imageFrameStyle2(theme) {
+  const frame = theme.imageFrameStyle ?? "soft-card";
+  const unframed = frame === "none" || frame === "full-bleed";
+  const radius = unframed ? "0px" : frame === "thin-border" || frame === "editorial-crop" ? "12px" : theme.radiusInner;
+  return {
+    background: theme.surface,
+    borderColor: unframed ? "transparent" : theme.border,
+    borderRadius: radius,
+    borderWidth: unframed ? 0 : 1,
+    borderStyle: "solid"
+  };
+}
+function imageClass2(theme) {
+  return theme.imageCropStyle === "framed" ? "h-full w-full object-contain" : "h-full w-full object-cover";
+}
+function ctaClass(theme) {
+  const ctaStyle = theme.ctaStyle ?? "pill";
+  if (ctaStyle === "text-link") return "inline-flex w-fit border-b pb-[6px] text-[24px] font-medium";
+  if (ctaStyle === "label") return "inline-flex w-fit text-[20px] font-medium uppercase tracking-[0.22em]";
+  return cn(
+    "inline-flex items-center px-[40px] py-[22px] text-[18px] uppercase tracking-[0.18em]",
+    ctaStyle === "button" ? "rounded-[10px]" : theme.ctaRadiusClass || "rounded-full"
+  );
+}
+function ctaInlineStyle(theme) {
+  const ctaStyle = theme.ctaStyle ?? "pill";
+  if (ctaStyle === "text-link") {
+    return { borderColor: theme.accent, color: theme.text };
+  }
+  if (ctaStyle === "label") {
+    return { color: theme.accent };
+  }
+  return {
+    background: theme.ctaBackground,
+    color: theme.ctaText,
+    border: ctaStyle === "button" ? `2px solid ${theme.ctaBackground}` : void 0
+  };
+}
 function PromoCard({ theme, image, title, subtitle, eyebrow, cta, meta }) {
   const showCta = Boolean(cta && theme.cta?.enabled !== false);
-  if (theme.promoVariant === "stacked") {
-    return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex h-full min-h-0 w-full flex-1 flex-col", style: { background: theme.promoCardBackground }, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "relative h-[58%] min-h-0 shrink-0 overflow-hidden", children: image ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "h-full w-full object-cover" }) : null }),
-      /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex min-h-0 flex-1 flex-col justify-end gap-10 p-[64px]", children: [
-        title ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-          "div",
-          {
-            "data-field": "headline",
-            className: cn(
-              "text-[120px] leading-none",
-              theme.headingProps ? cn(theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : "font-light"
-            ),
-            style: { color: theme.promoTitleColor },
-            children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { className: "block", children: line }, i))
-          }
-        ) : null,
-        showCta ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-          "button",
-          {
-            "data-field": "cta",
-            type: "button",
-            className: cn(
-              "inline-flex w-fit items-center px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
-              theme.ctaRadiusClass || "rounded-full"
-            ),
-            style: {
-              background: theme.ctaBackground,
-              color: theme.ctaText
-            },
-            children: cta
-          }
-        ) : null
-      ] })
-    ] });
-  }
-  return /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+  const mutedOnBackground = readableMutedColor4(theme.mutedText, theme.background, theme.text);
+  const mutedOnSurface = readableMutedColor4(theme.mutedText, theme.surface, theme.text);
+  const alignCenter = theme.textAlign === "center" || theme.textPlacement === "center";
+  return /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
     "div",
     {
-      className: "relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden p-[64px]",
-      style: { background: theme.promoCardBackground },
-      children: [
-        image ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-          "img",
-          {
-            "data-field": "hero",
-            src: image,
-            alt: "",
-            className: "absolute inset-0 h-full w-full object-cover",
-            style: { opacity: theme.promoImageOpacity }
-          }
-        ) : null,
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "relative z-10 flex shrink-0 items-center justify-between gap-2", children: [
+      className: "relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden",
+      style: { background: theme.background, color: theme.text },
+      children: /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex h-full min-h-0 flex-col gap-[34px] p-[64px]", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex shrink-0 items-center justify-between gap-4", children: [
           eyebrow ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
             "div",
             {
               "data-field": "eyebrow",
-              className: "uppercase tracking-[0.18em] text-[26px]",
-              style: { color: theme.promoHeaderForeground },
+              className: labelClass(theme, "text-[24px] font-medium"),
+              style: { color: mutedOnBackground },
               children: eyebrow
             }
           ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", {}),
-          /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "flex items-center gap-2", children: [
-            theme.promoMetaChip && meta ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-              "div",
-              {
-                className: "rounded-full px-[24px] py-[12px] text-[22px] uppercase tracking-[0.18em]",
-                style: {
-                  border: theme.promoMetaChip.border,
-                  background: theme.promoMetaChip.background,
-                  color: theme.promoMetaChip.text
-                },
-                children: meta
-              }
-            ) : null,
-            theme.promoHeaderAccentDot ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "h-[24px] w-[24px] shrink-0 rounded-full", style: { background: theme.accent } }) : null
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)("div", { className: "relative z-10 flex min-h-0 flex-1 flex-col justify-center gap-6", children: [
-          title ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          meta ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
             "div",
             {
-              "data-field": "headline",
-              className: cn(
-                theme.headingProps ? cn("text-[140px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
-                  theme.id === "downtown-muse" && "text-[150px] font-black leading-[0.82] tracking-[-0.08em] uppercase",
-                  theme.id === "night-luxe" && "text-[140px] font-light leading-[0.84] tracking-[-0.06em]"
-                )
-              ),
-              style: { color: theme.promoTitleColor },
-              children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { children: line }, i))
-            }
-          ) : null,
-          subtitle ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-            "div",
-            {
-              "data-field": "subheading",
-              className: "max-w-[500px] text-[36px] leading-relaxed",
-              style: { color: theme.promoSubtitleForeground },
-              children: subtitle
+              className: labelClass(theme, "border px-[22px] py-[10px] text-[20px]"),
+              style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner, color: mutedOnSurface },
+              children: meta
             }
           ) : null
         ] }),
-        showCta ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: "relative z-10 shrink-0", children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
-          "button",
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "div",
+          {
+            className: "relative h-[46%] min-h-0 shrink-0 overflow-hidden",
+            "data-brand-image-frame": theme.imageFrameStyle ?? void 0,
+            "data-brand-image-crop": theme.imageCropStyle ?? void 0,
+            style: imageFrameStyle2(theme),
+            children: image ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("img", { "data-field": "hero", src: image, alt: "", className: imageClass2(theme) }) : null
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime4.jsxs)(
+          "div",
+          {
+            className: cn("flex min-h-0 flex-1 flex-col justify-center", alignCenter ? "items-center text-center" : "items-start text-left"),
+            children: [
+              title ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "div",
+                {
+                  "data-field": "headline",
+                  className: headingClass4(theme),
+                  style: { color: theme.text },
+                  children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { children: line }, i))
+                }
+              ) : null,
+              subtitle ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                "div",
+                {
+                  "data-field": "subheading",
+                  className: "mt-[24px] max-w-[620px] text-[32px] leading-tight",
+                  style: { color: mutedOnBackground },
+                  children: subtitle
+                }
+              ) : null
+            ]
+          }
+        ),
+        showCta ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("div", { className: cn("shrink-0", alignCenter ? "text-center" : "text-left"), children: /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+          "div",
           {
             "data-field": "cta",
-            type: "button",
-            className: cn(
-              "inline-flex items-center px-[40px] py-[24px] text-[18px] uppercase tracking-[0.18em]",
-              theme.ctaRadiusClass || "rounded-full",
-              theme.headingProps ? theme.headingProps.weight : cn(
-                theme.id === "downtown-muse" && "font-bold",
-                theme.id === "night-luxe" && "font-normal"
-              )
-            ),
-            style: {
-              background: theme.ctaBackground,
-              color: theme.ctaText
-            },
+            className: ctaClass(theme),
+            style: ctaInlineStyle(theme),
             children: cta
           }
-        ) }) : null
-      ]
+        ) }) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("span", { "data-field": "cta", style: { display: "none" }, "aria-hidden": true })
+      ] })
     }
   );
 }
 
 // src/components/templates/QuotePost.tsx
 var import_jsx_runtime5 = __toESM(require_jsx_runtime(), 1);
+function hexToRgb5(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance5(hex) {
+  const rgb = hexToRgb5(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio5(foreground, background) {
+  const fg = luminance5(foreground);
+  const bg = luminance5(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor5(background) {
+  return contrastRatio5("#0A0A0A", background) >= contrastRatio5("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor5(mutedText, background, fallbackText) {
+  if (contrastRatio5(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio5(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor5(background);
+}
+function headingClass5(theme) {
+  const scale = theme.headingScale ?? "large";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[72px]",
+    medium: "text-[90px]",
+    large: "text-[112px]",
+    oversized: "text-[130px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
 function QuotePost({ theme, image, title, subtitle, eyebrow }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "relative h-full min-h-0 w-full flex-1", children: [
-    image ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "absolute inset-0 h-full w-full object-cover" }) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "pointer-events-none absolute inset-0", style: { background: theme.quoteOverlay } }),
-    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "relative z-10 flex h-full min-h-0 flex-col justify-center items-center p-[64px]", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex flex-col items-center justify-center text-center max-w-[78%]", children: [
-        title ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
-          "h2",
+  const label = eyebrow?.trim() || subtitle?.trim();
+  const mutedColor = readableMutedColor5(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("div", { className: "relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden", style: { background: theme.background, color: theme.text }, children: /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex h-full min-h-0 flex-col gap-[42px] p-[64px]", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+      "div",
+      {
+        className: "relative h-[42%] min-h-0 shrink-0 overflow-hidden border",
+        style: {
+          background: theme.surface,
+          borderColor: theme.border,
+          borderRadius: theme.radiusInner
+        },
+        children: image ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "h-full w-full object-cover" }) : null
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsxs)("div", { className: "flex min-h-0 flex-1 flex-col items-center justify-center text-center", children: [
+      label ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        "div",
+        {
+          "data-field": "eyebrow",
+          className: labelClass(theme, "mb-[22px] text-[24px] font-medium"),
+          style: { color: mutedColor },
+          children: label
+        }
+      ) : null,
+      title ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        "h2",
+        {
+          "data-field": "headline",
+          className: cn(
+            "max-w-[82%] overflow-hidden",
+            headingClass5(theme)
+          ),
+          style: {
+            color: theme.text,
+            display: "-webkit-box",
+            WebkitLineClamp: 4,
+            WebkitBoxOrient: "vertical"
+          },
+          children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block", children: line }, i))
+        }
+      ) : null,
+      subtitle && eyebrow ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        "div",
+        {
+          "data-field": "subheading",
+          className: labelClass(theme, "mt-6 text-[26px]"),
+          style: { color: mutedColor },
+          children: subtitle
+        }
+      ) : null
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "data-field": "cta", style: { display: "none" }, "aria-hidden": true })
+  ] }) });
+}
+
+// src/lib/toggledPreviewProps.ts
+var TOGGLED_TEMPLATE_FALLBACK_IMAGE = "https://d3p3fw3rutb1if.cloudfront.net/photos/8577659d-88cf-4cbe-95fa-0102bf14ecd2";
+function compactImageUrls(value) {
+  return (value ?? []).map((item) => item.trim()).filter(Boolean);
+}
+function fitTemplateText(value, max) {
+  const text = (value ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return void 0;
+  if (text.length <= max) return text;
+  const clipped = text.slice(0, Math.max(0, max - 3)).replace(/\s+\S*$/, "").trim();
+  return `${clipped || text.slice(0, Math.max(0, max - 3)).trim()}...`;
+}
+function toggledFieldsToTemplateProps(theme, fields) {
+  const images = compactImageUrls(fields.images);
+  const image = fields.image?.trim() || images[0] || TOGGLED_TEMPLATE_FALLBACK_IMAGE;
+  const resolvedImages = images.length > 0 ? images : [image];
+  return {
+    theme,
+    title: fitTemplateText(fields.title, 58),
+    subtitle: fitTemplateText(fields.subtitle, 132),
+    eyebrow: fitTemplateText(fields.eyebrow, 42),
+    cta: fitTemplateText(fields.cta, 28),
+    visualRecipeId: fields.visualRecipeId,
+    meta: fields.meta,
+    image,
+    images: resolvedImages
+  };
+}
+
+// src/components/templates/SpecLayoutRenderer.tsx
+var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
+function areaStyle(area, layer) {
+  return {
+    position: "absolute",
+    left: `${(area.x - 1) / 12 * 100}%`,
+    top: `${(area.y - 1) / 12 * 100}%`,
+    width: `${area.w / 12 * 100}%`,
+    height: `${area.h / 12 * 100}%`,
+    zIndex: layer * 10 + 10
+  };
+}
+function canvasBackground(theme, value) {
+  if (value === "brand_surface") return theme.surface;
+  if (value === "brand_accent") return theme.accent;
+  return theme.background;
+}
+function blockField(block) {
+  if (block.field === "title") return "headline";
+  if (block.field === "subtitle") return "subheading";
+  return block.field;
+}
+function fieldText(fields, field) {
+  if (field === "title") return fields.showHeader === false ? "" : fields.title?.trim() ?? "";
+  if (field === "subtitle") return fields.showDescription === false ? "" : fields.subtitle?.trim() ?? "";
+  if (field === "eyebrow") return fields.showDescription === false ? "" : fields.eyebrow?.trim() ?? "";
+  return fields.showCta === false ? "" : fields.cta?.trim() ?? "";
+}
+function stackItemField(item) {
+  if (item === "headline") return "title";
+  if (item === "subtitle") return "subtitle";
+  return item;
+}
+function textTone(theme, tone) {
+  if (tone === "muted") return theme.mutedText;
+  if (tone === "accent") return theme.accent;
+  if (tone === "inverse") return theme.background;
+  return theme.text;
+}
+function textScaleClass(block) {
+  if (block.role === "headline") {
+    return {
+      xs: "text-[42px]",
+      sm: "text-[58px]",
+      md: "text-[76px]",
+      lg: "text-[96px]",
+      xl: "text-[124px]"
+    }[block.scale];
+  }
+  if (block.role === "cta") {
+    return {
+      xs: "text-[18px]",
+      sm: "text-[22px]",
+      md: "text-[26px]",
+      lg: "text-[30px]",
+      xl: "text-[34px]"
+    }[block.scale];
+  }
+  return {
+    xs: "text-[18px]",
+    sm: "text-[24px]",
+    md: "text-[32px]",
+    lg: "text-[42px]",
+    xl: "text-[52px]"
+  }[block.scale];
+}
+function textScalePx(block) {
+  if (block.role === "headline") {
+    return {
+      xs: 42,
+      sm: 58,
+      md: 76,
+      lg: 96,
+      xl: 124
+    }[block.scale];
+  }
+  if (block.role === "cta") {
+    return {
+      xs: 18,
+      sm: 22,
+      md: 26,
+      lg: 30,
+      xl: 34
+    }[block.scale];
+  }
+  return {
+    xs: 18,
+    sm: 24,
+    md: 32,
+    lg: 42,
+    xl: 52
+  }[block.scale];
+}
+function resolvedFontRole(block) {
+  return block.fontRole ?? (block.role === "headline" ? "display" : block.role === "label" || block.role === "cta" ? "label" : "body");
+}
+function fontRoleClass(theme, block) {
+  const role = resolvedFontRole(block);
+  if (role === "display") return theme.headingClass ?? "font-light tracking-tight";
+  if (role === "label") return "font-light uppercase tracking-[0.2em]";
+  return theme.bodyClass ?? "font-light leading-relaxed";
+}
+function textClass(theme, block) {
+  const alignClass = {
+    left: "text-left items-start",
+    center: "text-center items-center",
+    right: "text-right items-end"
+  }[block.align];
+  const roleClass = {
+    headline: cn("font-medium", theme.textCase === "uppercase" && "uppercase"),
+    body: "font-normal leading-tight",
+    label: "font-medium uppercase tracking-[0.22em]",
+    cta: theme.ctaStyle === "button" ? "font-medium uppercase tracking-[0.18em]" : "font-medium uppercase tracking-[0.22em]"
+  }[block.role];
+  const balanceClass = block.role === "headline" || block.role === "body" ? "[text-wrap:balance]" : "";
+  return cn("flex min-h-0 flex-col justify-center overflow-visible", alignClass, balanceClass, fontRoleClass(theme, block), textScaleClass(block), roleClass);
+}
+function textStyle(theme, block) {
+  const fontSize = textScalePx(block);
+  const hasItalicEmphasis = block.emphasis?.style === "italic" || block.emphasis?.style === "italic_accent";
+  const isDisplay = resolvedFontRole(block) === "display";
+  const blockPadding = block.backdrop === "none" || !block.backdrop ? {
+    paddingTop: block.role === "headline" ? Math.max(12, Math.round(fontSize * 0.14)) : Math.max(4, Math.round(fontSize * 0.12)),
+    paddingRight: hasItalicEmphasis || isDisplay ? Math.max(12, Math.round(fontSize * 0.12)) : 0,
+    paddingBottom: block.role === "headline" ? Math.max(14, Math.round(fontSize * 0.18)) : Math.max(6, Math.round(fontSize * 0.14)),
+    paddingLeft: hasItalicEmphasis || isDisplay ? Math.max(8, Math.round(fontSize * 0.08)) : 0
+  } : { padding: 24 };
+  const base = {
+    color: textTone(theme, block.tone),
+    boxSizing: "border-box",
+    lineHeight: block.role === "headline" ? isDisplay ? 1.06 : 1.02 : block.role === "body" ? 1.18 : 1.2,
+    overflow: "visible",
+    textWrap: block.role === "headline" || block.role === "body" ? "balance" : void 0,
+    ...blockPadding
+  };
+  if (block.role === "cta" && theme.ctaStyle === "button") {
+    return {
+      ...base,
+      alignSelf: block.align === "center" ? "center" : block.align === "right" ? "flex-end" : "flex-start",
+      background: theme.ctaBackground,
+      border: `2px solid ${theme.ctaBackground}`,
+      borderRadius: theme.ctaRadiusClass === "rounded-full" ? 999 : theme.ctaRadiusClass === "rounded-none" ? 0 : 12,
+      color: theme.ctaText,
+      padding: "18px 30px"
+    };
+  }
+  if (block.backdrop === "solid") {
+    return { ...base, background: theme.surface, borderRadius: theme.radiusInner };
+  }
+  if (block.backdrop === "wash") {
+    return { ...base, background: "rgba(255,255,255,0.82)", borderRadius: theme.radiusInner };
+  }
+  return base;
+}
+function renderEmphasizedText(theme, block, value) {
+  const emphasis = block.emphasis;
+  const word = emphasis?.word?.trim();
+  if (!word || !emphasis || emphasis.style === "none") return value;
+  const index = value.toLocaleLowerCase().indexOf(word.toLocaleLowerCase());
+  if (index < 0) return value;
+  const before = value.slice(0, index);
+  const match = value.slice(index, index + word.length);
+  const after = value.slice(index + word.length);
+  const style = {
+    color: emphasis.style === "accent" || emphasis.style === "italic_accent" ? theme.accent : void 0,
+    fontStyle: emphasis.style === "italic" || emphasis.style === "italic_accent" ? "italic" : void 0
+  };
+  if (!after.trim()) {
+    const lastWordMatch = before.match(/^(.*?)(\S+)[\s\u00a0]*$/);
+    if (lastWordMatch) {
+      return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+        lastWordMatch[1],
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("span", { style: { whiteSpace: "nowrap" }, children: [
+          lastWordMatch[2],
+          "\xA0",
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "data-spec-emphasis": emphasis.style, style, children: match })
+        ] }),
+        after
+      ] });
+    }
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(import_jsx_runtime6.Fragment, { children: [
+    before,
+    /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "data-spec-emphasis": emphasis.style, style, children: match }),
+    after
+  ] });
+}
+function balanceTextValue(block, value) {
+  if (block.role !== "headline" && block.role !== "body") return value;
+  const normalized = value.trim().replace(/\s+/g, " ");
+  const words = normalized.split(" ");
+  const finalWord = words.at(-1);
+  if (words.length < 3 || !finalWord || finalWord.length > 8) return normalized;
+  const balancedWords = [...words];
+  balancedWords.splice(words.length - 2, 2, `${words[words.length - 2]}\xA0${finalWord}`);
+  return balancedWords.join(" ");
+}
+function imageFrameStyle3(theme, block) {
+  if (block.treatment === "floating") {
+    return { overflow: "visible" };
+  }
+  if (block.treatment === "full_bleed") {
+    return { overflow: "hidden" };
+  }
+  if (block.frame === "none") {
+    return { overflow: "hidden" };
+  }
+  if (block.frame === "circle") {
+    return {
+      overflow: "hidden",
+      background: theme.surface,
+      border: `1px solid ${theme.border}`,
+      borderRadius: 999
+    };
+  }
+  if (block.frame === "editorial_crop") {
+    return {
+      overflow: "hidden",
+      background: theme.surface,
+      borderTop: `1px solid ${theme.border}`,
+      borderBottom: `1px solid ${theme.border}`,
+      borderRadius: 0
+    };
+  }
+  if (block.frame === "thin") {
+    return {
+      overflow: "hidden",
+      background: theme.surface,
+      border: `1px solid ${theme.border}`,
+      borderRadius: 12,
+      padding: 10
+    };
+  }
+  return {
+    overflow: "hidden",
+    background: theme.surface,
+    border: `1px solid ${theme.border}`,
+    borderRadius: theme.radiusInner,
+    padding: 14
+  };
+}
+function imageClass3(block) {
+  if (block.treatment === "floating") return "h-full w-full object-contain";
+  return block.fit === "contain" ? "h-full w-full object-contain" : "h-full w-full object-cover";
+}
+function imageStyle(block) {
+  if (block.treatment === "floating") return { objectPosition: "center" };
+  if (block.frame === "editorial_crop") return { objectPosition: "center 46%" };
+  return {};
+}
+function panelStyle(theme, block) {
+  const background = {
+    surface: theme.surface,
+    accent: theme.accent,
+    translucent: "rgba(255,255,255,0.74)",
+    caption_strip: "rgba(255,253,252,0.9)"
+  }[block.tone];
+  const borderRadius = {
+    none: 0,
+    soft: theme.radiusInner,
+    rounded: theme.radiusCard
+  }[block.radius];
+  const borderStyle = block.tone === "caption_strip" ? { borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}` } : block.tone === "translucent" ? { border: `1px solid ${theme.border}`, backdropFilter: "blur(8px)" } : {};
+  return { background, borderRadius, ...borderStyle };
+}
+function dividerStyle(theme, block) {
+  const color = block.tone === "accent" ? theme.accent : theme.border;
+  const base = {
+    ...areaStyle(block.area, block.layer),
+    display: "flex",
+    alignItems: "center",
+    justifyContent: block.style === "short_rule" ? "flex-start" : "center"
+  };
+  if (block.style === "vertical_rule") {
+    return {
+      ...base,
+      width: 1,
+      borderLeft: `1px solid ${color}`
+    };
+  }
+  return {
+    ...base,
+    borderTop: `1px solid ${color}`,
+    width: block.style === "short_rule" ? `${Math.max(8, block.area.w * 5)}%` : base.width
+  };
+}
+function textureStyle(texture) {
+  if (!texture || texture === "none") return null;
+  if (texture === "soft_paper") {
+    return {
+      backgroundImage: "radial-gradient(circle at 20% 20%, rgba(255,255,255,0.5) 0, rgba(255,255,255,0) 34%), linear-gradient(135deg, rgba(0,0,0,0.025) 0 1px, transparent 1px 8px)",
+      opacity: 0.6
+    };
+  }
+  return {
+    backgroundImage: "radial-gradient(circle, rgba(45,41,38,0.11) 0 0.6px, transparent 0.8px)",
+    backgroundSize: "8px 8px",
+    opacity: 0.16
+  };
+}
+function overlayStyle(theme, overlay) {
+  if (!overlay || overlay === "none") return null;
+  if (overlay === "top_fade") {
+    return { background: "linear-gradient(to bottom, rgba(0,0,0,0.32), rgba(0,0,0,0))" };
+  }
+  if (overlay === "bottom_fade") {
+    return { background: "linear-gradient(to top, rgba(0,0,0,0.38), rgba(0,0,0,0))" };
+  }
+  return {
+    background: `radial-gradient(circle at center, rgba(0,0,0,0) 38%, ${theme.text}1f 100%)`
+  };
+}
+function renderTextBlock(theme, fields, block) {
+  const value = balanceTextValue(block, fieldText(fields, block.field));
+  const dataField = blockField(block);
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "div",
+    {
+      "data-field": dataField,
+      "data-spec-block": block.id,
+      className: textClass(theme, block),
+      style: { ...areaStyle(block.area, block.layer), ...textStyle(theme, block) },
+      children: renderEmphasizedText(theme, block, value)
+    },
+    block.id
+  );
+}
+function stackVirtualTextBlock(block, item) {
+  const role = item === "headline" ? "headline" : item === "subtitle" ? "body" : item === "cta" ? "cta" : "label";
+  return {
+    id: `${block.id}-${item}`,
+    type: "text",
+    field: stackItemField(item),
+    area: block.area,
+    role,
+    align: block.align,
+    scale: item === "headline" ? block.headlineScale : item === "subtitle" ? block.bodyScale ?? "xs" : "xs",
+    tone: item === "headline" ? block.tone ?? "text" : item === "cta" ? "accent" : "muted",
+    emphasis: item === "headline" ? block.headlineEmphasis : void 0,
+    fontRole: item === "headline" ? "display" : item === "eyebrow" || item === "cta" ? "label" : "body",
+    layer: block.layer
+  };
+}
+function stackGap(block, afterItem) {
+  const rhythm = block.rhythm;
+  if (afterItem === "eyebrow") return rhythm === "tight" ? 18 : rhythm === "editorial" ? 28 : 38;
+  if (afterItem === "headline") return rhythm === "tight" ? 22 : rhythm === "editorial" ? 34 : 48;
+  if (afterItem === "subtitle") return block.ctaTreatment === "integrated" ? rhythm === "tight" ? 12 : rhythm === "editorial" ? 18 : 24 : rhythm === "tight" ? 20 : rhythm === "editorial" ? 30 : 40;
+  return 0;
+}
+function renderStackDivider(theme, block) {
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "div",
+    {
+      "aria-hidden": "true",
+      "data-spec-stack-divider": block.divider,
+      style: {
+        alignSelf: block.align === "center" ? "center" : block.align === "right" ? "flex-end" : "flex-start",
+        width: block.align === "center" ? 150 : 162,
+        borderTop: `1px solid ${theme.border}`
+      }
+    }
+  );
+}
+function renderTextStackBlock(theme, fields, block) {
+  const alignItems = block.align === "center" ? "center" : block.align === "right" ? "flex-end" : "flex-start";
+  const textAlign = block.align;
+  const padding = block.rhythm === "tight" ? 28 : block.rhythm === "editorial" ? 42 : 58;
+  const visibleItems = block.items.filter((item) => item !== "cta" || block.ctaTreatment !== "none");
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "div",
+    {
+      "data-spec-block": block.id,
+      "data-spec-text-stack": block.rhythm,
+      className: "flex min-h-0 flex-col justify-center overflow-visible",
+      style: {
+        ...areaStyle(block.area, block.layer),
+        alignItems,
+        boxSizing: "border-box",
+        color: textTone(theme, block.tone ?? "text"),
+        padding,
+        textAlign
+      },
+      children: visibleItems.map((item, index) => {
+        const textBlock = stackVirtualTextBlock(block, item);
+        const rawValue = fieldText(fields, textBlock.field);
+        const value = item === "headline" || item === "subtitle" ? balanceTextValue(textBlock, rawValue) : rawValue;
+        if (!value) return null;
+        const dataField = item === "headline" ? "headline" : item === "subtitle" ? "subheading" : item;
+        const isLast = index === visibleItems.length - 1;
+        const showDivider = block.divider === "below_subtitle" && item === "subtitle" || block.divider === "above_cta" && visibleItems[index + 1] === "cta";
+        return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)("div", { className: "flex min-h-0 flex-col", style: { alignItems, marginBottom: isLast ? 0 : stackGap(block, item) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "div",
+            {
+              "data-field": dataField,
+              className: cn(
+                fontRoleClass(theme, textBlock),
+                textScaleClass(textBlock),
+                item === "headline" && "font-medium [text-wrap:balance]",
+                item === "eyebrow" && "font-medium uppercase tracking-[0.22em]",
+                item === "subtitle" && "font-normal leading-tight [text-wrap:balance]",
+                item === "cta" && "font-medium uppercase tracking-[0.22em]"
+              ),
+              style: {
+                color: item === "cta" ? theme.accent : textTone(theme, textBlock.tone),
+                lineHeight: item === "headline" ? 1.02 : item === "subtitle" ? 1.18 : 1.2,
+                maxWidth: "100%",
+                textWrap: item === "headline" || item === "subtitle" ? "balance" : void 0
+              },
+              children: item === "headline" ? renderEmphasizedText(theme, textBlock, value) : value
+            }
+          ),
+          showDivider ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { style: { marginTop: block.rhythm === "tight" ? 16 : 22 }, children: renderStackDivider(theme, block) }) : null
+        ] }, item);
+      })
+    },
+    block.id
+  );
+}
+function renderImageBlock(theme, fields, block) {
+  const image = fields.image?.trim() || fields.images?.find((item) => item.trim()) || TOGGLED_TEMPLATE_FALLBACK_IMAGE;
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+    "div",
+    {
+      "data-spec-block": block.id,
+      "data-brand-image-frame": block.frame,
+      "data-brand-image-treatment": block.treatment ?? "normal",
+      className: "min-h-0",
+      style: { ...areaStyle(block.area, block.layer), ...imageFrameStyle3(theme, block) },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "img",
           {
-            "data-field": "headline",
-            className: cn(
-              "text-white",
-              theme.headingProps ? cn("text-[110px] drop-shadow-md", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
-                // Studio Minimal: soft, clean 110px
-                theme.id === "studio-minimal" && "text-[110px] font-light leading-[0.95] drop-shadow-sm",
-                // Downtown Muse: bold caps 120px
-                theme.id === "downtown-muse" && "text-[120px] font-black leading-[0.85] tracking-[-0.08em] uppercase drop-shadow-2xl",
-                // Night Luxe: elegant 110px
-                theme.id === "night-luxe" && "text-[110px] font-light leading-[0.92] tracking-[-0.04em] drop-shadow-lg"
-              )
-            ),
-            style: { color: theme.quoteForeground },
-            children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { className: "block", children: line }, i))
+            "data-field": "hero",
+            src: image,
+            alt: "",
+            className: imageClass3(block),
+            style: imageStyle(block)
           }
-        ) : null,
-        subtitle && theme.id === "night-luxe" ? /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
+        ),
+        block.treatment === "muted_overlay" ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
           "div",
           {
-            "data-field": "subheading",
-            className: "uppercase tracking-[0.24em] text-[26px] mt-6",
-            style: { color: theme.quoteSubtitleForeground },
-            children: subtitle
+            "aria-hidden": "true",
+            className: "pointer-events-none absolute inset-0",
+            style: { background: "rgba(245,242,235,0.42)" }
           }
         ) : null
-      ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime5.jsx)("span", { "data-field": "cta", style: { display: "none" }, "aria-hidden": true })
-    ] })
-  ] });
+      ]
+    },
+    block.id
+  );
+}
+function renderBrandMarkBlock(theme, fields, businessName, block) {
+  const logoUrl = fields.showLogo === false ? "" : fields.logoUrl?.trim() ?? "";
+  const opacity = block.treatment === "prominent" ? 1 : block.treatment === "normal" ? 0.82 : 0.62;
+  const maxHeight = block.treatment === "prominent" ? 116 : block.treatment === "normal" ? 86 : 62;
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+    "div",
+    {
+      "data-spec-block": block.id,
+      className: "flex items-start justify-end overflow-hidden",
+      style: { ...areaStyle(block.area, block.layer), color: theme.text },
+      children: logoUrl ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        "img",
+        {
+          "data-field": "logo",
+          src: logoUrl,
+          alt: businessName.slice(0, 80),
+          className: "max-h-full max-w-full object-contain",
+          style: { maxHeight, opacity }
+        }
+      ) : /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("span", { "data-field": "logo", className: "text-[22px] font-medium", style: { opacity }, children: businessName })
+    },
+    block.id
+  );
+}
+function SpecLayoutRenderer({
+  theme,
+  fields,
+  spec,
+  businessName
+}) {
+  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+    "div",
+    {
+      className: "relative h-full min-h-0 w-full flex-1 overflow-hidden",
+      "data-layout-spec-version": "1",
+      "data-layout-spec-template": spec.baseTemplate,
+      "data-layout-spec-texture": spec.canvas.texture ?? "none",
+      "data-layout-spec-overlay": spec.canvas.overlay ?? "none",
+      style: { background: canvasBackground(theme, spec.canvas.background), color: theme.text },
+      children: [
+        textureStyle(spec.canvas.texture) ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "div",
+          {
+            "aria-hidden": "true",
+            className: "pointer-events-none absolute inset-0",
+            style: { zIndex: 1, ...textureStyle(spec.canvas.texture) }
+          }
+        ) : null,
+        spec.blocks.slice().sort((a, b) => a.layer - b.layer).map((block) => {
+          if (block.type === "image") return renderImageBlock(theme, fields, block);
+          if (block.type === "text") return renderTextBlock(theme, fields, block);
+          if (block.type === "text_stack") return renderTextStackBlock(theme, fields, block);
+          if (block.type === "brand_mark") return renderBrandMarkBlock(theme, fields, businessName, block);
+          if (block.type === "divider") {
+            return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)("div", { "data-spec-block": block.id, "data-spec-divider": block.style, style: dividerStyle(theme, block) }, block.id);
+          }
+          return /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            "div",
+            {
+              "data-spec-block": block.id,
+              "data-spec-panel-tone": block.tone,
+              style: { ...areaStyle(block.area, block.layer), ...panelStyle(theme, block) }
+            },
+            block.id
+          );
+        }),
+        overlayStyle(theme, spec.canvas.overlay) ? /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+          "div",
+          {
+            "aria-hidden": "true",
+            className: "pointer-events-none absolute inset-0",
+            style: { zIndex: 15, ...overlayStyle(theme, spec.canvas.overlay) }
+          }
+        ) : null
+      ]
+    }
+  );
 }
 
 // src/types/theme.ts
 function themeImageFilter(theme) {
-  const { brightness, contrast, saturation, blur } = theme.image;
+  const { brightness, contrast: contrast2, saturation, blur } = theme.image;
   const blurPx = blur === 0 ? "0px" : `${blur}px`;
-  return `brightness(${brightness}) contrast(${contrast}) saturate(${saturation}) blur(${blurPx})`;
+  return `brightness(${brightness}) contrast(${contrast2}) saturate(${saturation}) blur(${blurPx})`;
 }
 
 // src/components/templates/TemplateFrame.tsx
-var import_jsx_runtime6 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
 function TemplateFrame({ theme, children, className, variant = "preview", exportOverlay, exportSize }) {
   const isExport = variant === "export";
   const size = exportSize ?? { width: 1080, height: 1350 };
-  return /* @__PURE__ */ (0, import_jsx_runtime6.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)(
     "div",
     {
       "data-export-root": isExport ? "" : void 0,
       className: cn(
         "relative overflow-hidden",
         theme.borderWidthClass,
+        theme.tailwindOverrides?.containerClass,
         isExport ? "shrink-0" : "aspect-[4/5] w-full max-w-[420px] sm:max-w-[480px]",
         className
       ),
@@ -10856,18 +11955,29 @@ function TemplateFrame({ theme, children, className, variant = "preview", export
         borderColor: theme.border,
         borderRadius: theme.radiusCard,
         boxShadow: theme.cardShadow,
+        fontFamily: theme.fontFamily ? `"${theme.fontFamily}", "Inter", system-ui, -apple-system, sans-serif` : void 0,
         ...isExport ? { width: size.width, height: size.height } : {}
       },
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
           "div",
           {
             className: "absolute inset-0 flex min-h-0 w-full flex-col",
             style: { padding: theme.spacing.outer },
-            children: /* @__PURE__ */ (0, import_jsx_runtime6.jsx)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
               "div",
               {
                 className: "toggled-template-canvas flex min-h-0 w-full flex-1 flex-col",
+                "data-text-case": theme.textCase ?? void 0,
+                "data-density": theme.density ?? void 0,
+                "data-photo-dominance": theme.photoDominance ?? void 0,
+                "data-layout-mood": theme.layoutMood ?? void 0,
+                "data-text-placement": theme.textPlacement ?? void 0,
+                "data-image-frame-style": theme.imageFrameStyle ?? void 0,
+                "data-image-crop-style": theme.imageCropStyle ?? void 0,
+                "data-overlay-strength": theme.overlayStrength ?? void 0,
+                "data-cta-style": theme.ctaStyle ?? void 0,
+                "data-visual-world": theme.visualWorldId ?? void 0,
                 style: {
                   ["--toggled-img-filter"]: themeImageFilter(theme)
                 },
@@ -10883,77 +11993,552 @@ function TemplateFrame({ theme, children, className, variant = "preview", export
 }
 
 // src/components/templates/TypographyPost.tsx
-var import_jsx_runtime7 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
+function hexToRgb6(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance6(hex) {
+  const rgb = hexToRgb6(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio6(foreground, background) {
+  const fg = luminance6(foreground);
+  const bg = luminance6(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor6(background) {
+  return contrastRatio6("#0A0A0A", background) >= contrastRatio6("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor6(mutedText, background, fallbackText) {
+  if (contrastRatio6(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio6(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor6(background);
+}
+function headingClass6(theme) {
+  const scale = theme.headingScale ?? "oversized";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[84px]",
+    medium: "text-[104px]",
+    large: "text-[122px]",
+    oversized: "text-[140px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
 function TypographyPost({ theme, image, title, subtitle, eyebrow }) {
-  const topLabel = eyebrow ?? subtitle;
-  return /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "relative h-full min-h-0 w-full flex-1 overflow-hidden", style: { background: theme.surface }, children: [
-    theme.id === "downtown-muse" ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+  const topLabel = eyebrow?.trim() ? eyebrow : void 0;
+  const mutedColor = readableMutedColor6(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "relative h-full min-h-0 w-full flex-1 overflow-hidden", style: { background: theme.background, color: theme.text }, children: /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)("div", { className: "relative z-10 flex h-full min-h-0 flex-col justify-between p-[64px]", children: [
+    topLabel ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
       "div",
       {
-        className: "pointer-events-none absolute right-0 top-0 h-full w-[34%] opacity-[0.06]",
-        style: { background: theme.accent }
+        "data-field": "eyebrow",
+        className: labelClass(theme, "text-[26px]"),
+        style: { color: mutedColor },
+        children: topLabel
       }
-    ) : null,
-    /* @__PURE__ */ (0, import_jsx_runtime7.jsxs)("div", { className: "relative z-10 flex h-full min-h-0 flex-col justify-between p-[64px]", children: [
-      topLabel ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
+    ) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", {}),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "flex min-h-0 flex-1 flex-col justify-center pb-[380px]", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { className: "max-w-[500px]", children: title ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      "h2",
+      {
+        "data-field": "headline",
+        className: cn(
+          "mb-8",
+          headingClass6(theme)
+        ),
+        style: { color: theme.text },
+        children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { className: "block", children: line }, i))
+      }
+    ) : null }) }),
+    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { "data-field": "cta", style: { display: "none" }, "aria-hidden": true }),
+    image ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
+      "div",
+      {
+        className: "pointer-events-none absolute bottom-0 right-0 z-[1] overflow-hidden border",
+        style: {
+          width: "76%",
+          height: "38%",
+          background: theme.surface,
+          borderColor: theme.border,
+          borderTopLeftRadius: theme.radiusInner
+        },
+        children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "h-full w-full object-cover" })
+      }
+    ) : null
+  ] }) });
+}
+
+// src/components/templates/BeautyPurposeLayouts.tsx
+var import_jsx_runtime9 = __toESM(require_jsx_runtime(), 1);
+function lines(value, fallback = []) {
+  const parsed = (value ?? "").split(/\n|\||,|;/).map((item) => item.trim()).filter(Boolean).slice(0, 5);
+  return parsed.length ? parsed : fallback;
+}
+function imageSet(props) {
+  return [props.image, ...props.images ?? []].filter((item) => Boolean(item));
+}
+function photoDominance(theme) {
+  return theme.photoDominance ?? "balanced";
+}
+function textPlacementClass(theme) {
+  const placement = theme.textPlacement ?? "caption-strip";
+  if (placement === "center") return "items-center text-center";
+  if (placement === "top-left" || placement === "bottom-left") return "items-start text-left";
+  if (placement === "split-panel") return "items-start text-left";
+  return theme.textAlign === "center" ? "items-center text-center" : "items-start text-left";
+}
+function imageClass4(theme) {
+  const crop = theme.imageCropStyle ?? "natural";
+  if (crop === "framed") return "h-full w-full object-contain";
+  return "h-full w-full object-cover";
+}
+function hexToRgb7(hex) {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+function luminance7(hex) {
+  const rgb = hexToRgb7(hex);
+  if (!rgb) return null;
+  const channel = (value) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+function contrastRatio7(foreground, background) {
+  const fg = luminance7(foreground);
+  const bg = luminance7(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextColor7(background) {
+  return contrastRatio7("#0A0A0A", background) >= contrastRatio7("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+function readableMutedColor7(mutedText, background, fallbackText) {
+  if (contrastRatio7(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio7(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor7(background);
+}
+function cardHeadingClass(theme, fallbackScale = "large") {
+  const scale = theme.headingScale ?? fallbackScale;
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[58px]",
+    medium: "text-[74px]",
+    large: "text-[92px]",
+    oversized: "text-[112px]"
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black"
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]"
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase"
+  }[theme.textCase ?? "sentence"];
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
+function BrandPill({ children, theme }) {
+  const ctaStyle = theme.ctaStyle ?? "pill";
+  if (ctaStyle === "none") return null;
+  if (ctaStyle === "text-link") {
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "inline-flex w-fit border-b pb-[4px] text-[24px] font-medium", style: { borderColor: theme.accent, color: theme.text }, children });
+  }
+  if (ctaStyle === "label") {
+    return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "inline-flex w-fit text-[20px] font-medium uppercase tracking-[0.22em]", style: { color: theme.accent }, children });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+    "div",
+    {
+      className: cn(
+        "inline-flex w-fit px-[28px] py-[14px] text-[22px] font-semibold uppercase tracking-[0.16em]",
+        ctaStyle === "button" ? "rounded-[10px]" : "rounded-full"
+      ),
+      style: { background: theme.accent, color: theme.ctaText, border: ctaStyle === "button" ? `2px solid ${theme.accent}` : void 0 },
+      children
+    }
+  );
+}
+function PhotoPost(props) {
+  const { theme, image, title, subtitle, eyebrow, cta } = props;
+  const dominance = photoDominance(theme);
+  const imageFlex = dominance === "high" ? 1.35 : dominance === "low" ? 0.72 : 1;
+  const copyPadding = theme.density === "compact" ? 26 : dominance === "high" ? 32 : dominance === "low" ? 58 : 42;
+  const mutedOnSurface = readableMutedColor7(theme.mutedText, theme.surface, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "flex h-full min-h-0 w-full flex-1 flex-col gap-[28px] p-[42px]", style: { background: theme.background, color: theme.text }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      "div",
+      {
+        className: "relative min-h-0 overflow-hidden border",
+        style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner, flex: imageFlex },
+        children: image ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": "hero", src: image, alt: "", className: imageClass4(theme) }) : null
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+      "div",
+      {
+        className: cn("flex shrink-0 flex-col border", textPlacementClass(theme)),
+        style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner, padding: copyPadding },
+        children: [
+          eyebrow ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "mb-[16px] text-[22px] font-medium"), style: { color: mutedOnSurface }, children: eyebrow }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cardHeadingClass(theme, "medium"), style: { color: theme.text }, children: title }),
+          subtitle ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { "data-field": "subheading", className: "mt-[18px] max-w-[760px] text-[30px] leading-tight", style: { color: mutedOnSurface }, children: subtitle }) : null,
+          cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "cta", className: "mt-[26px]", children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) }) : null
+        ]
+      }
+    )
+  ] });
+}
+function SlotsBoard(props) {
+  const { theme, title, subtitle, eyebrow, cta } = props;
+  const photo = imageSet(props)[0];
+  const slots = lines(subtitle, ["Tuesday afternoon", "Friday morning", "Limited spaces"]);
+  const mutedOnBackground = readableMutedColor7(theme.mutedText, theme.background, theme.text);
+  const mutedOnSurface = readableMutedColor7(theme.mutedText, theme.surface, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "flex h-full min-h-0 w-full flex-1 flex-col justify-between p-[58px]", style: { background: theme.background, color: theme.text }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("grid gap-[30px]", photo ? "grid-cols-[minmax(0,1fr)_330px] items-start" : "grid-cols-1"), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("flex flex-col", textPlacementClass(theme)), children: [
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[24px] font-medium"), style: { color: mutedOnBackground }, children: eyebrow || "Open appointments" }),
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cn("mt-[28px] max-w-[780px]", cardHeadingClass(theme, "large")), style: { color: theme.text }, children: title || "Slots this week" })
+      ] }),
+      photo ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
         "div",
         {
-          "data-field": "eyebrow",
-          className: "uppercase tracking-[0.18em] text-[26px]",
-          style: { color: theme.mutedText },
-          children: topLabel
-        }
-      ) : /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", {}),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "flex min-h-0 flex-1 flex-col justify-center pb-[380px]", children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("div", { className: "max-w-[500px]", children: title ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
-        "h2",
-        {
-          "data-field": "headline",
-          className: cn(
-            "mb-8",
-            theme.headingProps ? cn("text-[130px]", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform) : cn(
-              // Studio Minimal: clean, soft 130px
-              theme.id === "studio-minimal" && "text-[130px] font-light tracking-[-0.04em] leading-[0.9]",
-              // Downtown Muse: bold caps 140px
-              theme.id === "downtown-muse" && "text-[140px] font-black tracking-[-0.08em] leading-[0.8] uppercase",
-              // Night Luxe: elegant caps 140px
-              theme.id === "night-luxe" && "text-[140px] font-light tracking-[-0.06em] leading-[0.84]"
-            )
-          ),
-          style: { color: theme.text },
-          children: title.split("\n").map((line, i) => /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { className: "block", children: line }, i))
-        }
-      ) : null }) }),
-      /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("span", { "data-field": "cta", style: { display: "none" }, "aria-hidden": true }),
-      image ? /* @__PURE__ */ (0, import_jsx_runtime7.jsx)(
-        "div",
-        {
-          className: "pointer-events-none absolute bottom-0 right-0 z-[1] overflow-hidden shadow-2xl",
-          style: {
-            width: "76%",
-            height: "38%",
-            borderTopLeftRadius: "32px",
-            borderLeft: theme.cornerImageBorder,
-            borderTop: theme.cornerImageBorder
-          },
-          children: /* @__PURE__ */ (0, import_jsx_runtime7.jsx)("img", { "data-field": "hero", src: image, alt: "", className: "h-full w-full object-cover" })
+          className: "relative h-[330px] overflow-hidden border",
+          style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner },
+          children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": "hero", src: photo, alt: "", className: imageClass4(theme) })
         }
       ) : null
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "grid gap-[22px]", children: slots.slice(0, 4).map((slot, index) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+      "div",
+      {
+        className: "flex items-center justify-between border px-[34px] py-[26px]",
+        style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "text-[42px] font-semibold leading-none", style: { color: theme.text }, children: slot }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "text-[22px] uppercase tracking-[0.16em]", style: { color: mutedOnSurface }, children: "available" })
+        ]
+      },
+      `${slot}-${index}`
+    )) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "cta", children: cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) : null })
+  ] });
+}
+function TreatmentSpotlight(props) {
+  const { theme, image, title, subtitle, eyebrow, cta } = props;
+  const benefits = lines(subtitle, ["Looks polished", "Easy to book", "Made for your routine"]).slice(0, 3);
+  const dominance = photoDominance(theme);
+  const rows = dominance === "high" ? "62fr 38fr" : dominance === "low" ? "42fr 58fr" : "54fr 46fr";
+  const mutedOnSurface = readableMutedColor7(theme.mutedText, theme.surface, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "grid h-full min-h-0 w-full flex-1 gap-[28px] p-[42px]", style: { background: theme.background, color: theme.text, gridTemplateRows: rows }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "relative overflow-hidden border", style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner }, children: image ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": "hero", src: image, alt: "", className: imageClass4(theme) }) : null }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
+      "div",
+      {
+        className: cn("flex min-h-0 flex-col justify-between border p-[46px]", textPlacementClass(theme)),
+        style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("flex flex-col", textPlacementClass(theme)), children: [
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[22px] font-medium"), style: { color: mutedOnSurface }, children: eyebrow || "Treatment spotlight" }),
+            /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cn("mt-[18px]", cardHeadingClass(theme, "large")), style: { color: theme.text }, children: title })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "grid grid-cols-3 gap-[14px]", children: benefits.map((benefit, index) => /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+            "div",
+            {
+              className: "border px-[20px] py-[18px] text-[24px] leading-tight",
+              style: { background: theme.background, borderColor: theme.border, borderRadius: theme.radiusInner, color: theme.text },
+              children: benefit
+            },
+            `${benefit}-${index}`
+          )) }),
+          /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "cta", children: cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) : null })
+        ]
+      }
+    )
+  ] });
+}
+function ProofPost(props) {
+  const { theme, title, subtitle, eyebrow, cta } = props;
+  const imgs = imageSet(props);
+  const dominance = photoDominance(theme);
+  const imageFlex = dominance === "high" ? 1.35 : dominance === "low" ? 0.78 : 1;
+  const mutedOnSurface = readableMutedColor7(theme.mutedText, theme.surface, theme.text);
+  const labelText = readableMutedColor7(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "flex h-full min-h-0 w-full flex-1 flex-col gap-[24px] p-[42px]", style: { background: theme.background, color: theme.text }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "grid min-h-0 grid-cols-2 gap-[24px]", style: { flex: imageFlex }, children: [imgs[0], imgs[1] ?? imgs[0]].map((src, index) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "relative overflow-hidden border", style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner }, children: [
+      src ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": index === 0 ? "hero" : void 0, src, alt: "", className: imageClass4(theme) }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "absolute left-[24px] top-[24px] border px-[20px] py-[10px] text-[20px] uppercase tracking-[0.16em]", style: { background: theme.background, borderColor: theme.border, borderRadius: theme.radiusInner, color: labelText }, children: index === 0 ? "Before" : "After" })
+    ] }, `${src}-${index}`)) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("border p-[42px]", textPlacementClass(theme)), style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[22px] font-medium"), style: { color: mutedOnSurface }, children: eyebrow || "Client result" }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cn("mt-[12px]", cardHeadingClass(theme, "medium")), style: { color: theme.text }, children: title }),
+      subtitle ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { "data-field": "subheading", className: "mt-[14px] text-[28px]", style: { color: mutedOnSurface }, children: subtitle }) : null,
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { "data-field": "cta", className: "hidden", children: cta })
     ] })
   ] });
 }
+function ChecklistPost(props) {
+  const { theme, title, subtitle, eyebrow, cta } = props;
+  const photo = imageSet(props)[0];
+  const items = lines(subtitle, ["Nails", "Toes", "Brows", "Lashes"]);
+  const mutedOnBackground = readableMutedColor7(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "flex h-full min-h-0 w-full flex-1 flex-col justify-between p-[58px]", style: { background: theme.background, color: theme.text }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("flex flex-col", textPlacementClass(theme)), children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[24px] font-medium"), style: { color: mutedOnBackground }, children: eyebrow || "Checklist" }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cn("mt-[24px] max-w-[820px]", cardHeadingClass(theme, "large")), style: { color: theme.text }, children: title })
+    ] }),
+    photo ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      "div",
+      {
+        className: "relative my-[28px] h-[260px] overflow-hidden border",
+        style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner },
+        children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": "hero", src: photo, alt: "", className: imageClass4(theme) })
+      }
+    ) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "grid gap-[22px]", children: items.slice(0, photo ? 4 : 5).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "flex items-center gap-[24px] border px-[32px] py-[24px]", style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: cn("flex h-[44px] w-[44px] items-center justify-center text-[18px] font-semibold uppercase tracking-[0.08em]", theme.ctaStyle === "button" ? "rounded-[8px]" : "rounded-full"), style: { background: theme.accent, color: theme.ctaText }, children: "ok" }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "text-[42px] font-medium leading-tight", style: { color: theme.text }, children: item })
+    ] }, `${item}-${index}`)) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "cta", children: cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) : null })
+  ] });
+}
+function VoucherCard(props) {
+  const { theme, title, subtitle, eyebrow, cta } = props;
+  const photo = imageSet(props)[0];
+  const mutedOnBackground = readableMutedColor7(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "flex h-full min-h-0 w-full flex-1 items-center justify-center p-[48px]", style: { background: theme.surface, color: theme.text }, children: /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("flex h-full w-full flex-col justify-between overflow-hidden border p-[58px]", textPlacementClass(theme)), style: { background: theme.background, borderColor: theme.border, borderRadius: theme.radiusInner }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "w-full", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[24px] font-medium"), style: { color: mutedOnBackground }, children: eyebrow || "Gift voucher" }),
+      photo ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        "div",
+        {
+          className: "mt-[28px] h-[340px] w-full overflow-hidden border",
+          style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner },
+          children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": "hero", src: photo, alt: "", className: imageClass4(theme) })
+        }
+      ) : null
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: photo ? "mt-[34px]" : void 0, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cardHeadingClass(theme, "oversized"), style: { color: theme.text }, children: title || "Gift voucher" }),
+      subtitle ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { "data-field": "subheading", className: "mt-[28px] max-w-[720px] text-[34px] leading-tight", style: { color: mutedOnBackground }, children: subtitle }) : null
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "flex items-end justify-between gap-[24px]", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "h-[96px] w-[96px] shrink-0 rounded-full", style: { background: theme.accent } }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "cta", children: cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) : null })
+    ] })
+  ] }) });
+}
+function NoticePost(props) {
+  const { theme, title, subtitle, eyebrow, cta } = props;
+  const mutedOnBackground = readableMutedColor7(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("flex h-full min-h-0 w-full flex-1 flex-col justify-between p-[64px]", textPlacementClass(theme)), style: { background: theme.background, color: theme.text }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[24px] font-medium"), style: { color: mutedOnBackground }, children: eyebrow || "Update" }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cn("max-w-[840px]", cardHeadingClass(theme, "large")), style: { color: theme.text }, children: title }),
+      subtitle ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("p", { "data-field": "subheading", className: "mt-[28px] max-w-[760px] text-[34px] leading-tight", style: { color: mutedOnBackground }, children: subtitle }) : null
+    ] }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "cta", children: cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) : null })
+  ] });
+}
+function MenuCard(props) {
+  const { theme, title, subtitle, eyebrow, cta } = props;
+  const photo = imageSet(props)[0];
+  const items = lines(subtitle, ["BIAB refresh", "Gel toes", "Nail art add-on"]);
+  const mutedOnSurface = readableMutedColor7(theme.mutedText, theme.surface, theme.text);
+  const mutedOnBackground = readableMutedColor7(theme.mutedText, theme.background, theme.text);
+  return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: cn("flex h-full min-h-0 w-full flex-1 flex-col border p-[56px]", textPlacementClass(theme)), style: { background: theme.surface, borderColor: theme.border, borderRadius: theme.radiusInner, color: theme.text }, children: [
+    photo ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+      "div",
+      {
+        className: "relative mb-[34px] h-[300px] w-full overflow-hidden border",
+        style: { background: theme.background, borderColor: theme.border, borderRadius: theme.radiusInner },
+        children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("img", { "data-field": "hero", src: photo, alt: "", className: imageClass4(theme) })
+      }
+    ) : null,
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { "data-field": "eyebrow", className: labelClass(theme, "text-[24px] font-medium"), style: { color: mutedOnSurface }, children: eyebrow || "Service menu" }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("h2", { "data-field": "headline", className: cn("mt-[18px]", cardHeadingClass(theme, "large")), style: { color: theme.text }, children: title }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "mt-[38px] grid gap-[18px]", children: items.slice(0, photo ? 4 : 5).map((item, index) => /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { className: "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-[24px] border px-[30px] py-[24px]", style: { background: theme.background, borderColor: theme.border, borderRadius: theme.radiusInner, color: theme.text }, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "min-w-0 text-[34px] font-medium leading-tight", children: item }),
+      /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("span", { className: "text-[22px] uppercase tracking-[0.18em]", style: { color: mutedOnBackground }, children: "bookable" })
+    ] }, `${item}-${index}`)) }),
+    /* @__PURE__ */ (0, import_jsx_runtime9.jsx)("div", { className: "mt-auto", "data-field": "cta", children: cta ? /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(BrandPill, { theme, children: cta }) : null })
+  ] });
+}
 
-// src/lib/toggledPreviewProps.ts
-function toggledFieldsToTemplateProps(theme, fields) {
-  return {
-    theme,
-    title: fields.title,
-    subtitle: fields.subtitle,
-    eyebrow: fields.eyebrow,
-    cta: fields.cta,
-    meta: fields.meta,
-    image: fields.image ?? void 0,
-    images: fields.images
-  };
+// src/lib/toggledLayoutSpec.ts
+var areaSchema = external_exports.object({
+  x: external_exports.number().int().min(1).max(12),
+  y: external_exports.number().int().min(1).max(12),
+  w: external_exports.number().int().min(1).max(12),
+  h: external_exports.number().int().min(1).max(12)
+}).strict().superRefine((area, ctx) => {
+  if (area.x + area.w - 1 > 12) {
+    ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: "area exceeds grid width" });
+  }
+  if (area.y + area.h - 1 > 12) {
+    ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: "area exceeds grid height" });
+  }
+});
+var layerSchema = external_exports.union([external_exports.literal(0), external_exports.literal(1), external_exports.literal(2), external_exports.literal(3)]);
+var emphasisSchema = external_exports.object({
+  word: external_exports.string().min(1).max(80).nullable(),
+  style: external_exports.enum(["none", "italic", "accent", "italic_accent"])
+}).strict();
+var imageBlockSchema = external_exports.object({
+  id: external_exports.string().min(1).max(40),
+  type: external_exports.literal("image"),
+  field: external_exports.literal("image"),
+  area: areaSchema,
+  fit: external_exports.enum(["cover", "contain"]),
+  frame: external_exports.enum(["none", "thin", "soft_card", "circle", "editorial_crop"]),
+  treatment: external_exports.enum(["normal", "full_bleed", "floating", "muted_overlay"]).optional(),
+  layer: layerSchema
+}).strict();
+var textBlockSchema = external_exports.object({
+  id: external_exports.string().min(1).max(40),
+  type: external_exports.literal("text"),
+  field: external_exports.enum(["title", "subtitle", "eyebrow", "cta"]),
+  area: areaSchema,
+  role: external_exports.enum(["headline", "body", "label", "cta"]),
+  align: external_exports.enum(["left", "center", "right"]),
+  scale: external_exports.enum(["xs", "sm", "md", "lg", "xl"]),
+  tone: external_exports.enum(["text", "muted", "accent", "inverse"]),
+  backdrop: external_exports.enum(["none", "wash", "solid"]).optional(),
+  emphasis: emphasisSchema.optional(),
+  fontRole: external_exports.enum(["display", "body", "label"]).optional(),
+  layer: layerSchema
+}).strict();
+var textStackBlockSchema = external_exports.object({
+  id: external_exports.string().min(1).max(40),
+  type: external_exports.literal("text_stack"),
+  area: areaSchema,
+  align: external_exports.enum(["left", "center", "right"]),
+  rhythm: external_exports.enum(["tight", "editorial", "airy"]),
+  items: external_exports.array(external_exports.enum(["eyebrow", "headline", "subtitle", "cta"])).min(2).max(4),
+  headlineScale: external_exports.enum(["xs", "sm", "md", "lg", "xl"]),
+  bodyScale: external_exports.enum(["xs", "sm", "md"]).optional(),
+  tone: external_exports.enum(["text", "muted", "accent", "inverse"]).optional(),
+  headlineEmphasis: emphasisSchema.optional(),
+  divider: external_exports.enum(["none", "above_cta", "below_subtitle"]).optional(),
+  ctaTreatment: external_exports.enum(["integrated", "label", "none"]),
+  layer: layerSchema
+}).strict();
+var brandMarkBlockSchema = external_exports.object({
+  id: external_exports.string().min(1).max(40),
+  type: external_exports.literal("brand_mark"),
+  field: external_exports.literal("logo"),
+  area: areaSchema,
+  treatment: external_exports.enum(["quiet", "normal", "prominent"]),
+  layer: layerSchema
+}).strict();
+var panelBlockSchema = external_exports.object({
+  id: external_exports.string().min(1).max(40),
+  type: external_exports.literal("panel"),
+  area: areaSchema,
+  tone: external_exports.enum(["surface", "accent", "translucent", "caption_strip"]),
+  radius: external_exports.enum(["none", "soft", "rounded"]),
+  layer: layerSchema
+}).strict();
+var dividerBlockSchema = external_exports.object({
+  id: external_exports.enum(["divider1", "divider2"]),
+  type: external_exports.literal("divider"),
+  area: areaSchema,
+  style: external_exports.enum(["hairline", "short_rule", "vertical_rule"]),
+  tone: external_exports.enum(["muted", "accent"]),
+  layer: layerSchema
+}).strict();
+var toggledLayoutSpecV1BlockSchema = external_exports.discriminatedUnion("type", [
+  imageBlockSchema,
+  textBlockSchema,
+  textStackBlockSchema,
+  brandMarkBlockSchema,
+  panelBlockSchema,
+  dividerBlockSchema
+]);
+var toggledLayoutSpecV1Schema = external_exports.object({
+  version: external_exports.literal(1),
+  baseTemplate: external_exports.literal("promo"),
+  canvas: external_exports.object({
+    ratio: external_exports.literal("4:5"),
+    padding: external_exports.enum(["none", "tight", "normal", "airy"]),
+    background: external_exports.enum(["brand_background", "brand_surface", "brand_accent"]),
+    texture: external_exports.enum(["none", "soft_paper", "subtle_grain"]).optional(),
+    overlay: external_exports.enum(["none", "top_fade", "bottom_fade", "soft_vignette"]).optional()
+  }).strict(),
+  blocks: external_exports.array(toggledLayoutSpecV1BlockSchema).min(1).max(10)
+}).strict().superRefine((spec, ctx) => {
+  const ids = /* @__PURE__ */ new Set();
+  let hasImage = false;
+  let hasHeadline = false;
+  for (const block of spec.blocks) {
+    if (ids.has(block.id)) {
+      ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: `duplicate block id: ${block.id}` });
+    }
+    ids.add(block.id);
+    if (block.type === "image" && block.field === "image") hasImage = true;
+    if (block.type === "text" && block.field === "title" && block.role === "headline") hasHeadline = true;
+    if (block.type === "text_stack" && block.items.includes("headline")) hasHeadline = true;
+  }
+  if (!hasImage) {
+    ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: "spec requires an image block" });
+  }
+  if (!hasHeadline) {
+    ctx.addIssue({ code: external_exports.ZodIssueCode.custom, message: "spec requires a headline title block" });
+  }
+});
+function parseToggledLayoutSpecV1(value) {
+  const parsed = toggledLayoutSpecV1Schema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 // src/lib/creativeFormat.ts
@@ -10986,9 +12571,9 @@ function toggledFormatAdaptationCss(width, height, layout) {
   const r2 = height / BASE_H;
   const root = "[data-export-root]";
   const canvas = ".toggled-template-canvas";
-  const lines = [];
+  const lines2 = [];
   if (layout === "hero") {
-    lines.push(
+    lines2.push(
       `${root} [data-field="badge"] {
         font-size: 22px !important;
         padding: 10px 20px !important;
@@ -10998,46 +12583,46 @@ function toggledFormatAdaptationCss(width, height, layout) {
     );
   }
   if (Math.abs(r2 - 1) < 0.02) {
-    lines.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
-    return lines.join("\n");
+    lines2.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
+    return lines2.join("\n");
   }
   if (r2 < 1) {
     const pad = Math.round(64 * Math.max(0.72, r2));
     const scale = Math.max(0.82, Math.min(0.92, 0.78 + r2 * 0.14));
-    lines.push(
+    lines2.push(
       `${root} [class*="p-[64px]"]:not([data-field="badge"]) { padding: ${pad}px !important; }`,
       `${root} [data-field="badge"] { top: ${pad}px !important; left: ${pad}px !important; }`,
       `${canvas} [data-field="headline"] { font-size: calc(1em * ${scale}) !important; }`,
       `${canvas} h1[data-field="headline"], ${canvas} h2[data-field="headline"], ${canvas} div[data-field="headline"] { line-height: 0.88 !important; }`
     );
     if (layout === "hero" || layout === "promo" || layout === "quote") {
-      lines.push(
+      lines2.push(
         `${canvas} [data-field="headline"] { font-size: calc(1em * ${Math.max(0.8, scale - 0.02)}) !important; }`
       );
     }
     if (layout === "split" || layout === "type") {
-      lines.push(`${canvas} [data-field="eyebrow"] { font-size: calc(1em * ${scale}) !important; }`);
+      lines2.push(`${canvas} [data-field="eyebrow"] { font-size: calc(1em * ${scale}) !important; }`);
     }
-    lines.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
-    return lines.join("\n");
+    lines2.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
+    return lines2.join("\n");
   }
   const isStory = r2 >= STORY_RATIO_MIN;
   const extraPad = Math.round(24 * (r2 - 1));
   const bottomPad = 64 + extraPad;
   if (layout === "hero" || layout === "quote") {
-    lines.push(
+    lines2.push(
       `${canvas} .flex.flex-col.justify-end[class*="p-[64px]"] { padding-bottom: ${bottomPad}px !important; }`
     );
   }
   if (layout === "promo") {
-    lines.push(
+    lines2.push(
       `${canvas} .relative[class*="p-[64px]"].flex.flex-1.flex-col { padding-bottom: ${bottomPad}px !important; }`,
       `${canvas} .relative.z-10.flex.min-h-0.flex-1.flex-col.justify-center { justify-content: flex-end !important; }`
     );
   }
   if (isStory) {
     const scale = storyTypographyScale(r2);
-    lines.push(
+    lines2.push(
       `${canvas} [class*="text-[150px]"] { font-size: ${scaledPx(150, scale)}px !important; }`,
       `${canvas} [class*="text-[140px]"] { font-size: ${scaledPx(140, scale)}px !important; }`,
       `${canvas} [class*="text-[130px]"] { font-size: ${scaledPx(130, scale)}px !important; }`,
@@ -11053,7 +12638,7 @@ function toggledFormatAdaptationCss(width, height, layout) {
       `${canvas} [data-field="cta"] { font-size: ${scaledPx(18, scale)}px !important; }`
     );
     if (layout === "hero") {
-      lines.push(
+      lines2.push(
         `${root} [data-field="badge"] {
           position: absolute !important;
           top: 64px !important;
@@ -11073,18 +12658,263 @@ function toggledFormatAdaptationCss(width, height, layout) {
       );
     }
   } else if (layout === "promo" || layout === "quote") {
-    lines.push(`${canvas} [data-field="headline"] { font-size: calc(1em * 1.05) !important; }`);
+    lines2.push(`${canvas} [data-field="headline"] { font-size: calc(1em * 1.05) !important; }`);
   }
-  lines.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
-  return lines.join("\n");
+  lines2.push(`[data-toggled-theme="night-luxe"] [data-field="badge"] { display: none !important; }`);
+  return lines2.join("\n");
+}
+
+// src/lib/sanitizeTailwindOverrides.ts
+var EXACT_ALLOWED = /* @__PURE__ */ new Set([
+  "italic",
+  "not-italic",
+  "uppercase",
+  "lowercase",
+  "normal-case",
+  "underline",
+  "no-underline",
+  "line-through",
+  "border-dashed",
+  "border-double"
+]);
+var PREFIX_ALLOWED = [
+  "shadow-",
+  "rotate-",
+  "-rotate-",
+  "skew-x-",
+  "-skew-x-",
+  "skew-y-",
+  "-skew-y-",
+  "font-",
+  "tracking-",
+  "ring-"
+];
+var BLOCKED_PREFIXES = [
+  "absolute",
+  "relative",
+  "fixed",
+  "sticky",
+  "inset-",
+  "top-",
+  "right-",
+  "bottom-",
+  "left-",
+  "z-",
+  "w-",
+  "h-",
+  "min-w-",
+  "min-h-",
+  "max-w-",
+  "max-h-",
+  "flex",
+  "grid",
+  "block",
+  "inline",
+  "hidden",
+  "overflow-",
+  "object-",
+  "aspect-",
+  "p-",
+  "m-",
+  "gap-",
+  "translate-",
+  "scale-",
+  "-translate-",
+  "-scale-",
+  "opacity-",
+  "pointer-events-"
+];
+var DANGEROUS_CHARACTERS = /[;{}<>"'\\`@]|url\(|var\(|calc\(|expression/i;
+function sanitizeTailwindClassList(raw) {
+  if (typeof raw !== "string") return "";
+  const validatedClasses = [];
+  for (const rawClass of raw.trim().split(/\s+/)) {
+    const className = rawClass.trim();
+    if (!className || className.length > 80) continue;
+    if (className.includes("[") || className.includes("]")) continue;
+    if (DANGEROUS_CHARACTERS.test(className)) continue;
+    if (BLOCKED_PREFIXES.some((prefix) => className.startsWith(prefix))) continue;
+    if (EXACT_ALLOWED.has(className) || PREFIX_ALLOWED.some((prefix) => className.startsWith(prefix))) {
+      validatedClasses.push(className);
+    }
+  }
+  return validatedClasses.slice(0, 12).join(" ");
+}
+function sanitizeTailwindOverrides(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const overrides = raw;
+  const containerClass = sanitizeTailwindClassList(overrides.containerClass);
+  const headingClass7 = sanitizeTailwindClassList(overrides.headingClass);
+  const cardClass = sanitizeTailwindClassList(overrides.cardClass);
+  if (!containerClass && !headingClass7 && !cardClass) return void 0;
+  return {
+    ...containerClass ? { containerClass } : {},
+    ...headingClass7 ? { headingClass: headingClass7 } : {},
+    ...cardClass ? { cardClass } : {}
+  };
+}
+
+// src/lib/brandVisualProfile.ts
+var HEX = /^#[0-9a-fA-F]{6}$/;
+var SHORT_HEX = /^#[0-9a-fA-F]{3}$/;
+var NORMAL_BRAND_STYLE_ID = "normal";
+function asString(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : void 0;
+}
+function asNumber(value) {
+  return typeof value === "number" && Number.isFinite(value) ? value : void 0;
+}
+function oneOf(value, allowed) {
+  return typeof value === "string" && allowed.includes(value) ? value : void 0;
+}
+function isHex(value) {
+  return typeof value === "string" && HEX.test(value);
+}
+function normalizeHex(value) {
+  if (typeof value !== "string") return void 0;
+  const trimmed = value.trim();
+  if (HEX.test(trimmed)) return trimmed;
+  if (!SHORT_HEX.test(trimmed)) return void 0;
+  const [, r2, g, b] = trimmed;
+  return `#${r2}${r2}${g}${g}${b}${b}`;
+}
+function hasDefinedValue(overrides) {
+  return Object.values(overrides).some((value) => value !== void 0);
+}
+function isRecord(value) {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+function isBrandStyleCacheEntry(value) {
+  if (!isRecord(value)) return false;
+  const source = value.source;
+  return typeof value.id === "string" && value.id.trim().length > 0 && typeof value.label === "string" && value.label.trim().length > 0 && (source === "brand_defaults" || source === "style_reference") && (value.referenceUrl === null || typeof value.referenceUrl === "string") && (value.contributingReferenceUrls === void 0 || Array.isArray(value.contributingReferenceUrls) && value.contributingReferenceUrls.every((url) => typeof url === "string")) && isRecord(value.profile);
+}
+function isBrandStyleProfileCacheV2(raw) {
+  if (!isRecord(raw) || raw.schemaVersion !== 2 || !Array.isArray(raw.styles)) return false;
+  return raw.styles.some(isBrandStyleCacheEntry);
+}
+function getBrandStyleCacheEntries(raw) {
+  if (!isBrandStyleProfileCacheV2(raw)) return [];
+  return raw.styles.filter(isBrandStyleCacheEntry).slice(0, 8);
+}
+function getActiveBrandStyleId(raw) {
+  if (!isBrandStyleProfileCacheV2(raw)) return void 0;
+  return typeof raw.activeStyleId === "string" && raw.activeStyleId.trim() ? raw.activeStyleId.trim() : void 0;
+}
+function resolveActiveBrandStyleProfile(raw) {
+  const styles = getBrandStyleCacheEntries(raw);
+  if (styles.length === 0) return raw;
+  const activeStyleId = getActiveBrandStyleId(raw);
+  const activeStyle = styles.find((style) => style.id === activeStyleId) ?? styles.find((style) => style.id === NORMAL_BRAND_STYLE_ID) ?? styles[0];
+  return activeStyle?.profile ?? null;
+}
+function luminance8(hex) {
+  const clean = hex.replace("#", "");
+  const r2 = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  return 0.2126 * toLinear(r2) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+function contrast(a, b) {
+  const lighter = Math.max(luminance8(a), luminance8(b));
+  const darker = Math.min(luminance8(a), luminance8(b));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+function bestTextFor(bg) {
+  return contrast(bg, "#0A0A0A") >= contrast(bg, "#FFFFFF") ? "#0A0A0A" : "#FFFFFF";
+}
+function repairBrandContrast(overrides) {
+  const next = { ...overrides };
+  const background = isHex(next.backgroundColor) ? next.backgroundColor : void 0;
+  const surface = isHex(next.surfaceColor) ? next.surfaceColor : background;
+  if (background && (!isHex(next.textColor) || contrast(background, next.textColor) < 4.5)) {
+    next.textColor = bestTextFor(background);
+  }
+  if (background && (!isHex(next.mutedTextColor) || contrast(background, next.mutedTextColor) < 3)) {
+    next.mutedTextColor = next.textColor === "#FFFFFF" ? "#D9D9D9" : "#4A4A4A";
+  }
+  if (surface && next.textColor && contrast(surface, next.textColor) < 4.5) {
+    next.textColor = bestTextFor(surface);
+  }
+  return next;
+}
+function profileToBrandOverrides(raw, fallbackFontOrOptions) {
+  const activeProfile = resolveActiveBrandStyleProfile(raw);
+  if (!activeProfile || typeof activeProfile !== "object" || Array.isArray(activeProfile)) return null;
+  const c = activeProfile;
+  const options = typeof fallbackFontOrOptions === "string" ? { fallbackFont: fallbackFontOrOptions } : fallbackFontOrOptions ?? {};
+  const accentColor = normalizeHex(c.accentColor);
+  const backgroundColor = normalizeHex(c.backgroundColor);
+  const textColor = normalizeHex(c.textColor);
+  const mutedTextColor = normalizeHex(c.mutedTextColor);
+  const surfaceColor = normalizeHex(c.surfaceColor);
+  const borderColor = normalizeHex(c.borderColor);
+  const primaryColor = normalizeHex(c.primaryColor) ?? accentColor;
+  const secondaryColor = normalizeHex(c.secondaryColor);
+  const overrides = {
+    primaryColor,
+    secondaryColor,
+    fontFamily: asString(c.fontFamily) ?? options.fallbackFont,
+    backgroundColor,
+    textColor,
+    mutedTextColor,
+    accentColor,
+    surfaceColor,
+    borderColor,
+    heroOverlay: asString(c.heroOverlay),
+    promoVariant: c.promoVariant === "stacked" || c.promoVariant === "fullbleed" ? c.promoVariant : void 0,
+    ctaRadiusClass: asString(c.ctaRadiusClass),
+    radiusCard: asString(c.radiusCard),
+    innerSpacing: asNumber(c.innerSpacing),
+    headingStyle: oneOf(c.headingStyle, ["light-editorial", "bold-uppercase", "modern-medium", "serif-elegant", "heavy-condensed"]),
+    imageBrightness: asNumber(c.imageBrightness),
+    imageContrast: asNumber(c.imageContrast),
+    imageSaturation: asNumber(c.imageSaturation),
+    textAlign: c.textAlign === "left" || c.textAlign === "center" ? c.textAlign : void 0,
+    photoDominance: c.photoDominance === "high" || c.photoDominance === "balanced" || c.photoDominance === "low" ? c.photoDominance : void 0,
+    logoTreatment: c.logoTreatment === "hidden" || c.logoTreatment === "subtle" || c.logoTreatment === "visible" ? c.logoTreatment : void 0,
+    textCase: c.textCase === "sentence" || c.textCase === "uppercase" || c.textCase === "lowercase" ? c.textCase : void 0,
+    density: c.density === "airy" || c.density === "balanced" || c.density === "compact" ? c.density : void 0,
+    referenceInfluence: c.referenceInfluence === "low" || c.referenceInfluence === "medium" || c.referenceInfluence === "high" ? c.referenceInfluence : void 0,
+    headingScale: oneOf(c.headingScale, ["small", "medium", "large", "oversized"]),
+    headingWeight: oneOf(c.headingWeight, ["light", "regular", "medium", "bold", "black"]),
+    letterSpacing: oneOf(c.letterSpacing, ["tight", "normal", "wide"]),
+    layoutMood: oneOf(c.layoutMood, ["editorial", "minimal", "premium", "bold", "playful", "clinical"]),
+    textPlacement: oneOf(c.textPlacement, ["top-left", "bottom-left", "center", "split-panel", "caption-strip"]),
+    imageFrameStyle: oneOf(c.imageFrameStyle, ["none", "thin-border", "soft-card", "editorial-crop", "full-bleed", "drop-shadow", "double-frame", "border"]),
+    imageCropStyle: oneOf(c.imageCropStyle, ["natural", "detail", "full-bleed", "framed", "square", "circle", "portrait", "original"]),
+    overlayStrength: oneOf(c.overlayStrength, ["none", "soft", "medium", "strong"]),
+    borderWeight: oneOf(c.borderWeight, ["none", "hairline", "standard", "bold"]),
+    brandMarkPosition: oneOf(c.brandMarkPosition, ["none", "top-right", "bottom-left", "bottom-right"]),
+    ctaStyle: oneOf(c.ctaStyle, ["none", "text-link", "pill", "button", "label"]),
+    visualWorldId: oneOf(c.visualWorldId, ["y2k_webcore", "soft_luxury", "editorial_luxury", "bold_editorial", "clinical_minimal", "clean_premium"]),
+    visualWorldConfidence: asNumber(c.visualWorldConfidence),
+    visualWorldNotes: asString(c.visualWorldNotes),
+    visualWorldTraits: Array.isArray(c.visualWorldTraits) ? c.visualWorldTraits.filter((item) => typeof item === "string" && item.trim().length > 0).slice(0, 8) : void 0,
+    selectedReferenceDirection: asString(c.selectedReferenceDirection),
+    typographyCategory: asString(c.typographyCategory),
+    bodyTextTreatment: asString(c.bodyTextTreatment),
+    layoutFamily: asString(c.layoutFamily) ?? asString(c.baseThemeId),
+    contentDensity: asString(c.contentDensity) ?? asString(c.density),
+    imageTreatment: asString(c.imageTreatment),
+    contrastLevel: asString(c.contrastLevel),
+    secondaryAccentColor: normalizeHex(c.secondaryAccentColor),
+    motifCompositionRules: Array.isArray(c.motifCompositionRules) ? c.motifCompositionRules.filter((item) => typeof item === "string" && item.trim().length > 0).slice(0, 8) : void 0,
+    tailwindOverrides: sanitizeTailwindOverrides(c.tailwindOverrides),
+    harmonizeImagesEnabled: typeof options.harmonizeImagesEnabled === "boolean" ? options.harmonizeImagesEnabled : void 0
+  };
+  if (!hasDefinedValue(overrides)) return null;
+  return repairBrandContrast(overrides);
 }
 
 // src/server/renderToggledDocument.tsx
-var import_jsx_runtime8 = __toESM(require_jsx_runtime(), 1);
+var import_jsx_runtime10 = __toESM(require_jsx_runtime(), 1);
 var THEME_MAP = {
   "studio-minimal": studioMinimal,
   "downtown-muse": downtownMuse,
-  "night-luxe": nightLuxe
+  "night-luxe": nightLuxe,
+  "editorial-luxury": editorialLuxury
 };
 function hexLuminance(hex) {
   const clean = hex.replace("#", "");
@@ -11102,20 +12932,24 @@ var HEADING_STYLE_PROPS = {
   "serif-elegant": { weight: "font-light", tracking: "tracking-[-0.02em]", transform: "", leading: "leading-[0.92]" },
   "heavy-condensed": { weight: "font-bold", tracking: "tracking-[-0.06em]", transform: "uppercase", leading: "leading-[0.85]" }
 };
+function generatedThemeToBrandOverrides(cache, options) {
+  return profileToBrandOverrides(cache, options);
+}
 function applyBrandOverrides(base, overrides) {
   if (!overrides) return base;
   if (!Object.values(overrides).some((v) => v !== void 0)) return base;
+  const safeOverrides = repairBrandContrast(overrides);
   const theme = { ...base };
-  if (overrides.backgroundColor) theme.background = overrides.backgroundColor;
-  if (overrides.textColor) theme.text = overrides.textColor;
-  if (overrides.mutedTextColor) theme.mutedText = overrides.mutedTextColor;
-  if (overrides.surfaceColor) {
-    theme.surface = overrides.surfaceColor;
-    theme.splitTextPanelBg = overrides.surfaceColor;
-    theme.promoCardBackground = overrides.surfaceColor;
+  if (safeOverrides.backgroundColor) theme.background = safeOverrides.backgroundColor;
+  if (safeOverrides.textColor) theme.text = safeOverrides.textColor;
+  if (safeOverrides.mutedTextColor) theme.mutedText = safeOverrides.mutedTextColor;
+  if (safeOverrides.surfaceColor) {
+    theme.surface = safeOverrides.surfaceColor;
+    theme.splitTextPanelBg = safeOverrides.surfaceColor;
+    theme.promoCardBackground = safeOverrides.surfaceColor;
   }
-  if (overrides.borderColor) theme.border = overrides.borderColor;
-  const accent = overrides.accentColor || overrides.primaryColor;
+  if (safeOverrides.borderColor) theme.border = safeOverrides.borderColor;
+  const accent = safeOverrides.accentColor || safeOverrides.primaryColor;
   if (accent) {
     const isLight = hexLuminance(accent) > 0.45;
     theme.accent = accent;
@@ -11131,83 +12965,135 @@ function applyBrandOverrides(base, overrides) {
       };
     }
   }
-  if (overrides.heroOverlay) theme.heroOverlay = overrides.heroOverlay;
-  if (overrides.promoVariant) theme.promoVariant = overrides.promoVariant;
-  if (overrides.ctaRadiusClass) theme.ctaRadiusClass = overrides.ctaRadiusClass;
-  if (overrides.radiusCard) {
-    theme.radiusCard = overrides.radiusCard;
-    const outerPx = parseFloat(overrides.radiusCard);
+  if (safeOverrides.heroOverlay) theme.heroOverlay = safeOverrides.heroOverlay;
+  if (safeOverrides.promoVariant) theme.promoVariant = safeOverrides.promoVariant;
+  if (safeOverrides.ctaRadiusClass) theme.ctaRadiusClass = safeOverrides.ctaRadiusClass;
+  if (safeOverrides.radiusCard) {
+    theme.radiusCard = safeOverrides.radiusCard;
+    const outerPx = parseFloat(safeOverrides.radiusCard);
     if (!isNaN(outerPx)) {
       theme.radiusInner = `${Math.max(0, outerPx - 8)}px`;
     }
   }
-  if (overrides.innerSpacing !== void 0) {
-    theme.spacing = { ...theme.spacing, inner: overrides.innerSpacing };
+  if (safeOverrides.innerSpacing !== void 0) {
+    theme.spacing = { ...theme.spacing, inner: safeOverrides.innerSpacing };
   }
-  if (overrides.imageBrightness !== void 0 || overrides.imageContrast !== void 0 || overrides.imageSaturation !== void 0) {
+  if (safeOverrides.density === "airy") {
+    theme.spacing = { outer: Math.max(theme.spacing.outer, 18), inner: Math.max(theme.spacing.inner, 26) };
+  } else if (safeOverrides.density === "compact") {
+    theme.spacing = { outer: Math.min(theme.spacing.outer, 4), inner: Math.min(theme.spacing.inner, 16) };
+  }
+  if (safeOverrides.harmonizeImagesEnabled === true && (safeOverrides.imageBrightness !== void 0 || safeOverrides.imageContrast !== void 0 || safeOverrides.imageSaturation !== void 0)) {
     theme.image = {
-      brightness: overrides.imageBrightness ?? base.image.brightness,
-      contrast: overrides.imageContrast ?? base.image.contrast,
-      saturation: overrides.imageSaturation ?? base.image.saturation,
+      brightness: safeOverrides.imageBrightness ?? base.image.brightness,
+      contrast: safeOverrides.imageContrast ?? base.image.contrast,
+      saturation: safeOverrides.imageSaturation ?? base.image.saturation,
       blur: base.image.blur
     };
   }
-  if (overrides.headingStyle) {
-    theme.headingProps = HEADING_STYLE_PROPS[overrides.headingStyle];
+  if (safeOverrides.fontFamily) theme.fontFamily = safeOverrides.fontFamily;
+  if (safeOverrides.headingStyle) {
+    theme.headingProps = HEADING_STYLE_PROPS[safeOverrides.headingStyle];
   }
+  if (safeOverrides.textAlign) theme.textAlign = safeOverrides.textAlign;
+  if (safeOverrides.photoDominance) theme.photoDominance = safeOverrides.photoDominance;
+  if (safeOverrides.logoTreatment) theme.logoTreatment = safeOverrides.logoTreatment;
+  if (safeOverrides.textCase) theme.textCase = safeOverrides.textCase;
+  if (safeOverrides.labelCategory) theme.labelCategory = safeOverrides.labelCategory;
+  if (safeOverrides.density) theme.density = safeOverrides.density;
+  if (safeOverrides.referenceInfluence) theme.referenceInfluence = safeOverrides.referenceInfluence;
+  if (safeOverrides.headingScale) theme.headingScale = safeOverrides.headingScale;
+  if (safeOverrides.headingWeight) theme.headingWeight = safeOverrides.headingWeight;
+  if (safeOverrides.letterSpacing) theme.letterSpacing = safeOverrides.letterSpacing;
+  if (safeOverrides.layoutMood) theme.layoutMood = safeOverrides.layoutMood;
+  if (safeOverrides.textPlacement) theme.textPlacement = safeOverrides.textPlacement;
+  if (safeOverrides.imageFrameStyle) theme.imageFrameStyle = safeOverrides.imageFrameStyle;
+  if (safeOverrides.imageCropStyle) theme.imageCropStyle = safeOverrides.imageCropStyle;
+  if (safeOverrides.overlayStrength) theme.overlayStrength = safeOverrides.overlayStrength;
+  if (safeOverrides.borderWeight) theme.borderWeight = safeOverrides.borderWeight;
+  if (safeOverrides.brandMarkPosition) theme.brandMarkPosition = safeOverrides.brandMarkPosition;
+  if (safeOverrides.ctaStyle) theme.ctaStyle = safeOverrides.ctaStyle;
+  if (safeOverrides.visualWorldId) theme.visualWorldId = safeOverrides.visualWorldId;
+  if (safeOverrides.visualWorldConfidence !== void 0) theme.visualWorldConfidence = safeOverrides.visualWorldConfidence;
+  if (safeOverrides.visualWorldNotes) theme.visualWorldNotes = safeOverrides.visualWorldNotes;
+  if (safeOverrides.visualWorldTraits) theme.visualWorldTraits = safeOverrides.visualWorldTraits;
+  if (safeOverrides.selectedReferenceDirection) theme.selectedReferenceDirection = safeOverrides.selectedReferenceDirection;
+  if (safeOverrides.tailwindOverrides) theme.tailwindOverrides = safeOverrides.tailwindOverrides;
   return theme;
 }
+function resolveBrandTheme(themeId, overrides) {
+  return applyBrandOverrides(THEME_MAP[themeId], overrides);
+}
 function toggledVisibilityCss(f) {
-  const lines = [];
+  const lines2 = [];
   if (f.showHeader === false) {
-    lines.push(
+    lines2.push(
       '[data-field="headline"],[data-field="moodboardTitle"]{display:none!important}'
     );
   }
   if (f.showDescription === false) {
-    lines.push(
+    lines2.push(
       '[data-field="subheading"],[data-field="eyebrow"],[data-field="body"],[data-field="caption"],[data-field="moodboardEyebrow"]{display:none!important}'
     );
   }
   if (f.showCta === false) {
-    lines.push('[data-field="cta"]{display:none!important}');
+    lines2.push('[data-field="cta"]{display:none!important}');
   }
   if (f.showLogo === false) {
-    lines.push('[data-field="logo"]{display:none!important}');
+    lines2.push('[data-field="logo"]{display:none!important}');
   }
   if (f.showInstagramHandle === false) {
-    lines.push('[data-field="instagram"]{display:none!important}');
+    lines2.push('[data-field="instagram"]{display:none!important}');
   }
-  return lines.join("\n");
+  return lines2.join("\n");
 }
-function ToggledSsrChrome({ fields, businessName }) {
-  const showLogo = fields.showLogo !== false;
-  const showIg = fields.showInstagramHandle !== false;
-  const logoUrl = showLogo && fields.logoUrl?.trim() ? fields.logoUrl.trim() : "";
-  const h = showIg && fields.instagramHandle ? fields.instagramHandle.trim().replace(/^@/, "") : "";
-  return /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(import_react.Fragment, { children: [
-    logoUrl ? /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(
-      "img",
-      {
-        "data-field": "logo",
-        src: logoUrl,
-        alt: businessName.slice(0, 80),
-        className: "pointer-events-none absolute top-6 right-6 z-30 max-w-[200px]",
-        style: { height: "auto", maxHeight: 120 }
-      }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { "data-field": "logo", style: { display: "none" } }),
-    h ? /* @__PURE__ */ (0, import_jsx_runtime8.jsxs)(
-      "div",
-      {
-        "data-field": "instagram",
-        className: "pointer-events-none absolute bottom-6 right-6 z-30 text-[22px] text-white/75",
-        children: [
-          "@",
-          h
-        ]
-      }
-    ) : /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("span", { "data-field": "instagram", style: { display: "none" }, "aria-hidden": true })
-  ] });
+function ToggledSsrChrome({ fields, businessName, theme }) {
+  const logoTreatment = theme.logoTreatment ?? "subtle";
+  const markPosition = theme.brandMarkPosition ?? "top-right";
+  const showChrome = logoTreatment !== "hidden" && markPosition !== "none";
+  const rawLogoUrl = fields.logoUrl?.trim() ?? "";
+  const hasWorkspaceLogo = Boolean(rawLogoUrl);
+  const logoUrl = showChrome && fields.showLogo !== false && hasWorkspaceLogo ? rawLogoUrl : "";
+  const handle = fields.instagramHandle?.trim().replace(/^@/, "") ?? "";
+  const textMark = showChrome && !hasWorkspaceLogo && fields.showInstagramHandle !== false ? handle ? `@${handle}` : businessName.trim() : "";
+  const subtle = logoTreatment !== "visible";
+  const isBottom = markPosition.startsWith("bottom");
+  const isLeft = markPosition.endsWith("left");
+  const markStyle = {
+    top: isBottom ? "auto" : 24,
+    bottom: isBottom ? 24 : "auto",
+    left: isLeft ? 24 : "auto",
+    right: isLeft ? "auto" : 24
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime10.jsxs)(
+    "div",
+    {
+      "data-brand-mark": "true",
+      className: "pointer-events-none absolute z-30 flex flex-col gap-2",
+      style: { ...markStyle, alignItems: isLeft ? "flex-start" : "flex-end", color: theme.text },
+      children: [
+        logoUrl ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          "img",
+          {
+            "data-field": "logo",
+            src: logoUrl,
+            alt: businessName.slice(0, 80),
+            className: "max-w-[200px]",
+            style: { height: "auto", maxHeight: subtle ? 78 : 120, opacity: subtle ? 0.72 : 1 }
+          }
+        ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { "data-field": "logo", style: { display: "none" } }),
+        textMark ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(
+          "div",
+          {
+            "data-field": "instagram",
+            className: "text-[22px] text-white/75",
+            style: { opacity: subtle ? 0.62 : 0.88, color: theme.text },
+            children: textMark
+          }
+        ) : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("span", { "data-field": "instagram", style: { display: "none" }, "aria-hidden": true })
+      ]
+    }
+  );
 }
 function fieldsToTemplateProps(theme, f) {
   return toggledFieldsToTemplateProps(theme, f);
@@ -11215,19 +13101,35 @@ function fieldsToTemplateProps(theme, f) {
 function renderLayoutInner(theme, layout, props) {
   switch (layout) {
     case "hero":
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(HeroCampaign, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(HeroCampaign, { ...props });
     case "split":
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(EditorialSplit, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(EditorialSplit, { ...props });
     case "type":
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TypographyPost, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(TypographyPost, { ...props });
     case "grid":
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(MoodboardGrid, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(MoodboardGrid, { ...props });
     case "promo":
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(PromoCard, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(PromoCard, { ...props });
     case "quote":
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(QuotePost, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(QuotePost, { ...props });
+    case "photo":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(PhotoPost, { ...props });
+    case "slots":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(SlotsBoard, { ...props });
+    case "treatment":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(TreatmentSpotlight, { ...props });
+    case "proof":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ProofPost, { ...props });
+    case "checklist":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ChecklistPost, { ...props });
+    case "voucher":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(VoucherCard, { ...props });
+    case "notice":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(NoticePost, { ...props });
+    case "menu":
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(MenuCard, { ...props });
     default:
-      return /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(HeroCampaign, { ...props });
+      return /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(HeroCampaign, { ...props });
   }
 }
 var SYSTEM_FONTS = /* @__PURE__ */ new Set([
@@ -11246,36 +13148,50 @@ var SYSTEM_FONTS = /* @__PURE__ */ new Set([
   "courier new",
   "impact"
 ]);
+function normalizeGoogleFontFamily(raw) {
+  const trimmed = normalizeCssFontFamily(raw);
+  if (!trimmed) return null;
+  const normalized = trimmed.toLowerCase();
+  if (SYSTEM_FONTS.has(normalized) || normalized === "inter") return null;
+  return trimmed;
+}
+function normalizeCssFontFamily(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().slice(0, 120);
+  if (!trimmed) return null;
+  if (!/^[A-Za-z0-9 +&'.-]+$/.test(trimmed)) return null;
+  return trimmed;
+}
 function buildFontLinks(brandFontFamily) {
   const base = `
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=block" />`;
-  if (!brandFontFamily) return base;
-  const normalized = brandFontFamily.trim().toLowerCase();
-  if (SYSTEM_FONTS.has(normalized) || normalized === "inter") return base;
-  const encoded = encodeURIComponent(brandFontFamily.trim()).replace(/%20/g, "+");
+  const normalized = normalizeGoogleFontFamily(brandFontFamily);
+  if (!normalized) return base;
+  const encoded = encodeURIComponent(normalized).replace(/%20/g, "+");
   return `${base}
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${encoded}:wght@300;400;500;600;700;900&display=block" />`;
 }
 function renderToggledDocument(input) {
-  const baseTheme = THEME_MAP[input.themeId];
-  const theme = applyBrandOverrides(baseTheme, input.brandOverrides);
+  const theme = resolveBrandTheme(input.themeId, input.brandOverrides);
+  const layoutSpec = parseToggledLayoutSpecV1(input.fields.layoutSpec);
+  const frameTheme = layoutSpec ? { ...theme, spacing: { ...theme.spacing, outer: 0 } } : theme;
   const props = fieldsToTemplateProps(theme, input.fields);
   const businessName = input.businessName?.trim() || "Brand";
-  const inner = renderLayoutInner(theme, input.layoutId, props);
-  const chrome = /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(ToggledSsrChrome, { fields: input.fields, businessName });
+  const inner = layoutSpec ? /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(SpecLayoutRenderer, { theme, fields: input.fields, spec: layoutSpec, businessName }) : renderLayoutInner(theme, input.layoutId, props);
+  const chrome = layoutSpec ? null : /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(ToggledSsrChrome, { fields: input.fields, businessName, theme });
   const exportSize = {
     width: input.width ?? 1080,
     height: input.height ?? 1350
   };
   const cardMarkup = (0, import_server.renderToStaticMarkup)(
-    /* @__PURE__ */ (0, import_jsx_runtime8.jsx)("div", { "data-toggled-layout": input.layoutId, "data-toggled-theme": input.themeId, "data-toggled-ssr": "1", children: /* @__PURE__ */ (0, import_jsx_runtime8.jsx)(TemplateFrame, { theme, variant: "export", exportOverlay: chrome, exportSize, children: inner }) })
+    /* @__PURE__ */ (0, import_jsx_runtime10.jsx)("div", { "data-toggled-layout": input.layoutId, "data-toggled-theme": input.themeId, "data-toggled-ssr": "1", children: /* @__PURE__ */ (0, import_jsx_runtime10.jsx)(TemplateFrame, { theme: frameTheme, variant: "export", exportOverlay: chrome, exportSize, children: inner }) })
   );
-  const bundledCss = input.bundledCss ?? (true ? '*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0}.bottom-0{bottom:0}.bottom-6{bottom:1.5rem}.left-\\[64px\\]{left:64px}.right-0{right:0}.right-6{right:1.5rem}.top-0{top:0}.top-6{top:1.5rem}.top-\\[64px\\]{top:64px}.z-10{z-index:10}.z-20{z-index:20}.z-30{z-index:30}.z-\\[1\\]{z-index:1}.mb-4{margin-bottom:1rem}.mb-6{margin-bottom:1.5rem}.mb-8{margin-bottom:2rem}.mt-6{margin-top:1.5rem}.block{display:block}.inline{display:inline}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.aspect-\\[4\\/5\\]{aspect-ratio:4/5}.h-\\[24px\\]{height:24px}.h-\\[58\\%\\]{height:58%}.h-full{height:100%}.min-h-0{min-height:0}.w-\\[24px\\]{width:24px}.w-\\[34\\%\\]{width:34%}.w-fit{width:-moz-fit-content;width:fit-content}.w-full{width:100%}.max-w-\\[200px\\]{max-width:200px}.max-w-\\[420px\\]{max-width:420px}.max-w-\\[500px\\]{max-width:500px}.max-w-\\[72\\%\\]{max-width:72%}.max-w-\\[78\\%\\]{max-width:78%}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-\\[55fr_45fr\\]{grid-template-columns:55fr 45fr}.grid-rows-2{grid-template-rows:repeat(2,minmax(0,1fr))}.flex-col{flex-direction:column}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-10{gap:2.5rem}.gap-2{gap:.5rem}.gap-6{gap:1.5rem}.gap-\\[24px\\]{gap:24px}.overflow-hidden{overflow:hidden}.rounded{border-radius:.25rem}.rounded-\\[32px\\]{border-radius:32px}.rounded-full{border-radius:9999px}.border{border-width:1px}.border-2{border-width:2px}.border-black{--tw-border-opacity:1;border-color:rgb(0 0 0/var(--tw-border-opacity,1))}.bg-\\[\\#FF4FA2\\]{--tw-bg-opacity:1;background-color:rgb(255 79 162/var(--tw-bg-opacity,1))}.bg-neutral-200{--tw-bg-opacity:1;background-color:rgb(229 229 229/var(--tw-bg-opacity,1))}.object-cover{-o-object-fit:cover;object-fit:cover}.p-\\[24px\\]{padding:24px}.p-\\[32px\\]{padding:32px}.p-\\[64px\\]{padding:64px}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-\\[20px\\]{padding-left:20px;padding-right:20px}.px-\\[24px\\]{padding-left:24px;padding-right:24px}.px-\\[40px\\]{padding-left:40px;padding-right:40px}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-\\[10px\\]{padding-top:10px;padding-bottom:10px}.py-\\[12px\\]{padding-top:12px;padding-bottom:12px}.py-\\[24px\\]{padding-top:24px;padding-bottom:24px}.pb-\\[380px\\]{padding-bottom:380px}.text-center{text-align:center}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-\\[100px\\]{font-size:100px}.text-\\[10px\\]{font-size:10px}.text-\\[110px\\]{font-size:110px}.text-\\[120px\\]{font-size:120px}.text-\\[130px\\]{font-size:130px}.text-\\[140px\\]{font-size:140px}.text-\\[150px\\]{font-size:150px}.text-\\[18px\\]{font-size:18px}.text-\\[22px\\]{font-size:22px}.text-\\[26px\\]{font-size:26px}.text-\\[36px\\]{font-size:36px}.text-\\[80px\\]{font-size:80px}.text-\\[90px\\]{font-size:90px}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-light{font-weight:300}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-\\[0\\.82\\]{line-height:.82}.leading-\\[0\\.84\\]{line-height:.84}.leading-\\[0\\.85\\]{line-height:.85}.leading-\\[0\\.8\\]{line-height:.8}.leading-\\[0\\.92\\]{line-height:.92}.leading-\\[0\\.95\\]{line-height:.95}.leading-\\[0\\.9\\]{line-height:.9}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.tracking-\\[-0\\.02em\\]{letter-spacing:-.02em}.tracking-\\[-0\\.03em\\]{letter-spacing:-.03em}.tracking-\\[-0\\.04em\\]{letter-spacing:-.04em}.tracking-\\[-0\\.05em\\]{letter-spacing:-.05em}.tracking-\\[-0\\.06em\\]{letter-spacing:-.06em}.tracking-\\[-0\\.08em\\]{letter-spacing:-.08em}.tracking-\\[0\\.18em\\]{letter-spacing:.18em}.tracking-\\[0\\.22em\\]{letter-spacing:.22em}.tracking-\\[0\\.24em\\]{letter-spacing:.24em}.tracking-\\[0\\.28em\\]{letter-spacing:.28em}.tracking-\\[0\\.2em\\]{letter-spacing:.2em}.tracking-tight{letter-spacing:-.025em}.text-neutral-500{--tw-text-opacity:1;color:rgb(115 115 115/var(--tw-text-opacity,1))}.text-neutral-600{--tw-text-opacity:1;color:rgb(82 82 82/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-white\\/60{color:hsla(0,0%,100%,.6)}.text-white\\/70{color:hsla(0,0%,100%,.7)}.text-white\\/75{color:hsla(0,0%,100%,.75)}.text-white\\/80{color:hsla(0,0%,100%,.8)}.opacity-\\[0\\.06\\]{opacity:.06}.shadow-2xl{--tw-shadow:var(--shadow-2xl);--tw-shadow-colored:var(--shadow-2xl);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.blur{--tw-blur:blur(8px)}.blur,.drop-shadow-2xl{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-2xl{--tw-drop-shadow:drop-shadow(0 25px 25px rgba(0,0,0,.15))}.drop-shadow-lg{--tw-drop-shadow:drop-shadow(0 10px 8px rgba(0,0,0,.04)) drop-shadow(0 4px 3px rgba(0,0,0,.1))}.drop-shadow-lg,.drop-shadow-md{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-md{--tw-drop-shadow:drop-shadow(0 4px 3px rgba(0,0,0,.07)) drop-shadow(0 2px 2px rgba(0,0,0,.06))}.drop-shadow-sm{--tw-drop-shadow:drop-shadow(0 1px 1px rgba(0,0,0,.05))}.drop-shadow-sm,.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}@keyframes enter{0%{opacity:var(--tw-enter-opacity,1);transform:translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0) scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1)) rotate(var(--tw-enter-rotate,0))}}@keyframes exit{to{opacity:var(--tw-exit-opacity,1);transform:translate3d(var(--tw-exit-translate-x,0),var(--tw-exit-translate-y,0),0) scale3d(var(--tw-exit-scale,1),var(--tw-exit-scale,1),var(--tw-exit-scale,1)) rotate(var(--tw-exit-rotate,0))}}@media (min-width:640px){.sm\\:max-w-\\[480px\\]{max-width:480px}.sm\\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\\:text-5xl{font-size:3rem;line-height:1}.sm\\:text-base{font-size:1rem;line-height:1.5rem}}@media (min-width:768px){.md\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.md\\:text-5xl{font-size:3rem;line-height:1}.md\\:text-6xl{font-size:3.75rem;line-height:1}}' : "");
+  const bundledCss = input.bundledCss ?? (true ? '*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.pointer-events-none{pointer-events:none}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0}.-right-\\[28px\\]{right:-28px}.bottom-0{bottom:0}.bottom-\\[120px\\]{bottom:120px}.bottom-\\[12px\\]{bottom:12px}.bottom-\\[24px\\]{bottom:24px}.bottom-\\[42px\\]{bottom:42px}.bottom-\\[50px\\]{bottom:50px}.bottom-\\[70px\\]{bottom:70px}.bottom-\\[72px\\]{bottom:72px}.left-0{left:0}.left-\\[22px\\]{left:22px}.left-\\[24px\\]{left:24px}.left-\\[32px\\]{left:32px}.left-\\[38px\\]{left:38px}.left-\\[52px\\]{left:52px}.left-\\[54px\\]{left:54px}.left-\\[92px\\]{left:92px}.right-0{right:0}.right-\\[38px\\]{right:38px}.right-\\[40px\\]{right:40px}.right-\\[42px\\]{right:42px}.right-\\[52px\\]{right:52px}.right-\\[54px\\]{right:54px}.top-0{top:0}.top-\\[150px\\]{top:150px}.top-\\[22px\\]{top:22px}.top-\\[24px\\]{top:24px}.top-\\[30px\\]{top:30px}.top-\\[54px\\]{top:54px}.z-10{z-index:10}.z-20{z-index:20}.z-30{z-index:30}.z-\\[1\\]{z-index:1}.m-\\[34px\\]{margin:34px}.mx-\\[52px\\]{margin-left:52px;margin-right:52px}.my-\\[28px\\]{margin-top:28px;margin-bottom:28px}.mb-0{margin-bottom:0}.mb-4{margin-bottom:1rem}.mb-8{margin-bottom:2rem}.mb-\\[16px\\]{margin-bottom:16px}.mb-\\[18px\\]{margin-bottom:18px}.mb-\\[22px\\]{margin-bottom:22px}.mb-\\[34px\\]{margin-bottom:34px}.mr-\\[14px\\]{margin-right:14px}.mt-6{margin-top:1.5rem}.mt-\\[10px\\]{margin-top:10px}.mt-\\[12px\\]{margin-top:12px}.mt-\\[14px\\]{margin-top:14px}.mt-\\[18px\\]{margin-top:18px}.mt-\\[24px\\]{margin-top:24px}.mt-\\[26px\\]{margin-top:26px}.mt-\\[28px\\]{margin-top:28px}.mt-\\[30px\\]{margin-top:30px}.mt-\\[34px\\]{margin-top:34px}.mt-\\[38px\\]{margin-top:38px}.mt-\\[42px\\]{margin-top:42px}.mt-\\[52px\\]{margin-top:52px}.mt-auto{margin-top:auto}.\\!block{display:block!important}.block{display:block}.inline{display:inline}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.aspect-\\[4\\/5\\]{aspect-ratio:4/5}.h-\\[178px\\]{height:178px}.h-\\[18px\\]{height:18px}.h-\\[20px\\]{height:20px}.h-\\[260px\\]{height:260px}.h-\\[300px\\]{height:300px}.h-\\[330px\\]{height:330px}.h-\\[340px\\]{height:340px}.h-\\[42\\%\\]{height:42%}.h-\\[44px\\]{height:44px}.h-\\[46\\%\\]{height:46%}.h-\\[58\\%\\]{height:58%}.h-\\[58px\\]{height:58px}.h-\\[86px\\]{height:86px}.h-\\[96px\\]{height:96px}.h-full{height:100%}.h-px{height:1px}.max-h-full{max-height:100%}.min-h-0{min-height:0}.w-\\[112px\\]{width:112px}.w-\\[18px\\]{width:18px}.w-\\[190px\\]{width:190px}.w-\\[44px\\]{width:44px}.w-\\[58px\\]{width:58px}.w-\\[86px\\]{width:86px}.w-\\[96px\\]{width:96px}.w-fit{width:-moz-fit-content;width:fit-content}.w-full{width:100%}.min-w-0{min-width:0}.max-w-\\[200px\\]{max-width:200px}.max-w-\\[420px\\]{max-width:420px}.max-w-\\[460px\\]{max-width:460px}.max-w-\\[500px\\]{max-width:500px}.max-w-\\[520px\\]{max-width:520px}.max-w-\\[560px\\]{max-width:560px}.max-w-\\[620px\\]{max-width:620px}.max-w-\\[640px\\]{max-width:640px}.max-w-\\[660px\\]{max-width:660px}.max-w-\\[680px\\]{max-width:680px}.max-w-\\[720px\\]{max-width:720px}.max-w-\\[760px\\]{max-width:760px}.max-w-\\[78\\%\\]{max-width:78%}.max-w-\\[780px\\]{max-width:780px}.max-w-\\[82\\%\\]{max-width:82%}.max-w-\\[820px\\]{max-width:820px}.max-w-\\[840px\\]{max-width:840px}.max-w-\\[880px\\]{max-width:880px}.max-w-full{max-width:100%}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-rotate-0{--tw-rotate:-0deg}.-rotate-0,.-rotate-1{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-rotate-1{--tw-rotate:-1deg}.-rotate-12{--tw-rotate:-12deg}.-rotate-12,.-rotate-180{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-rotate-180{--tw-rotate:-180deg}.-rotate-2{--tw-rotate:-2deg}.-rotate-2,.-rotate-3{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-rotate-3{--tw-rotate:-3deg}.-rotate-45{--tw-rotate:-45deg}.-rotate-45,.-rotate-6{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-rotate-6{--tw-rotate:-6deg}.-rotate-90{--tw-rotate:-90deg}.-rotate-90,.rotate-0{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.rotate-0{--tw-rotate:0deg}.rotate-1{--tw-rotate:1deg}.rotate-1,.rotate-12{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.rotate-12{--tw-rotate:12deg}.rotate-180{--tw-rotate:180deg}.rotate-180,.rotate-2{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.rotate-2{--tw-rotate:2deg}.rotate-3{--tw-rotate:3deg}.rotate-3,.rotate-45{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.rotate-45{--tw-rotate:45deg}.rotate-6{--tw-rotate:6deg}.rotate-6,.rotate-90{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.rotate-90{--tw-rotate:90deg}.-skew-x-0{--tw-skew-x:-0deg}.-skew-x-0,.-skew-x-1{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-skew-x-1{--tw-skew-x:-1deg}.-skew-x-12{--tw-skew-x:-12deg}.-skew-x-12,.-skew-x-2{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-skew-x-2{--tw-skew-x:-2deg}.-skew-x-3{--tw-skew-x:-3deg}.-skew-x-3,.-skew-x-6{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-skew-x-6{--tw-skew-x:-6deg}.-skew-y-0{--tw-skew-y:-0deg}.-skew-y-0,.-skew-y-1{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-skew-y-1{--tw-skew-y:-1deg}.-skew-y-12{--tw-skew-y:-12deg}.-skew-y-12,.-skew-y-2{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-skew-y-2{--tw-skew-y:-2deg}.-skew-y-3{--tw-skew-y:-3deg}.-skew-y-3,.-skew-y-6{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-skew-y-6{--tw-skew-y:-6deg}.skew-x-0{--tw-skew-x:0deg}.skew-x-0,.skew-x-1{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.skew-x-1{--tw-skew-x:1deg}.skew-x-12{--tw-skew-x:12deg}.skew-x-12,.skew-x-2{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.skew-x-2{--tw-skew-x:2deg}.skew-x-3{--tw-skew-x:3deg}.skew-x-3,.skew-x-6{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.skew-x-6{--tw-skew-x:6deg}.skew-y-0{--tw-skew-y:0deg}.skew-y-0,.skew-y-1{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.skew-y-1{--tw-skew-y:1deg}.skew-y-12{--tw-skew-y:12deg}.skew-y-12,.skew-y-2{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.skew-y-2{--tw-skew-y:2deg}.skew-y-3{--tw-skew-y:3deg}.skew-y-3,.skew-y-6{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.skew-y-6{--tw-skew-y:6deg}.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-cols-\\[44fr_56fr\\]{grid-template-columns:44fr 56fr}.grid-cols-\\[54fr_46fr\\]{grid-template-columns:54fr 46fr}.grid-cols-\\[55fr_45fr\\]{grid-template-columns:55fr 45fr}.grid-cols-\\[auto_1fr_auto\\]{grid-template-columns:auto 1fr auto}.grid-cols-\\[minmax\\(0\\2c 1fr\\)_330px\\]{grid-template-columns:minmax(0,1fr) 330px}.grid-cols-\\[minmax\\(0\\2c 1fr\\)_auto\\]{grid-template-columns:minmax(0,1fr) auto}.grid-rows-2{grid-template-rows:repeat(2,minmax(0,1fr))}.grid-rows-\\[54fr_46fr\\]{grid-template-rows:54fr 46fr}.grid-rows-\\[58fr_42fr\\]{grid-template-rows:58fr 42fr}.grid-rows-\\[auto_1fr_auto\\]{grid-template-rows:auto 1fr auto}.flex-col{flex-direction:column}.items-start{align-items:flex-start}.items-end{align-items:flex-end}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-2{gap:.5rem}.gap-4{gap:1rem}.gap-\\[10px\\]{gap:10px}.gap-\\[12px\\]{gap:12px}.gap-\\[14px\\]{gap:14px}.gap-\\[16px\\]{gap:16px}.gap-\\[18px\\]{gap:18px}.gap-\\[20px\\]{gap:20px}.gap-\\[22px\\]{gap:22px}.gap-\\[24px\\]{gap:24px}.gap-\\[28px\\]{gap:28px}.gap-\\[30px\\]{gap:30px}.gap-\\[34px\\]{gap:34px}.gap-\\[42px\\]{gap:42px}.overflow-hidden{overflow:hidden}.overflow-visible{overflow:visible}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded{border-radius:.25rem}.rounded-\\[10px\\]{border-radius:10px}.rounded-\\[28px\\]{border-radius:28px}.rounded-\\[8px\\]{border-radius:8px}.rounded-full{border-radius:9999px}.rounded-none{border-radius:0}.border{border-width:1px}.border-2,.border-\\[2px\\]{border-width:2px}.border-\\[3px\\]{border-width:3px}.border-\\[4px\\]{border-width:4px}.border-b{border-bottom-width:1px}.border-b-\\[3px\\]{border-bottom-width:3px}.border-b-\\[4px\\]{border-bottom-width:4px}.border-t{border-top-width:1px}.border-dashed{border-style:dashed}.border-double{border-style:double}.border-black{--tw-border-opacity:1;border-color:rgb(0 0 0/var(--tw-border-opacity,1))}.bg-\\[\\#FF4FA2\\]{--tw-bg-opacity:1;background-color:rgb(255 79 162/var(--tw-bg-opacity,1))}.bg-black\\/70{background-color:rgba(0,0,0,.7)}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255/var(--tw-bg-opacity,1))}.bg-gradient-to-b{background-image:linear-gradient(to bottom,var(--tw-gradient-stops))}.bg-gradient-to-t{background-image:linear-gradient(to top,var(--tw-gradient-stops))}.from-black\\/10{--tw-gradient-from:rgba(0,0,0,.1) var(--tw-gradient-from-position);--tw-gradient-to:transparent var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.from-black\\/60{--tw-gradient-from:rgba(0,0,0,.6) var(--tw-gradient-from-position);--tw-gradient-to:transparent var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),var(--tw-gradient-to)}.via-transparent{--tw-gradient-to:transparent var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from),transparent var(--tw-gradient-via-position),var(--tw-gradient-to)}.to-black\\/10{--tw-gradient-to:rgba(0,0,0,.1) var(--tw-gradient-to-position)}.to-black\\/30{--tw-gradient-to:rgba(0,0,0,.3) var(--tw-gradient-to-position)}.object-contain{-o-object-fit:contain;object-fit:contain}.object-cover{-o-object-fit:cover;object-fit:cover}.p-\\[24px\\]{padding:24px}.p-\\[32px\\]{padding:32px}.p-\\[34px\\]{padding:34px}.p-\\[42px\\]{padding:42px}.p-\\[46px\\]{padding:46px}.p-\\[48px\\]{padding:48px}.p-\\[52px\\]{padding:52px}.p-\\[54px\\]{padding:54px}.p-\\[56px\\]{padding:56px}.p-\\[58px\\]{padding:58px}.p-\\[62px\\]{padding:62px}.p-\\[64px\\]{padding:64px}.px-5{padding-left:1.25rem;padding-right:1.25rem}.px-\\[10px\\]{padding-left:10px;padding-right:10px}.px-\\[18px\\]{padding-left:18px;padding-right:18px}.px-\\[20px\\]{padding-left:20px;padding-right:20px}.px-\\[22px\\]{padding-left:22px;padding-right:22px}.px-\\[24px\\]{padding-left:24px;padding-right:24px}.px-\\[26px\\]{padding-left:26px;padding-right:26px}.px-\\[28px\\]{padding-left:28px;padding-right:28px}.px-\\[30px\\]{padding-left:30px;padding-right:30px}.px-\\[32px\\]{padding-left:32px;padding-right:32px}.px-\\[34px\\]{padding-left:34px;padding-right:34px}.px-\\[40px\\]{padding-left:40px;padding-right:40px}.px-\\[42px\\]{padding-left:42px;padding-right:42px}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-\\[10px\\]{padding-top:10px;padding-bottom:10px}.py-\\[12px\\]{padding-top:12px;padding-bottom:12px}.py-\\[14px\\]{padding-top:14px;padding-bottom:14px}.py-\\[16px\\]{padding-top:16px;padding-bottom:16px}.py-\\[18px\\]{padding-top:18px;padding-bottom:18px}.py-\\[22px\\]{padding-top:22px;padding-bottom:22px}.py-\\[24px\\]{padding-top:24px;padding-bottom:24px}.py-\\[26px\\]{padding-top:26px;padding-bottom:26px}.pb-\\[12px\\]{padding-bottom:12px}.pb-\\[18px\\]{padding-bottom:18px}.pb-\\[36px\\]{padding-bottom:36px}.pb-\\[380px\\]{padding-bottom:380px}.pb-\\[4px\\]{padding-bottom:4px}.pb-\\[6px\\]{padding-bottom:6px}.pt-\\[12px\\]{padding-top:12px}.pt-\\[18px\\]{padding-top:18px}.pt-\\[58px\\]{padding-top:58px}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.font-heading{font-family:Plus Jakarta Sans,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.font-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace}.font-sans{font-family:Inter,-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}.font-serif{font-family:ui-serif,Georgia,Cambria,Times New Roman,Times,serif}.text-2xl{font-size:1.5rem;line-height:2rem}.text-3xl{font-size:1.875rem;line-height:2.25rem}.text-4xl{font-size:2.25rem;line-height:2.5rem}.text-5xl{font-size:3rem;line-height:1}.text-\\[104px\\]{font-size:104px}.text-\\[106px\\]{font-size:106px}.text-\\[10px\\]{font-size:10px}.text-\\[110px\\]{font-size:110px}.text-\\[112px\\]{font-size:112px}.text-\\[116px\\]{font-size:116px}.text-\\[118px\\]{font-size:118px}.text-\\[122px\\]{font-size:122px}.text-\\[124px\\]{font-size:124px}.text-\\[130px\\]{font-size:130px}.text-\\[138px\\]{font-size:138px}.text-\\[140px\\]{font-size:140px}.text-\\[142px\\]{font-size:142px}.text-\\[15px\\]{font-size:15px}.text-\\[18px\\]{font-size:18px}.text-\\[20px\\]{font-size:20px}.text-\\[210px\\]{font-size:210px}.text-\\[22px\\]{font-size:22px}.text-\\[24px\\]{font-size:24px}.text-\\[26px\\]{font-size:26px}.text-\\[28px\\]{font-size:28px}.text-\\[30px\\]{font-size:30px}.text-\\[32px\\]{font-size:32px}.text-\\[34px\\]{font-size:34px}.text-\\[38px\\]{font-size:38px}.text-\\[42px\\]{font-size:42px}.text-\\[48px\\]{font-size:48px}.text-\\[52px\\]{font-size:52px}.text-\\[56px\\]{font-size:56px}.text-\\[58px\\]{font-size:58px}.text-\\[68px\\]{font-size:68px}.text-\\[70px\\]{font-size:70px}.text-\\[72px\\]{font-size:72px}.text-\\[74px\\]{font-size:74px}.text-\\[76px\\]{font-size:76px}.text-\\[82px\\]{font-size:82px}.text-\\[84px\\]{font-size:84px}.text-\\[86px\\]{font-size:86px}.text-\\[90px\\]{font-size:90px}.text-\\[92px\\]{font-size:92px}.text-\\[96px\\]{font-size:96px}.text-base{font-size:1rem;line-height:1.5rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-extralight{font-weight:200}.font-light{font-weight:300}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.font-thin{font-weight:100}.uppercase{text-transform:uppercase}.lowercase{text-transform:lowercase}.normal-case{text-transform:none}.italic{font-style:italic}.not-italic{font-style:normal}.leading-\\[0\\.85\\]{line-height:.85}.leading-\\[0\\.86\\]{line-height:.86}.leading-\\[0\\.88\\]{line-height:.88}.leading-\\[0\\.92\\]{line-height:.92}.leading-\\[0\\.95\\]{line-height:.95}.leading-\\[0\\.9\\]{line-height:.9}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-tight{line-height:1.25}.tracking-\\[-0\\.02em\\]{letter-spacing:-.02em}.tracking-\\[-0\\.035em\\]{letter-spacing:-.035em}.tracking-\\[-0\\.03em\\]{letter-spacing:-.03em}.tracking-\\[-0\\.045em\\]{letter-spacing:-.045em}.tracking-\\[-0\\.04em\\]{letter-spacing:-.04em}.tracking-\\[-0\\.055em\\]{letter-spacing:-.055em}.tracking-\\[-0\\.05em\\]{letter-spacing:-.05em}.tracking-\\[-0\\.065em\\]{letter-spacing:-.065em}.tracking-\\[-0\\.06em\\]{letter-spacing:-.06em}.tracking-\\[-0\\.075em\\]{letter-spacing:-.075em}.tracking-\\[-0\\.08em\\]{letter-spacing:-.08em}.tracking-\\[0\\.04em\\]{letter-spacing:.04em}.tracking-\\[0\\.08em\\]{letter-spacing:.08em}.tracking-\\[0\\.12em\\]{letter-spacing:.12em}.tracking-\\[0\\.14em\\]{letter-spacing:.14em}.tracking-\\[0\\.16em\\]{letter-spacing:.16em}.tracking-\\[0\\.18em\\]{letter-spacing:.18em}.tracking-\\[0\\.1em\\]{letter-spacing:.1em}.tracking-\\[0\\.22em\\]{letter-spacing:.22em}.tracking-\\[0\\.24em\\]{letter-spacing:.24em}.tracking-\\[0\\.28em\\]{letter-spacing:.28em}.tracking-\\[0\\.2em\\]{letter-spacing:.2em}.tracking-normal{letter-spacing:0}.tracking-tight{letter-spacing:-.025em}.tracking-tighter{letter-spacing:-.05em}.tracking-wide{letter-spacing:.025em}.tracking-wider{letter-spacing:.05em}.tracking-widest{letter-spacing:.1em}.text-neutral-500{--tw-text-opacity:1;color:rgb(115 115 115/var(--tw-text-opacity,1))}.text-neutral-600{--tw-text-opacity:1;color:rgb(82 82 82/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-white\\/70{color:hsla(0,0%,100%,.7)}.text-white\\/75{color:hsla(0,0%,100%,.75)}.text-white\\/80{color:hsla(0,0%,100%,.8)}.underline{text-decoration-line:underline}.line-through{text-decoration-line:line-through}.no-underline{text-decoration-line:none}.opacity-20{opacity:.2}.opacity-80{opacity:.8}.opacity-95{opacity:.95}.shadow{--tw-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px -1px rgba(0,0,0,.1);--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color),0 1px 2px -1px var(--tw-shadow-color)}.shadow,.shadow-2xl{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-2xl{--tw-shadow:var(--shadow-2xl);--tw-shadow-colored:var(--shadow-2xl)}.shadow-\\[4px_4px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.18\\)\\]{--tw-shadow:4px 4px 0 rgba(0,0,0,.18);--tw-shadow-colored:4px 4px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-\\[5px_5px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.25\\)\\]{--tw-shadow:5px 5px 0 rgba(0,0,0,.25);--tw-shadow-colored:5px 5px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-\\[5px_5px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.32\\)\\]{--tw-shadow:5px 5px 0 rgba(0,0,0,.32);--tw-shadow-colored:5px 5px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-\\[7px_7px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.28\\)\\]{--tw-shadow:7px 7px 0 rgba(0,0,0,.28);--tw-shadow-colored:7px 7px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-\\[7px_7px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.35\\)\\]{--tw-shadow:7px 7px 0 rgba(0,0,0,.35);--tw-shadow-colored:7px 7px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-\\[8px_8px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.28\\)\\]{--tw-shadow:8px 8px 0 rgba(0,0,0,.28);--tw-shadow-colored:8px 8px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-\\[8px_8px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.35\\)\\]{--tw-shadow:8px 8px 0 rgba(0,0,0,.35);--tw-shadow-colored:8px 8px 0 var(--tw-shadow-color)}.shadow-\\[8px_8px_0_rgba\\(0\\2c 0\\2c 0\\2c 0\\.35\\)\\],.shadow-elegant{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-elegant{--tw-shadow:0 10px 30px -10px rgba(0,0,0,.15);--tw-shadow-colored:0 10px 30px -10px var(--tw-shadow-color)}.shadow-glow{--tw-shadow:0 0 30px -5px hsl(var(--primary)/0.4);--tw-shadow-colored:0 0 30px -5px var(--tw-shadow-color)}.shadow-glow,.shadow-inner{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-inner{--tw-shadow:inset 0 2px 4px 0 rgba(0,0,0,.05);--tw-shadow-colored:inset 0 2px 4px 0 var(--tw-shadow-color)}.shadow-lg{--tw-shadow:var(--shadow-lg);--tw-shadow-colored:var(--shadow-lg)}.shadow-lg,.shadow-md{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-md{--tw-shadow:var(--shadow-md);--tw-shadow-colored:var(--shadow-md)}.shadow-none{--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000}.shadow-none,.shadow-sm{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-sm{--tw-shadow:var(--shadow-sm);--tw-shadow-colored:var(--shadow-sm)}.shadow-xl{--tw-shadow:var(--shadow-xl);--tw-shadow-colored:var(--shadow-xl);box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.ring{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color)}.ring,.ring-0{box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000)}.ring-0{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(var(--tw-ring-offset-width)) var(--tw-ring-color)}.ring-1{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color)}.ring-1,.ring-2{box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000)}.ring-2{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color)}.ring-4{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(4px + var(--tw-ring-offset-width)) var(--tw-ring-color)}.ring-4,.ring-8{box-shadow:var(--tw-ring-offset-shadow),var(--tw-ring-shadow),var(--tw-shadow,0 0 #0000)}.ring-8{--tw-ring-offset-shadow:var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);--tw-ring-shadow:var(--tw-ring-inset) 0 0 0 calc(8px + var(--tw-ring-offset-width)) var(--tw-ring-color)}.ring-inset{--tw-ring-inset:inset}.ring-accent{--tw-ring-color:hsl(var(--accent))}.ring-background{--tw-ring-color:hsl(var(--background))}.ring-border{--tw-ring-color:hsl(var(--border))}.ring-foreground{--tw-ring-color:hsl(var(--foreground))}.ring-muted{--tw-ring-color:hsl(var(--muted))}.ring-primary{--tw-ring-color:hsl(var(--primary))}.ring-ring{--tw-ring-color:hsl(var(--ring))}.blur{--tw-blur:blur(8px)}.blur,.drop-shadow{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow{--tw-drop-shadow:drop-shadow(0 1px 2px rgba(0,0,0,.1)) drop-shadow(0 1px 1px rgba(0,0,0,.06))}.drop-shadow-lg{--tw-drop-shadow:drop-shadow(0 10px 8px rgba(0,0,0,.04)) drop-shadow(0 4px 3px rgba(0,0,0,.1))}.drop-shadow-lg,.drop-shadow-sm{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.drop-shadow-sm{--tw-drop-shadow:drop-shadow(0 1px 1px rgba(0,0,0,.05))}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}@keyframes enter{0%{opacity:var(--tw-enter-opacity,1);transform:translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0) scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1)) rotate(var(--tw-enter-rotate,0))}}@keyframes exit{to{opacity:var(--tw-exit-opacity,1);transform:translate3d(var(--tw-exit-translate-x,0),var(--tw-exit-translate-y,0),0) scale3d(var(--tw-exit-scale,1),var(--tw-exit-scale,1),var(--tw-exit-scale,1)) rotate(var(--tw-exit-rotate,0))}}.\\[font-variant-caps\\:small-caps\\]{font-variant-caps:small-caps}.\\[text-wrap\\:balance\\]{text-wrap:balance}@media (min-width:640px){.sm\\:max-w-\\[480px\\]{max-width:480px}.sm\\:text-3xl{font-size:1.875rem;line-height:2.25rem}.sm\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.sm\\:text-5xl{font-size:3rem;line-height:1}.sm\\:text-base{font-size:1rem;line-height:1.5rem}}@media (min-width:768px){.md\\:text-4xl{font-size:2.25rem;line-height:2.5rem}.md\\:text-5xl{font-size:3rem;line-height:1}.md\\:text-6xl{font-size:3.75rem;line-height:1}}' : "");
   const vis = toggledVisibilityCss(input.fields);
   const formatCss = toggledFormatAdaptationCss(exportSize.width, exportSize.height, input.layoutId);
-  const brandFontFamily = input.brandOverrides?.fontFamily?.trim() || void 0;
+  const brandFontFamily = normalizeCssFontFamily(input.brandOverrides?.fontFamily) ?? void 0;
   const fontLinks = buildFontLinks(brandFontFamily);
   const primaryFontCss = brandFontFamily ? `body { font-family: "${brandFontFamily}", "Inter", system-ui, -apple-system, sans-serif; }` : `body { font-family: "Inter", system-ui, -apple-system, sans-serif; }`;
   return `<!DOCTYPE html>
@@ -11317,7 +13233,10 @@ function renderToggledCreativeDbRow(record) {
   });
 }
 export {
+  buildFontLinks,
+  generatedThemeToBrandOverrides,
   mergeToggledFieldsFromCreative,
+  normalizeGoogleFontFamily,
   renderToggledCreativeDbRow,
   renderToggledDocument,
   resolveToggledMarkers,

@@ -29,6 +29,7 @@ export function TemplateFrame({ theme, children, className, variant = "preview",
       className={cn(
         "relative overflow-hidden",
         theme.borderWidthClass,
+        theme.tailwindOverrides?.containerClass,
         isExport ? "shrink-0" : "aspect-[4/5] w-full max-w-[420px] sm:max-w-[480px]",
         className,
       )}
@@ -37,6 +38,7 @@ export function TemplateFrame({ theme, children, className, variant = "preview",
         borderColor: theme.border,
         borderRadius: theme.radiusCard,
         boxShadow: theme.cardShadow,
+        fontFamily: theme.fontFamily ? `"${theme.fontFamily}", "Inter", system-ui, -apple-system, sans-serif` : undefined,
         ...(isExport ? { width: size.width, height: size.height } : {}),
       }}
     >
@@ -46,6 +48,16 @@ export function TemplateFrame({ theme, children, className, variant = "preview",
       >
         <div
           className="toggled-template-canvas flex min-h-0 w-full flex-1 flex-col"
+          data-text-case={theme.textCase ?? undefined}
+          data-density={theme.density ?? undefined}
+          data-photo-dominance={theme.photoDominance ?? undefined}
+          data-layout-mood={theme.layoutMood ?? undefined}
+          data-text-placement={theme.textPlacement ?? undefined}
+          data-image-frame-style={theme.imageFrameStyle ?? undefined}
+          data-image-crop-style={theme.imageCropStyle ?? undefined}
+          data-overlay-strength={theme.overlayStrength ?? undefined}
+          data-cta-style={theme.ctaStyle ?? undefined}
+          data-visual-world={theme.visualWorldId ?? undefined}
           style={
             {
               ["--toggled-img-filter" as string]: themeImageFilter(theme),

@@ -30,12 +30,48 @@ export type ThemeCta = {
   className: string;
 };
 
+export type BrandHeadingScale = "small" | "medium" | "large" | "oversized";
+export type BrandHeadingWeight = "light" | "regular" | "medium" | "bold" | "black";
+export type BrandLetterSpacing = "tight" | "normal" | "wide";
+export type BrandLabelCategory = "tracked-caps" | "small-caps" | "sentence-sans";
+export type BrandLayoutMood = "editorial" | "minimal" | "premium" | "bold" | "playful" | "clinical";
+export type BrandTextPlacement = "top-left" | "bottom-left" | "center" | "split-panel" | "caption-strip";
+export type BrandImageFrameStyle =
+  | "none"
+  | "thin-border"
+  | "soft-card"
+  | "editorial-crop"
+  | "full-bleed"
+  | "drop-shadow"
+  | "double-frame"
+  | "border";
+export type BrandImageCropStyle =
+  | "natural"
+  | "detail"
+  | "full-bleed"
+  | "framed"
+  | "square"
+  | "circle"
+  | "portrait"
+  | "original";
+export type BrandOverlayStrength = "none" | "soft" | "medium" | "strong";
+export type BrandBorderWeight = "none" | "hairline" | "standard" | "bold";
+export type BrandMarkPosition = "none" | "top-right" | "bottom-left" | "bottom-right";
+export type BrandCtaStyle = "none" | "text-link" | "pill" | "button" | "label";
+export type BrandVisualWorldId =
+  | "y2k_webcore"
+  | "soft_luxury"
+  | "editorial_luxury"
+  | "bold_editorial"
+  | "clinical_minimal"
+  | "clean_premium";
+
 /**
  * Visual vibe pack for Toggled IG templates (4:5).
  * Templates must not branch on `name` / `id` — add tokens here instead.
  */
 export type Theme = {
-  id: "studio-minimal" | "downtown-muse" | "night-luxe";
+  id: "studio-minimal" | "downtown-muse" | "night-luxe" | "editorial-luxury";
   name: string;
   /** Page / card chrome */
   background: string;
@@ -59,6 +95,8 @@ export type Theme = {
   spacing: ThemeSpacing;
   /** Global photo treatment for all `<img>` inside template canvas (see `.toggled-template-canvas`) */
   image: ThemeImageTreatment;
+  /** Brand-selected font applied at the template frame level. */
+  fontFamily?: string;
   typography: ThemeTypography;
   /**
    * @deprecated Prefer `typography.*` — kept so a single theme file tweak (accent/overlay/image/typography)
@@ -118,6 +156,47 @@ export type Theme = {
     transform: string;
     leading: string;
   };
+  /**
+   * Composition token — driven by the generated brand theme.
+   * 'left'   → editorial, bottom-left anchored copy (default for all base themes).
+   * 'center' → campaigns/promo centred copy (friendly, warm, accessible brands).
+   */
+  textAlign?: "left" | "center";
+  /** How strongly image-led layouts should prioritise user photography. */
+  photoDominance?: "high" | "balanced" | "low";
+  /** How visible logo/handle chrome should be in rendered exports. */
+  logoTreatment?: "hidden" | "subtle" | "visible";
+  /** Heading case preference inferred from references. */
+  textCase?: "sentence" | "uppercase" | "lowercase";
+  /** Label / eyebrow typography inferred from references. */
+  labelCategory?: BrandLabelCategory;
+  /** Overall whitespace density inferred from references. */
+  density?: "airy" | "balanced" | "compact";
+  /** Whether references drove the look more than raw brand kit tokens. */
+  referenceInfluence?: "low" | "medium" | "high";
+  /** Fine-grained reference-derived style controls. */
+  headingScale?: BrandHeadingScale;
+  headingWeight?: BrandHeadingWeight;
+  letterSpacing?: BrandLetterSpacing;
+  layoutMood?: BrandLayoutMood;
+  textPlacement?: BrandTextPlacement;
+  imageFrameStyle?: BrandImageFrameStyle;
+  imageCropStyle?: BrandImageCropStyle;
+  overlayStrength?: BrandOverlayStrength;
+  borderWeight?: BrandBorderWeight;
+  brandMarkPosition?: BrandMarkPosition;
+  ctaStyle?: BrandCtaStyle;
+  /** Controlled style world inferred from references. Templates may render different skins for each world. */
+  visualWorldId?: BrandVisualWorldId;
+  visualWorldConfidence?: number;
+  visualWorldNotes?: string;
+  visualWorldTraits?: string[];
+  selectedReferenceDirection?: string;
+  tailwindOverrides?: {
+    containerClass?: string;
+    headingClass?: string;
+    cardClass?: string;
+  };
 };
 
 export type TemplateContentProps = {
@@ -128,6 +207,8 @@ export type TemplateContentProps = {
   images?: string[];
   eyebrow?: string;
   cta?: string;
+  /** Locked art-directed recipe, e.g. y2k_magazine_cover_photo. */
+  visualRecipeId?: string;
   /** Secondary label (e.g. Night Luxe “Exclusive” pill) */
   meta?: string;
 };

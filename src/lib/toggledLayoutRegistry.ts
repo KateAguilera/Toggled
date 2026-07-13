@@ -5,10 +5,25 @@
  * `layout_type` convention: `toggled:{layout}:{theme}` (e.g. `toggled:hero:studio-minimal`).
  */
 
-export const TOGGLED_LAYOUT_IDS = ["hero", "split", "type", "grid", "promo", "quote"] as const;
+export const TOGGLED_LAYOUT_IDS = [
+  "hero",
+  "split",
+  "type",
+  "grid",
+  "promo",
+  "quote",
+  "photo",
+  "slots",
+  "treatment",
+  "proof",
+  "checklist",
+  "voucher",
+  "notice",
+  "menu",
+] as const;
 export type ToggledLayoutId = (typeof TOGGLED_LAYOUT_IDS)[number];
 
-export const TOGGLED_THEME_IDS = ["studio-minimal", "downtown-muse", "night-luxe"] as const;
+export const TOGGLED_THEME_IDS = ["studio-minimal", "downtown-muse", "night-luxe", "editorial-luxury"] as const;
 export type ToggledThemeId = (typeof TOGGLED_THEME_IDS)[number];
 
 const LAYOUT_SET = new Set<string>(TOGGLED_LAYOUT_IDS);
@@ -88,7 +103,7 @@ export function toggledDataFieldTextMap(layout: ToggledLayoutId, row: ToggledCre
     case "split":
       return { eyebrow: intro, headline, body: sub, subheading: "", cta };
     case "type": {
-      const eyebrow = intro || sub;
+      const eyebrow = intro;
       const caption = intro ? sub : content;
       return { eyebrow, headline, caption, subheading: "", cta };
     }
@@ -97,13 +112,22 @@ export function toggledDataFieldTextMap(layout: ToggledLayoutId, row: ToggledCre
         headline: "",
         subheading: "",
         cta,
-        moodboardEyebrow: intro || sub,
+        moodboardEyebrow: intro,
         moodboardTitle: headline || label,
       };
     case "promo":
       return { eyebrow: intro, headline, subheading: sub, cta };
     case "quote":
       return { eyebrow: intro, headline, subheading: sub, cta };
+    case "photo":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+    case "slots":
+      return { eyebrow: intro || label, headline, subheading: sub || content, cta };
     default:
       return { headline, subheading: sub, cta };
   }
@@ -135,6 +159,14 @@ export function toggledLayoutLabel(layout: ToggledLayoutId): string {
     grid: "Moodboard",
     promo: "Promo",
     quote: "Quote",
+    photo: "Work photo",
+    slots: "Slot board",
+    treatment: "Treatment spotlight",
+    proof: "Result proof",
+    checklist: "Checklist",
+    voucher: "Gift voucher",
+    notice: "Notice",
+    menu: "Service menu",
   };
   return labels[layout];
 }
@@ -189,6 +221,70 @@ export function toggledEditorSlotHints(layout: ToggledLayoutId): ToggledEditorSl
         headline: "Main headline.",
         description: "Supporting line under the headline.",
         intro: "Small eyebrow above the headline.",
+        content: unused,
+        label: unused,
+      };
+    case "photo":
+      return {
+        headline: "Short result or service headline.",
+        description: "Caption strip under the work photo.",
+        intro: "Small label above the headline.",
+        content: unused,
+        label: unused,
+      };
+    case "slots":
+      return {
+        headline: "Slot board title.",
+        description: "Appointment slots separated by commas or lines.",
+        intro: "Small label above the headline.",
+        content: unused,
+        label: unused,
+      };
+    case "treatment":
+      return {
+        headline: "Treatment name or campaign hook.",
+        description: "Three short benefits separated by commas or lines.",
+        intro: "Small label above the headline.",
+        content: unused,
+        label: unused,
+      };
+    case "proof":
+      return {
+        headline: "Result or transformation title.",
+        description: "Short proof/detail line.",
+        intro: "Small label above the headline.",
+        content: unused,
+        label: unused,
+      };
+    case "checklist":
+      return {
+        headline: "Checklist title.",
+        description: "Checklist items separated by commas or lines.",
+        intro: "Small label above the headline.",
+        content: unused,
+        label: unused,
+      };
+    case "voucher":
+      return {
+        headline: "Voucher headline.",
+        description: "Buying or gifting detail.",
+        intro: "Small voucher label.",
+        content: unused,
+        label: unused,
+      };
+    case "notice":
+      return {
+        headline: "Clear update headline.",
+        description: "Calm supporting explanation.",
+        intro: "Small update label.",
+        content: unused,
+        label: unused,
+      };
+    case "menu":
+      return {
+        headline: "Menu title.",
+        description: "Services separated by commas or lines.",
+        intro: "Small label above the headline.",
         content: unused,
         label: unused,
       };
@@ -247,6 +343,15 @@ export function toggledEditorTextPanelSlots(
         : { header: true, description: true, cta: true, intro: true };
     case "quote":
       return { header: true, description: theme === "night-luxe", cta: false, intro: false };
+    case "photo":
+    case "slots":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+      return { header: true, description: true, cta: true, intro: true };
     default:
       return { header: true, description: true, cta: true, intro: false };
   }

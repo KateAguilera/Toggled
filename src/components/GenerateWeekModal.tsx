@@ -9,7 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { CheckCircle, Loader2, Sparkles, Upload, X } from "lucide-react";
+import { Check, CheckCircle, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { callEdgeFunction } from "@/actions/edgeFunctions";
 import { useToast } from "@/hooks/use-toast";
@@ -692,21 +692,28 @@ export function GenerateWeekModal({
               <div className="space-y-2">
                 <Label className="text-sm font-medium">Posts this week</Label>
                 <div className="grid grid-cols-3 gap-2">
-                  {FREQUENCIES.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      className={`rounded-[var(--radius)] border px-3 py-3 text-center transition ${
-                        frequency === item
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-card text-foreground hover:bg-muted"
-                      }`}
-                      onClick={() => setFrequency(item)}
-                    >
-                      <span className="block text-lg font-semibold">{item}</span>
-                      <span className="text-xs opacity-80">posts</span>
-                    </button>
-                  ))}
+                  {FREQUENCIES.map((item) => {
+                    const isSelected = frequency === item;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`rounded-[var(--radius)] border px-3 py-3 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground hover:bg-muted"
+                        }`}
+                        onClick={() => setFrequency(item)}
+                      >
+                        <span className="flex items-center justify-center gap-1.5 text-lg font-semibold">
+                          {isSelected ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
+                          {item}
+                        </span>
+                        <span className="text-xs opacity-80">posts</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -716,41 +723,55 @@ export function GenerateWeekModal({
                   <p className="mt-0.5 text-xs text-muted-foreground">Choose up to two.</p>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {GOAL_OPTIONS.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      className={`rounded-[var(--radius)] border px-3 py-2.5 text-left transition ${
-                        selectedGoals.includes(option.key)
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-card text-foreground hover:bg-muted"
-                      }`}
-                      onClick={() => toggleGoal(option.key)}
-                    >
-                      <span className="block text-sm font-semibold">{option.label}</span>
-                      <span className="mt-0.5 block text-xs opacity-80">{option.helper}</span>
-                    </button>
-                  ))}
+                  {GOAL_OPTIONS.map((option) => {
+                    const isSelected = selectedGoals.includes(option.key);
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`rounded-[var(--radius)] border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-foreground hover:bg-muted"
+                        }`}
+                        onClick={() => toggleGoal(option.key)}
+                      >
+                        <span className="flex items-center gap-1.5 text-sm font-semibold">
+                          {isSelected ? <Check className="h-4 w-4" aria-hidden="true" /> : null}
+                          {option.label}
+                        </span>
+                        <span className="mt-0.5 block text-xs opacity-80">{option.helper}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div className="space-y-2">
                 <Label className="text-sm font-medium">Content focus</Label>
                 <div className="flex flex-wrap gap-2">
-                  {FOCUS_OPTIONS.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      className={`rounded-full border px-3 py-2 text-xs font-semibold transition ${
-                        selectedFocus.includes(option.key)
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-border bg-card text-muted-foreground hover:text-foreground"
-                      }`}
-                      onClick={() => toggleFocus(option.key)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
+                  {FOCUS_OPTIONS.map((option) => {
+                    const isSelected = selectedFocus.includes(option.key);
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        aria-pressed={isSelected}
+                        className={`rounded-full border px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-card text-muted-foreground hover:text-foreground"
+                        }`}
+                        onClick={() => toggleFocus(option.key)}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                          {option.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

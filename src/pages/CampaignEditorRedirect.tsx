@@ -18,6 +18,7 @@ import { buildCampaignEditorPath } from "@/lib/campaignEditorNavigation";
 import { syncToggledFieldsFromCreative } from "@/lib/toggledFields";
 import { cn } from "@/lib/utils";
 import {
+  buildPackDisplayDetails,
   captionForCreative,
   captionStatusLabel,
   packProgress,
@@ -28,7 +29,10 @@ import {
   suggestedPostDay,
 } from "@/lib/campaignReview";
 
-type Campaign = Database["public"]["Tables"]["campaigns"]["Row"];
+type Campaign = Database["public"]["Tables"]["campaigns"]["Row"] & {
+  campaign_context?: string | null;
+  offer_details?: string | null;
+};
 type Creative = Database["public"]["Tables"]["creatives"]["Row"];
 
 type ExportJobState = {
@@ -650,6 +654,10 @@ export default function CampaignEditorRedirect() {
     : false;
   const selectedReviewStatus = selectedCreative ? reviewStatusForCreative(selectedCreative) : "needs_review";
   const progress = packProgress(creatives);
+  const packDisplay = buildPackDisplayDetails(campaign, {
+    postCount: creatives.length,
+    captionCount: progress.captions,
+  });
   const selectedSuggestedDay = selectedCreative ? suggestedPostDay(campaign, selectedIndex, creatives.length) : "";
   const selectedPostedAt =
     selectedCreative?.posted_at
@@ -703,11 +711,28 @@ export default function CampaignEditorRedirect() {
               Campaign Review
             </p>
             <h1 className="mt-2 text-3xl font-bold tracking-tight text-foreground">
-              {campaign.title}
+              {packDisplay.title}
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-              {campaign.description || `${creatives.length} Instagram posts are ready to review, export, or edit.`}
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              {packDisplay.createdAtLabel ? `Created ${packDisplay.createdAtLabel}` : "Saved pack"}
+              {` · ${packDisplay.countsLabel}`}
             </p>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+              {packDisplay.summaryLabel && packDisplay.summary ? (
+                <span className="font-semibold text-foreground">{packDisplay.summaryLabel}: </span>
+              ) : null}
+              {packDisplay.summary || `${creatives.length} Instagram posts are ready to review, export, or edit.`}
+            </p>
+            {packDisplay.goal || packDisplay.focus ? (
+              <div className="mt-3 flex max-w-3xl flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                {packDisplay.goal ? (
+                  <p><span className="font-semibold text-foreground">Goal:</span> {packDisplay.goal}</p>
+                ) : null}
+                {packDisplay.focus ? (
+                  <p><span className="font-semibold text-foreground">Focus:</span> {packDisplay.focus}</p>
+                ) : null}
+              </div>
+            ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
               <span className="rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold text-foreground">
                 {progress.ready}/{progress.total} ready

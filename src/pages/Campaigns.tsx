@@ -39,6 +39,7 @@ import {
   CAMPAIGN_OUTCOMES,
   groupCampaignDefinitionsByOutcome,
 } from "@/lib/campaignLibrary";
+import { buildPackDisplayDetails } from "@/lib/campaignReview";
 import "@/styles/campaignsHome.css";
 
 const HOME_GENERATION_STEPS: GenerationStep[] = [
@@ -62,6 +63,11 @@ type CampaignRow = {
   creative_count: number;
   captions_count: number;
   quality_rating?: number | null;
+  offer_details?: string | null;
+  campaign_context?: string | null;
+  campaign_angle?: string | null;
+  creative_direction?: string | null;
+  trend_context?: string | null;
 };
 
 function countCaptions(social: Json | null): number {
@@ -950,6 +956,18 @@ export default function Campaigns() {
   };
 
   const heroTitle = heroTitleParts(hero.title);
+  const heroPackDisplay = hero.mode === "campaign" && hero.campaign
+    ? buildPackDisplayDetails(hero.campaign, {
+        postCount: hero.campaign.creative_count,
+        captionCount: hero.campaign.captions_count,
+      })
+    : null;
+  const heroPackContext = heroPackDisplay
+    ? [
+        heroPackDisplay.goal ? `Goal: ${heroPackDisplay.goal}` : null,
+        heroPackDisplay.focus ? `Focus: ${heroPackDisplay.focus}` : null,
+      ].filter((value): value is string => Boolean(value)).join(" · ") || null
+    : null;
 
   const renderCampaignCard = (
     c: CampaignRow,
@@ -958,12 +976,13 @@ export default function Campaigns() {
   ) => {
     const def = c.preset_id ? definitionByPresetId.get(c.preset_id) ?? null : null;
     const world = resolveVisualWorld(c.preset_id, c.title);
-    const [n1, n2] = splitTitleTwoLines(c.title);
+    const packDisplay = buildPackDisplayDetails(c, {
+      postCount: c.creative_count,
+      captionCount: c.captions_count,
+    });
+    const [n1, n2] = splitTitleTwoLines(packDisplay.title);
     const range = formatActiveWindowRangeShort(def?.active_window ?? null);
     const windowOrRange = range || (def ? formatActiveWindowLabel(def.active_window) : null);
-    const generatedDate = c.created_at
-      ? new Date(c.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
-      : null;
 
     return (
       <div
@@ -975,11 +994,11 @@ export default function Campaigns() {
         tabIndex={0}
       >
         <CampaignCardInfoButton
-          title={c.title}
+          title={packDisplay.title}
           postCount={c.creative_count}
           postContext="saved"
           captionsCount={c.captions_count}
-          description={c.description ?? def?.description ?? ""}
+          description={packDisplay.summary ?? c.description ?? def?.description ?? ""}
           creativeDirection={def?.creative_direction ?? null}
           category={def?.category ?? null}
           createsLabel={def?.creates_label ?? null}
@@ -994,7 +1013,7 @@ export default function Campaigns() {
               <div className="ch-phone-scr">
                 <PhoneMockupScreen
                   world={world}
-                  headline={c.title}
+                  headline={packDisplay.title}
                   thumb={c.first_creative_thumbnail ?? getPreviewImageForCampaign(c.preset_id, c.title)}
                   layoutStyle={getLayoutStyleForCampaign(c.preset_id, c.title)}
                   handle={instagramHandle}
@@ -1016,11 +1035,14 @@ export default function Campaigns() {
         </div>
         <div className="ch-card-footer">
           <div className="ch-card-footer-meta">
-            <span>
-              {c.creative_count} posts · {c.captions_count} captions
-            </span>
-            <span>{generatedDate ?? windowOrRange ?? "—"}</span>
+            <span>{packDisplay.countsLabel}</span>
+            <span>{packDisplay.createdAtLabel ? `Created ${packDisplay.createdAtLabel}` : windowOrRange ?? "—"}</span>
           </div>
+          {packDisplay.contextSummary ? (
+            <div className="ch-card-footer-tagline line-clamp-2" title={packDisplay.contextSummary}>
+              {packDisplay.contextSummary}
+            </div>
+          ) : null}
           <div
             className="flex items-center gap-1 pt-1"
             onClick={(e) => e.stopPropagation()}
@@ -1220,6 +1242,15 @@ export default function Campaigns() {
                   )}
                 </h1>
                 <p className="ch-hero-desc">{hero.description}</p>
+                {heroPackDisplay ? (
+                  <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+                    <p>
+                      {heroPackDisplay.createdAtLabel ? `Created ${heroPackDisplay.createdAtLabel}` : "Saved pack"}
+                      {` · ${heroPackDisplay.countsLabel}`}
+                    </p>
+                    {heroPackContext ? <p className="line-clamp-2" title={heroPackContext}>{heroPackContext}</p> : null}
+                  </div>
+                ) : null}
                 <button
                   type="button"
                   className="ch-hero-btn"

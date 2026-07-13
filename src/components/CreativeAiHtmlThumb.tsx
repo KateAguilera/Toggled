@@ -62,6 +62,8 @@ export function CreativeAiHtmlThumb({
     );
   }
 
+  // Review displays ai_html as a replaceable render cache. Canonical Toggled
+  // edits invalidate and rebuild it from toggled_fields before this component.
   const aiRaw = creative.ai_html;
   if (typeof aiRaw !== "string" || aiRaw.trim() === "") {
     return (

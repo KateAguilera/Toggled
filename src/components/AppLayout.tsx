@@ -30,7 +30,7 @@ export function AppLayout({
         <main
           className={
             mainPadding
-              ? "flex min-h-0 w-full min-w-0 flex-1 flex-col p-6"
+              ? "flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-y-auto p-6"
               : "flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden p-0"
           }
           style={

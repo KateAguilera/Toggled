@@ -35,7 +35,6 @@ import { AdminProtectedRoute } from "@/components/AdminProtectedRoute";
 import { WorkspaceAccessGate } from "@/components/WorkspaceAccessGate";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Auth from "./pages/Auth";
-import Create from "./pages/Create";
 import Content from "./pages/Content";
 import ContentDetail from "./pages/ContentDetail";
 import MyRequests from "./pages/MyRequests";
@@ -50,15 +49,14 @@ import Settings from "./pages/Settings";
 import PublishingLogs from "./pages/PublishingLogs";
 import BrandDNA from "./pages/BrandDNA";
 import WorkspaceSettings from "./pages/WorkspaceSettings";
-import ContentLab from "./pages/ContentLab";
 import Home from "./pages/Home";
+import Campaigns from "./pages/Campaigns";
+import CampaignLibraryDetail from "./pages/CampaignLibraryDetail";
 import BrandTemplateSetup from "./pages/BrandTemplateSetup";
 import CampaignEditorRedirect from "./pages/CampaignEditorRedirect";
 import CreativeEditor from "./pages/CreativeEditor";
 import PublicCampaigns from "./pages/PublicCampaigns";
 import PublicCreativeDraft from "./pages/PublicCreativeDraft";
-import TemplatePreviewPage from "./pages/TemplatePreviewPage";
-import FeedPreviewPage from "./pages/FeedPreviewPage";
 import NotFound from "./pages/NotFound";
 import Onboarding from "./pages/Onboarding";
 import Pricing from "./pages/Pricing";
@@ -138,14 +136,6 @@ function WorkspaceAppRoutes() {
         />
 
         {/* Content Creation & Management */}
-        <Route
-          path="/create"
-          element={
-            <Gate>
-              <Create />
-            </Gate>
-          }
-        />
         <Route
           path="/content"
           element={
@@ -283,7 +273,17 @@ function WorkspaceAppRoutes() {
           element={
             <Gate>
               <WorkspaceAccessGate>
-                <ContentLab />
+                <Navigate to="../home" replace />
+              </WorkspaceAccessGate>
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/this-week"
+          element={
+            <Gate>
+              <WorkspaceAccessGate>
+                <Navigate to="../home" replace />
               </WorkspaceAccessGate>
             </Gate>
           }
@@ -294,6 +294,26 @@ function WorkspaceAppRoutes() {
             <Gate>
               <WorkspaceAccessGate>
                 <Home />
+              </WorkspaceAccessGate>
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/campaigns"
+          element={
+            <Gate>
+              <WorkspaceAccessGate>
+                <Campaigns />
+              </WorkspaceAccessGate>
+            </Gate>
+          }
+        />
+        <Route
+          path="/workspaces/:workspaceId/campaign-library/:definitionId"
+          element={
+            <Gate>
+              <WorkspaceAccessGate>
+                <CampaignLibraryDetail />
               </WorkspaceAccessGate>
             </Gate>
           }
@@ -358,19 +378,11 @@ function WorkspaceAppRoutes() {
         />
         <Route
           path="/template-preview"
-          element={
-            <AdminProtectedRoute>
-              <TemplatePreviewPage />
-            </AdminProtectedRoute>
-          }
+          element={<Navigate to="/admin" replace />}
         />
         <Route
           path="/feed-preview"
-          element={
-            <AdminProtectedRoute>
-              <FeedPreviewPage />
-            </AdminProtectedRoute>
-          }
+          element={<Navigate to="/admin" replace />}
         />
 
         <Route path="*" element={<NotFound />} />

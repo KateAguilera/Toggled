@@ -22,6 +22,16 @@ export function exportPngEntryName(
   return slug ? `${prefix}-${slug}.png` : `${prefix}-post.png`;
 }
 
+export function exportPostPngEntryName(index: number): string {
+  const prefix = String(index + 1).padStart(2, "0");
+  return `post-${prefix}.png`;
+}
+
+export function exportPostCaptionEntryName(index: number): string {
+  const prefix = String(index + 1).padStart(2, "0");
+  return `post-${prefix}-caption.txt`;
+}
+
 export function exportZipFilename(campaignTitle?: string | null): string {
   const slug = slugify(campaignTitle || "recipe-export", 50);
   return `${slug || "recipe-export"}.zip`;
@@ -64,9 +74,19 @@ export async function downloadPngsAsZip(
   entries: { filename: string; blob: Blob }[],
   zipFilename: string,
 ): Promise<void> {
+  await downloadFilesAsZip(entries, zipFilename);
+}
+
+export async function downloadFilesAsZip(
+  entries: { filename: string; blob: Blob | string }[],
+  zipFilename: string,
+): Promise<void> {
   const files: Record<string, Uint8Array> = {};
   for (const entry of entries) {
-    files[entry.filename] = await blobToUint8Array(entry.blob);
+    const blob = typeof entry.blob === "string"
+      ? new Blob([entry.blob], { type: "text/plain;charset=utf-8" })
+      : entry.blob;
+    files[entry.filename] = await blobToUint8Array(blob);
   }
   const zipped = zipSync(files);
   downloadBlob(new Blob([zipped], { type: "application/zip" }), zipFilename);

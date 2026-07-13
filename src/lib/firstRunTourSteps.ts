@@ -57,7 +57,7 @@ export const FIRST_RUN_TOUR_STEPS: FirstRunTourStep[] = [
     target: '[data-tour="brand-images-tab"]',
     interaction: "next",
     title: "Your photos",
-    body: "Switch to Images when you want to add or swap work photos. The more you add, the better your recipes look.",
+    body: "Switch to Images when you want to add photos of your nail work, style references, or logo assets. Nail photos become post imagery; references guide style.",
   },
   {
     id: "nav-recipes",

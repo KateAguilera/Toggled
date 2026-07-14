@@ -30,6 +30,15 @@ import {
 } from '../_shared/image-tag-resolution.ts';
 import { ctaTextColorForBackground } from '../_shared/color-contrast.ts';
 import { parseToggledLayoutType, coerceLegacyCampaignLayoutTypeToToggled } from '../_shared/toggled-deno-helpers.ts';
+import {
+  buildWeeklyFallbackCopy,
+  isOnlyInternalPlanningValue,
+  resolveDistinctWeeklyCaptions,
+  resolveWeeklyCopyText,
+  selectGroundedAdviceContext,
+  validateWeeklyPackCopy,
+  type WeeklyFallbackContext,
+} from '../_shared/weekly-copy-quality.ts';
 import { generatedThemeToBrandOverrides, mergeToggledFieldsFromCreative, renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
 
 const corsHeaders = getCorsHeaders();
@@ -260,6 +269,7 @@ type CampaignQualityContext = {
   postRoles: string[];
   ownerContext: string;
   ownerProvidedDetails: string;
+  groundedAdvice: string;
 };
 
 type VibePackId = 'minimal-luxe' | 'soft-pink-studio' | 'bold-glam' | 'clean-clinic' | 'unknown';
@@ -742,6 +752,23 @@ function inferWeeklyPostType(params: {
   return 'aftercare_or_educational_post';
 }
 
+function avoidUnsupportedAdvicePostType(params: {
+  postType: string;
+  role: string;
+  memory: ParsedCampaignMemory;
+  groundedAdvice: string;
+}): string {
+  if (params.postType !== 'aftercare_or_educational_post' || params.groundedAdvice.trim()) {
+    return params.postType;
+  }
+  if (/\b(trend|seasonal|holiday|colour|color)\b/i.test(params.role)) {
+    return 'seasonal_or_trend_post';
+  }
+  return params.memory.services.length > 0
+    ? 'service_spotlight_post'
+    : 'soft_brand_statement_or_reminder';
+}
+
 function buildWeeklyPostGoal(postType: string, memory: ParsedCampaignMemory): string {
   const service = memory.priorityService || memory.services[0]?.name || '';
   switch (postType) {
@@ -896,6 +923,7 @@ function qualityContextLines(context: CampaignQualityContext): string[] {
     context.quietPeriods ? `Quiet periods to fill: ${context.quietPeriods}` : '',
     context.currentOffer ? `Current offer: ${context.currentOffer}` : '',
     context.preferredContentGoal ? `Preferred content goal: ${context.preferredContentGoal}` : '',
+    context.groundedAdvice ? `Saved prep/aftercare/policy guidance:\n${context.groundedAdvice}` : '',
     context.opportunityTitle ? `Radar opportunity: ${context.opportunityTitle}` : '',
     context.opportunityWhy ? `Why this fits: ${context.opportunityWhy}` : '',
     context.opportunityAngle ? `Campaign angle: ${context.opportunityAngle}` : '',
@@ -924,6 +952,9 @@ function buildQualityPromptRules(context: CampaignQualityContext): string {
   const avoidLine = context.avoidPhrases.length > 0
     ? `\n- Also avoid the user's banned phrases: ${context.avoidPhrases.map((phrase) => `"${phrase}"`).join(', ')}.`
     : '';
+  const adviceLine = context.groundedAdvice
+    ? `\n- Prep, aftercare, longevity, removal, infill, and product advice must use only facts stated in this saved guidance: ${context.groundedAdvice}`
+    : '\n- No saved prep/aftercare/policy guidance is available. Do not give prep, aftercare, longevity, removal, infill, or product advice; use a service spotlight, photo-led post, or soft reminder instead.';
 
   return `
 
@@ -938,8 +969,10 @@ Publishable-output rules:
 - Vibe pack copy rules: ${context.vibePack.copyRules.length ? context.vibePack.copyRules.join(' ') : 'Follow the saved BrandCard tone and avoid list.'}
 - Vibe pack layout rules: ${context.vibePack.layoutRules.length ? context.vibePack.layoutRules.join(' ') : 'Use the selected BrandCard layout family.'}
 - Avoid generic filler phrases: "stops the scroll", "ready to make a statement", "dive into", "your best look yet", "quality you can trust", "book now before it's gone", unless that exact phrase appears in the voice sample.
+- Never expose planning labels or prompt fields such as "fill quiet slots", "content focus", "preferred content goal", "copy_goal", or "content_type" in user-facing copy.
+- Give each post meaningfully different copy; do not repeat or lightly paraphrase another post's caption.
 - Do not invent prices, dates, discounts, awards, client names, or availability.
-- If this is a Radar opportunity, follow its campaign angle, visual direction, and caption direction before the generic preset description.${avoidLine}`.trimEnd();
+- If this is a Radar opportunity, follow its campaign angle, visual direction, and caption direction before the generic preset description.${adviceLine}${avoidLine}`.trimEnd();
 }
 
 function mergePreferredTags(...groups: Array<string[] | null | undefined>): string[] {
@@ -1028,7 +1061,7 @@ function buildFallbackCaptionForIntent(
     case 'fill_empty_slots':
       return [
         quiet ? `A few quieter slots need the right clients: ${quiet}.` : 'A few quieter slots are ready to fill.',
-        offer ? `This is a good moment to use: ${offer}.` : `${service} is a strong reason to get booked in.`,
+        offer ? `Available now: ${offer}.` : `${service} appointments are open to book.`,
         cta,
         bookingLine,
       ].join('\n\n');
@@ -2165,15 +2198,32 @@ Deno.serve(async (req) => {
           .filter(Boolean)
       : [];
     const campaignMemory = parseCampaignMemory(brandSettings as Record<string, unknown>);
-    const inferredMemoryDetails = inferOwnerDetailsFromMemory(presetId, campaignMemory);
-    const ownerPlanningDetails = extractOwnerPlanningDetails(campaignContext);
+    const inferredMemoryDetailsRaw = inferOwnerDetailsFromMemory(presetId, campaignMemory);
+    const inferredMemoryDetails = isOnlyInternalPlanningValue(inferredMemoryDetailsRaw) ? '' : inferredMemoryDetailsRaw;
+    const ownerPlanningDetailsRaw = extractOwnerPlanningDetails(campaignContext);
+    const ownerPlanningDetails = isOnlyInternalPlanningValue(ownerPlanningDetailsRaw) ? '' : ownerPlanningDetailsRaw;
+    const concreteOfferDetails = isOnlyInternalPlanningValue(offerDetails) ? '' : offerDetails;
     const ownerProvidedDetails = [
-      offerDetails,
+      concreteOfferDetails,
       ownerPlanningDetails,
-      offerDetails || ownerPlanningDetails ? '' : inferredMemoryDetails,
+      concreteOfferDetails || ownerPlanningDetails ? '' : inferredMemoryDetails,
     ]
       .filter(Boolean)
       .join('\n');
+    const currentOffer = firstText(
+      isOnlyInternalPlanningValue(campaignMemory.defaults.current_offer) ? '' : campaignMemory.defaults.current_offer,
+      concreteOfferDetails,
+    );
+    const groundedAdvice = selectGroundedAdviceContext([
+      ...(campaignMemory.defaults.must_mention ?? []),
+      campaignMemory.booking.lead_time ? `Booking lead time: ${campaignMemory.booking.lead_time}` : '',
+      ...campaignMemory.services.flatMap((service) => [service.description, service.best_for]),
+      ...campaignMemory.proofPoints.flatMap((point) => [point.result, point.notes]),
+      currentOffer,
+      concreteOfferDetails,
+      ownerPlanningDetails,
+      campaignContext,
+    ]);
     const qualityContext: CampaignQualityContext = {
       brandName: confirmedBrandName,
       brandSummary: firstText(brandSettings.summary, brandSettings.brand_summary, brandSettings.description),
@@ -2192,7 +2242,7 @@ Deno.serve(async (req) => {
       avoidPhrases: campaignMemory.defaults.avoid_phrases ?? [],
       mostProfitableService: campaignMemory.priorityService,
       quietPeriods: campaignMemory.booking.quiet_periods || '',
-      currentOffer: firstText(campaignMemory.defaults.current_offer, offerDetails),
+      currentOffer,
       preferredContentGoal: campaignMemory.defaults.preferred_goal || '',
       opportunityTitle: opportunityTitle ?? '',
       opportunityWhy: opportunityWhy ?? '',
@@ -2206,7 +2256,23 @@ Deno.serve(async (req) => {
       postRoles,
       ownerContext: campaignContext,
       ownerProvidedDetails,
+      groundedAdvice,
     };
+
+    const primaryService = campaignMemory.services.find((service) => service.name === campaignMemory.priorityService)
+      ?? campaignMemory.services[0];
+    const weeklyFallbackContext: WeeklyFallbackContext = {
+      brandName: qualityContext.brandName,
+      serviceName: primaryService?.name || qualityContext.mostProfitableService || qualityContext.keyServices[0] || '',
+      servicePrice: primaryService?.price_from || '',
+      quietPeriods: qualityContext.quietPeriods,
+      bookingLink: qualityContext.bookingLink,
+      defaultCta: qualityContext.defaultCta,
+      currentOffer: qualityContext.currentOffer,
+      proofPoint: campaignMemory.proofPoints[0]?.result || '',
+      groundedAdvice: qualityContext.groundedAdvice,
+    };
+    const isVibeWeeklyPack = Boolean(activeBrandCard && isWeeklyPackPreset(presetId));
 
     combinedCampaignContext = buildCampaignContextText(qualityContext);
     const requiredOwnerDetails = qualityContext.ownerProvidedDetails;
@@ -2223,6 +2289,29 @@ ${buildQualityPromptRules(qualityContext)}`;
 
     const rawBrandLabel = confirmedBrandName;
     const instagramHashtag = (rawBrandLabel || 'brand').toLowerCase().replace(/\s+/g, '');
+    const firstWeeklyRole = firstText(preset.creatives[0]?.role) || 'campaign_post';
+    const firstWeeklyPostType = isVibeWeeklyPack
+      ? avoidUnsupportedAdvicePostType({
+          postType: inferWeeklyPostType({
+            role: firstWeeklyRole,
+            index: 0,
+            total: preset.creatives.length,
+            memory: campaignMemory,
+          }),
+          role: firstWeeklyRole,
+          memory: campaignMemory,
+          groundedAdvice: qualityContext.groundedAdvice,
+        })
+      : 'campaign_post';
+    const weeklySocialFallback = isVibeWeeklyPack
+      ? buildWeeklyFallbackCopy({
+          postType: firstWeeklyPostType,
+          role: firstWeeklyRole,
+          header: effectiveCampaignTitle,
+          description: effectiveCampaignDescription,
+          cta: qualityContext.currentOffer ? 'Message to book' : 'Book your slot',
+        }, weeklyFallbackContext, 0).caption
+      : '';
 
     // Generate social copy — AI-written when a voice sample or API key is available,
     // hardcoded template as fallback so campaign creation never fails.
@@ -2231,23 +2320,27 @@ ${buildQualityPromptRules(qualityContext)}`;
         id: crypto.randomUUID(),
         platform: 'instagram',
         variant: 'short',
-        text: buildFallbackCaptionForIntent(qualityContext, {
-          role: 'instagram',
-          header_text: effectiveCampaignTitle,
-          description_text: effectiveCampaignDescription,
-          cta_text: qualityContext.currentOffer ? 'Message to book' : 'Book your slot',
-        }) + `\n\n#${instagramHashtag}`,
+        text: `${isVibeWeeklyPack
+          ? weeklySocialFallback
+          : buildFallbackCaptionForIntent(qualityContext, {
+              role: 'instagram',
+              header_text: effectiveCampaignTitle,
+              description_text: effectiveCampaignDescription,
+              cta_text: qualityContext.currentOffer ? 'Message to book' : 'Book your slot',
+            })}\n\n#${instagramHashtag}`,
       },
       {
         id: crypto.randomUUID(),
         platform: 'facebook',
         variant: 'long',
-        text: buildFallbackCaptionForIntent(qualityContext, {
-          role: 'facebook',
-          header_text: effectiveCampaignTitle,
-          description_text: effectiveCampaignDescription,
-          cta_text: qualityContext.currentOffer ? 'Message to book' : 'Book your slot',
-        }),
+        text: isVibeWeeklyPack
+          ? weeklySocialFallback
+          : buildFallbackCaptionForIntent(qualityContext, {
+              role: 'facebook',
+              header_text: effectiveCampaignTitle,
+              description_text: effectiveCampaignDescription,
+              cta_text: qualityContext.currentOffer ? 'Message to book' : 'Book your slot',
+            }),
       },
     ];
 
@@ -2295,18 +2388,24 @@ Return ONLY valid JSON — no markdown, no extra text:
           if (instagramCopy || facebookCopy) {
             const fallbackInstagram = socialCopy[0].text;
             const fallbackFacebook = socialCopy[1].text;
+            const guardedInstagram = fallbackIfGenericOrMissingDetail(instagramCopy, fallbackInstagram, requiredOwnerDetails);
+            const guardedFacebook = fallbackIfGenericOrMissingDetail(facebookCopy, fallbackFacebook, requiredOwnerDetails);
             socialCopy = [
               {
                 id: crypto.randomUUID(),
                 platform: 'instagram',
                 variant: 'short',
-                text: fallbackIfGenericOrMissingDetail(instagramCopy, fallbackInstagram, requiredOwnerDetails),
+                text: isVibeWeeklyPack
+                  ? resolveWeeklyCopyText(guardedInstagram, fallbackInstagram, { groundedAdvice: qualityContext.groundedAdvice }).text
+                  : guardedInstagram,
               },
               {
                 id: crypto.randomUUID(),
                 platform: 'facebook',
                 variant: 'long',
-                text: fallbackIfGenericOrMissingDetail(facebookCopy, fallbackFacebook, requiredOwnerDetails),
+                text: isVibeWeeklyPack
+                  ? resolveWeeklyCopyText(guardedFacebook, fallbackFacebook, { groundedAdvice: qualityContext.groundedAdvice }).text
+                  : guardedFacebook,
               },
             ];
             console.log('[generate-campaign] AI social copy generated');
@@ -2501,7 +2600,6 @@ Return ONLY valid JSON — no markdown, no extra text:
     // -> review/edit/export.
     // Layout selection is complete before any copy request; the model never
     // chooses a template or returns HTML.
-    const isVibeWeeklyPack = Boolean(activeBrandCard && isWeeklyPackPreset(presetId));
     const weeklyPostPlans = preset.creatives.map((template, index) => {
       const rawLayoutType = typeof template.layout_type === 'string' ? template.layout_type : '';
       const resolvedLayoutType = coerceLegacyCampaignLayoutTypeToToggled(rawLayoutType);
@@ -2511,12 +2609,18 @@ Return ONLY valid JSON — no markdown, no extra text:
         ? defaultCardToggledLayoutType(activeBrandCard.preferredLayoutStyle)
         : themedLayoutType;
       const fallbackSpec = parseToggledLayoutType(fallbackLayoutType);
+      const role = firstText(template.role) || `post_${index + 1}`;
       const postType = isVibeWeeklyPack
-        ? inferWeeklyPostType({
-            role: firstText(template.role),
-            index,
-            total: preset.creatives.length,
+        ? avoidUnsupportedAdvicePostType({
+            postType: inferWeeklyPostType({
+              role,
+              index,
+              total: preset.creatives.length,
+              memory: campaignMemory,
+            }),
+            role,
             memory: campaignMemory,
+            groundedAdvice: qualityContext.groundedAdvice,
           })
         : firstText(template.role) || 'campaign_post';
       const layoutId = isVibeWeeklyPack
@@ -2532,7 +2636,7 @@ Return ONLY valid JSON — no markdown, no extra text:
         : fallbackLayoutType;
       return {
         index,
-        role: firstText(template.role) || `post_${index + 1}`,
+        role,
         postType,
         goal: buildWeeklyPostGoal(postType, campaignMemory),
         layoutId,
@@ -2558,7 +2662,7 @@ Return ONLY valid JSON — no markdown, no extra text:
               brand_name: qualityContext.brandName || 'Brand',
               tone_of_voice: campaignToneOfVoice,
               audience: campaignAudience,
-              offer_details: offerDetails || '',
+              offer_details: concreteOfferDetails || '',
               campaign_context: combinedCampaignContext,
               brand_summary: qualityContext.brandSummary,
               key_services: qualityContext.keyServices.join(', '),
@@ -2769,6 +2873,34 @@ Output contract:
         console.log(`[generate-campaign] Industry-applied text - header: "${headerText}", cta: "${ctaText}"`);
       }
 
+      if (isVibeWeeklyPack) {
+        const fallbackCopy = buildWeeklyFallbackCopy({
+          postType: plan.postType,
+          role: plan.role,
+          header: headerText,
+          description: descriptionText,
+          cta: ctaText,
+        }, weeklyFallbackContext, i);
+        const qualityOptions = { groundedAdvice: qualityContext.groundedAdvice };
+        const headerChoice = resolveWeeklyCopyText(headerText, fallbackCopy.header, qualityOptions);
+        const descriptionChoice = resolveWeeklyCopyText(descriptionText, fallbackCopy.description, qualityOptions);
+        const ctaChoice = resolveWeeklyCopyText(ctaText, fallbackCopy.cta, qualityOptions);
+        const useRoleFallback = headerChoice.usedFallback || descriptionChoice.usedFallback || ctaChoice.usedFallback;
+        headerText = useRoleFallback ? fallbackCopy.header : headerChoice.text;
+        descriptionText = useRoleFallback ? fallbackCopy.description : descriptionChoice.text;
+        ctaText = useRoleFallback ? fallbackCopy.cta : ctaChoice.text;
+        if (useRoleFallback) {
+          console.warn('[generate-campaign] Weekly on-image copy failed quality checks; applied role-specific fallback:', {
+            post: i + 1,
+            role: plan.role,
+            postType: plan.postType,
+            headerIssues: headerChoice.reasons,
+            descriptionIssues: descriptionChoice.reasons,
+            ctaIssues: ctaChoice.reasons,
+          });
+        }
+      }
+
       // Resolve brand colors: primary_colour/secondary_colour first, fallback to colours array
       const coloursArray = normalizeColoursArray(brandSettings.colours);
       const brandPrimary =
@@ -2842,7 +2974,16 @@ Output contract:
     const openaiKeyForCaptions = Deno.env.get('OPENAI_API_KEY') || null;
     let captionResults: string[] | null = null;
 
-    const buildFallbackCaption = (d: (typeof creativeDrafts)[number]) => {
+    const buildFallbackCaption = (d: (typeof creativeDrafts)[number], index: number) => {
+      if (isVibeWeeklyPack) {
+        return buildWeeklyFallbackCopy({
+          postType: d.postType,
+          role: d.role,
+          header: d.header_text,
+          description: d.description_text,
+          cta: d.cta_text,
+        }, weeklyFallbackContext, index).caption;
+      }
       const intentFallback = buildFallbackCaptionForIntent(qualityContext, d);
       if (intentFallback.trim()) return intentFallback.trim();
       return (preset.description || campaign.description || '').toString().trim();
@@ -2867,6 +3008,11 @@ Write ONE Instagram caption per creative.
 - Follow the Radar angle, visual direction, and caption direction when present.
 - Include a clear booking/enquiry CTA when useful.
 - Avoid generic filler phrases: "stops the scroll", "ready to make a statement", "dive into", "your best look yet", "quality you can trust".
+- Make every caption meaningfully different; do not repeat or lightly paraphrase another post.
+- Never mention internal planning labels such as "fill quiet slots", "content focus", "preferred content goal", "copy_goal", or "content_type".
+- ${qualityContext.groundedAdvice
+  ? `For prep, aftercare, longevity, removal, infill, or product advice, use only facts stated in this saved guidance: ${qualityContext.groundedAdvice}`
+  : 'No saved prep/aftercare/policy guidance is available, so do not give prep, aftercare, longevity, removal, infill, or product advice.'}
 - Do not invent prices, dates, discounts, availability, testimonials, client names, or awards.
 - Do NOT include markdown fences.
 
@@ -2911,21 +3057,52 @@ Return ONLY a JSON array of strings with length ${creativeDrafts.length}.`.trim(
       }
     }
 
-    // Insert creatives with caption_text populated
+    const fallbackCaptions = creativeDrafts.map((draft, index) => buildFallbackCaption(draft, index));
+    const preliminaryCaptionChoices = creativeDrafts.map((draft, index) => chooseCreativeCaption(
+      captionResults?.[index] ?? '',
+      fallbackCaptions[index],
+      requiredOwnerDetails,
+      qualityContext,
+    ));
+    const resolvedWeeklyCaptions = isVibeWeeklyPack
+      ? resolveDistinctWeeklyCaptions(
+          preliminaryCaptionChoices.map((choice, index) => ({
+            candidate: choice.text,
+            fallback: fallbackCaptions[index],
+          })),
+          { groundedAdvice: qualityContext.groundedAdvice },
+        )
+      : preliminaryCaptionChoices.map((choice) => ({ text: choice.text, usedFallback: false, reasons: [] }));
+
+    if (isVibeWeeklyPack) {
+      const copyProblems = validateWeeklyPackCopy(
+        creativeDrafts.map((draft, index) => ({
+          header: draft.header_text,
+          description: draft.description_text,
+          cta: draft.cta_text,
+          caption: resolvedWeeklyCaptions[index].text,
+        })),
+        { groundedAdvice: qualityContext.groundedAdvice },
+      );
+      if (copyProblems.length > 0) {
+        console.error('[generate-campaign] Weekly copy quality gate blocked the pack:', copyProblems);
+        throw new Error('Weekly copy quality gate failed');
+      }
+    }
+
+    // Insert creatives only after the complete weekly copy set passes validation.
     const captionDebug: Array<{ post: number; source: string; hasOwnerDetail: boolean; preview: string }> = [];
     for (let i = 0; i < creativeDrafts.length; i++) {
       const draft = creativeDrafts[i];
-      const fallbackCaption = buildFallbackCaption(draft);
-      const captionChoice = chooseCreativeCaption(
-        captionResults?.[i] ?? '',
-        fallbackCaption,
-        requiredOwnerDetails,
-        qualityContext,
-      );
-      const caption = captionChoice.text;
+      const captionChoice = preliminaryCaptionChoices[i];
+      const resolvedCaption = resolvedWeeklyCaptions[i];
+      const caption = resolvedCaption.text;
+      const captionSource = resolvedCaption.usedFallback
+        ? `quality_gate_fallback:${resolvedCaption.reasons.join('+')}`
+        : captionChoice.source;
       captionDebug.push({
         post: i + 1,
-        source: captionChoice.source,
+        source: captionSource,
         hasOwnerDetail: requiredOwnerDetails.trim() ? containsSignificantDetail(caption, requiredOwnerDetails) : false,
         preview: caption.slice(0, 140),
       });

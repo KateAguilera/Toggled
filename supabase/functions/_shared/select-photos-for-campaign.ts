@@ -6,6 +6,10 @@
 
 import type { Json } from './image-tag-resolution.ts';
 import { effectiveTagsForImageIndex } from './image-tag-resolution.ts';
+import {
+  isExcludedFromPhotoPoolTags,
+  isUsableWorkPhotoTags as isUsableWorkPhotoTagSet,
+} from './brand-asset-rules.ts';
 
 /** Preferred tag order by campaign_definitions.id */
 export const CAMPAIGN_ID_PREFERRED_TAGS: Record<string, string[]> = {
@@ -18,10 +22,16 @@ export const CAMPAIGN_ID_PREFERRED_TAGS: Record<string, string[]> = {
   halloween: ['nail_art', 'dark', 'bold'],
   black_friday: ['nail_set', 'soft', 'portrait'],
   christmas_glam: ['nail_art', 'bold', 'nail_set'],
+  christmas_gift_voucher_push: ['salon_interior', 'soft', 'nail_set'],
   new_year_reset: ['nail_set', 'minimal', 'hand_lifestyle'],
   business_essentials: ['nail_set', 'salon_interior', 'hand_lifestyle'],
   new_client_welcome: ['portrait', 'salon_interior', 'nail_set'],
   slow_week_filler: ['nail_art', 'bold', 'nail_set'],
+  payday_booking_push: ['nail_set', 'hand_lifestyle', 'soft'],
+  price_increase_announcement: ['salon_interior', 'minimal', 'soft'],
+  client_results_to_bookings: ['nail_art', 'nail_closeup', 'nail_set'],
+  pre_holiday_appointments: ['hand_lifestyle', 'soft', 'nail_set'],
+  autumn_colour_refresh: ['nail_art', 'dark', 'nail_set'],
   spring_refresh: ['soft', 'nail_set', 'hand_lifestyle'],
   portfolio_showcase: ['nail_art', 'nail_closeup', 'bold'],
   referral_word_of_mouth: ['portrait', 'hand_lifestyle', 'nail_set'],
@@ -64,9 +74,39 @@ function tagsForUrl(url: string, urlToTags: Map<string, string[]>): string[] {
   return urlToTags.get(url) ?? ['hand_lifestyle', 'minimal'];
 }
 
-/** True if any image tag matches exclusion markers. */
+/** True if an image is a reference/brand asset rather than content for posts. */
 export function isExcludedFromPhotoPool(tags: string[]): boolean {
-  return tags.some((t) => t === 'logo_or_ad' || t === 'style_reference');
+  return isExcludedFromPhotoPoolTags(tags);
+}
+
+export function isUsableWorkPhotoTags(tags: string[]): boolean {
+  return isUsableWorkPhotoTagSet(tags);
+}
+
+export function filterUsableWorkPhotoAssets(
+  images: string[],
+  imageTags: string[] | null | undefined,
+  imageTagsV2: Json | null | undefined,
+): { images: string[]; legacy: string[]; v2Json: Json } {
+  const filteredImages: string[] = [];
+  const filteredLegacy: string[] = [];
+  const filteredV2Rows: string[][] = [];
+
+  for (let i = 0; i < images.length; i++) {
+    const url = images[i];
+    if (typeof url !== 'string' || !url.trim()) continue;
+    const tags = effectiveTagsForImageIndex(i, imageTags ?? undefined, imageTagsV2 ?? undefined);
+    const legacyTag = Array.isArray(imageTags) && typeof imageTags[i] === 'string'
+      ? imageTags[i]!.trim().toLowerCase()
+      : tags[0] ?? 'nail_set';
+    const effectiveTags = [legacyTag, ...tags].map((tag) => tag.trim().toLowerCase()).filter(Boolean);
+    if (!isUsableWorkPhotoTags(effectiveTags)) continue;
+    filteredImages.push(url.trim());
+    filteredLegacy.push(legacyTag || tags[0] || 'nail_set');
+    filteredV2Rows.push(tags);
+  }
+
+  return { images: filteredImages, legacy: filteredLegacy, v2Json: filteredV2Rows as unknown as Json };
 }
 
 function imageMatchesPreferred(urlTags: string[], preferred: string): boolean {
@@ -76,7 +116,7 @@ function imageMatchesPreferred(urlTags: string[], preferred: string): boolean {
 
 /**
  * Full pool ordering: for each preferred tag (in order), append matching URLs (stable),
- * then append remaining non-excluded URLs. Skips logo_or_ad/style_reference entirely.
+ * then append remaining non-excluded URLs. Skips logos and style/reference examples entirely.
  */
 export function orderPoolByTagPreference(
   pool: string[],
@@ -163,10 +203,10 @@ export function pickImageForSlot(
   if (pool.length === 0) return null;
 
   const ordered = orderPoolByTagPreference(pool, urlToTags, preferredTags);
-  const eligible = ordered.filter((u) => !isExcludedFromPhotoPool(tagsForUrl(u, urlToTags)));
+  const eligible = ordered.filter((u) => isUsableWorkPhotoTags(tagsForUrl(u, urlToTags)));
   const base = eligible.length > 0
     ? eligible
-    : [...new Set(pool)].filter((u) => !isExcludedFromPhotoPool(tagsForUrl(u, urlToTags)));
+    : [...new Set(pool)].filter((u) => isUsableWorkPhotoTags(tagsForUrl(u, urlToTags)));
   if (base.length === 0) return null;
 
   const unusedNotExcluded = base.filter(
@@ -196,7 +236,7 @@ export function selectPhotosForCampaign(
     const url = images[i];
     if (typeof url !== 'string' || !url.trim()) continue;
     const tags = effectiveTagsForImageIndex(i, imageTags ?? undefined, imageTagsV2 ?? undefined);
-    if (isExcludedFromPhotoPool(tags)) continue;
+    if (!isUsableWorkPhotoTags(tags)) continue;
     pairs.push({ url: url.trim(), tags });
   }
 

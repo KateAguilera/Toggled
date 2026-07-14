@@ -39,7 +39,7 @@ export function ExportProgressPanel({
     return () => window.clearTimeout(timer);
   }, [status, visible, onDismiss]);
 
-  if (!mounted) return null;
+  if (!mounted || !visible) return null;
 
   const progressPct =
     total > 0

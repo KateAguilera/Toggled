@@ -87,6 +87,7 @@ import {
   creativeIsToggledCanonical,
   mergeToggledFieldsFromCreative,
   resolveToggledMarkers,
+  syncToggledFieldsFromCreative,
   defaultHeroBadgeLabel,
   type CreativeRowForToggled,
   type ToggledFieldsV1,
@@ -1947,6 +1948,7 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         ? null
         : (backgroundImageUrl ?? creative?.background_image_url ?? null);
       const aiHtmlWithHero =
+        !toggledCanonical &&
         !usePublicRenderer &&
         typeof creative?.ai_html === 'string' &&
         creative.ai_html.trim() !== ''
@@ -1988,12 +1990,16 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         description_color: descriptionColor,
         cta_text_color: ctaTextForSave,
         aspect_ratio: cepPreviewFormat,
-        ...(aiHtmlWithHero !== undefined ? { ai_html: aiHtmlWithHero } : {}),
+        ...(toggledCanonical
+          ? { ai_html: null }
+          : aiHtmlWithHero !== undefined
+            ? { ai_html: aiHtmlWithHero }
+            : {}),
         updated_at: new Date().toISOString(),
       };
 
       if (brandSettings && creativeIsToggledCanonical(creative)) {
-        const mergedToggled = mergeToggledFieldsFromCreative({
+        const mergedToggled = syncToggledFieldsFromCreative({
           ...creative,
           header_text: headerText,
           description_text: descriptionText,
@@ -2040,78 +2046,94 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
         setCtaTextColor(ctaTextForSave);
       }
 
-      // Regenerate AI preview HTML after save (only on explicit save, not auto-save)
+      // Refresh the derived preview cache after save. Canonical Toggled rows are
+      // rendered directly from toggled_fields by React SSR; legacy rows retain
+      // their existing generate-creative-ai compatibility path.
       const regenerateAiPreview = options?.regenerateAiPreview !== false;
       if (regenerateAiPreview && brandSettings && campaign) {
         try {
-          const idForIndexedCreative = creative?.id ?? creativeId;
-          const postIndexForAi =
-            idForIndexedCreative && campaignCreatives.length > 0
-              ? campaignCreatives.findIndex((c) => c.id === idForIndexedCreative)
-              : -1;
-          const aiPostNumber = postIndexForAi >= 0 ? postIndexForAi + 1 : 1;
-          const rowForLayout =
-            (idForIndexedCreative
-              ? campaignCreatives.find((c) => c.id === idForIndexedCreative)
-              : null) ?? creative;
-          const layoutTypeForAi =
-            typeof rowForLayout?.layout_type === 'string'
-              ? rowForLayout.layout_type.trim() || undefined
-              : undefined;
-
-          const data = await callEdgeFunction<{
+          let data: {
             success?: boolean;
             html?: string;
             error?: string;
-          }>('generate-creative-ai', {
-            brandProfile: {
-              name: brandSettings.business_name ?? brandSettings.brand_name,
-              primary_color: brandSettings.primary_colour ?? undefined,
-              secondary_color: brandSettings.secondary_colour ?? undefined,
-              accent_color: brandSettings.primary_colour ?? undefined,
-              font_preference: brandSettings.font_family ?? undefined,
-              brand_vibe:
-                brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
-              tone: brandSettings.tone ?? undefined,
-              logo_url: brandSettings.logo_url ?? undefined,
-              instagram_handle: brandSettings.instagram_handle ?? undefined,
-              ...(typeof brandSettings.preferred_on_image_text_colour === 'string' &&
-              brandSettings.preferred_on_image_text_colour.trim()
-                ? { text_color: brandSettings.preferred_on_image_text_colour.trim() }
-                : {}),
-            },
-            campaignData: {
-              campaign_name: campaign.title,
-              campaign_type: campaign.campaign_type ?? undefined,
-              headline: headerText,
-              subheading: descriptionText,
-              cta_text: ctaText,
-            },
-            postNumber: aiPostNumber,
-            workspaceId: currentWorkspace?.id,
-            layout_type: layoutTypeForAi,
-            creative_direction:
-              typeof campaign?.creative_direction === 'string'
-                ? campaign.creative_direction.trim() || undefined
-                : undefined,
-            campaignPresetId: (campaign as { preset_id?: string | null })?.preset_id ?? undefined,
-            offerDetails: (campaign as { offer_details?: string | null })?.offer_details ?? undefined,
-          });
+          };
 
-          if (data.success && typeof data.html === 'string') {
-            const nextAiHtml = usePublicRenderer
+          if (toggledCanonical) {
+            data = await callEdgeFunction<{ html?: string }>('render-toggled-creative', {
+              creativeId,
+              aspect_ratio: cepPreviewFormat,
+            });
+          } else {
+            const idForIndexedCreative = creative?.id ?? creativeId;
+            const postIndexForAi =
+              idForIndexedCreative && campaignCreatives.length > 0
+                ? campaignCreatives.findIndex((c) => c.id === idForIndexedCreative)
+                : -1;
+            const aiPostNumber = postIndexForAi >= 0 ? postIndexForAi + 1 : 1;
+            const rowForLayout =
+              (idForIndexedCreative
+                ? campaignCreatives.find((c) => c.id === idForIndexedCreative)
+                : null) ?? creative;
+            const layoutTypeForAi =
+              typeof rowForLayout?.layout_type === 'string'
+                ? rowForLayout.layout_type.trim() || undefined
+                : undefined;
+
+            data = await callEdgeFunction<{
+              success?: boolean;
+              html?: string;
+              error?: string;
+            }>('generate-creative-ai', {
+              brandProfile: {
+                name: brandSettings.business_name ?? brandSettings.brand_name,
+                primary_color: brandSettings.primary_colour ?? undefined,
+                secondary_color: brandSettings.secondary_colour ?? undefined,
+                accent_color: brandSettings.primary_colour ?? undefined,
+                font_preference: brandSettings.font_family ?? undefined,
+                brand_vibe:
+                  brandSettings.brand_vibe ?? brandSettings.tone_of_voice ?? undefined,
+                tone: brandSettings.tone ?? undefined,
+                logo_url: brandSettings.logo_url ?? undefined,
+                instagram_handle: brandSettings.instagram_handle ?? undefined,
+                ...(typeof brandSettings.preferred_on_image_text_colour === 'string' &&
+                brandSettings.preferred_on_image_text_colour.trim()
+                  ? { text_color: brandSettings.preferred_on_image_text_colour.trim() }
+                  : {}),
+              },
+              campaignData: {
+                campaign_name: campaign.title,
+                campaign_type: campaign.campaign_type ?? undefined,
+                headline: headerText,
+                subheading: descriptionText,
+                cta_text: ctaText,
+              },
+              postNumber: aiPostNumber,
+              workspaceId: currentWorkspace?.id,
+              layout_type: layoutTypeForAi,
+              creative_direction:
+                typeof campaign?.creative_direction === 'string'
+                  ? campaign.creative_direction.trim() || undefined
+                  : undefined,
+              campaignPresetId: (campaign as { preset_id?: string | null })?.preset_id ?? undefined,
+              offerDetails: (campaign as { offer_details?: string | null })?.offer_details ?? undefined,
+            });
+          }
+
+          if ((toggledCanonical || data.success) && typeof data.html === 'string') {
+            const nextAiHtml = toggledCanonical || usePublicRenderer
               ? data.html
               : applyHeroImageToAiHtml(data.html, heroUrlForAiMerge);
-            await supabase
+            const { error: cacheError } = await supabase
               .from('creatives')
               .update({ ai_html: nextAiHtml })
               .eq('id', creativeId)
               .eq('campaign_id', campaign.id);
+            if (cacheError) throw new Error(`Preview cache update failed: ${cacheError.message}`);
           }
         } catch (err: unknown) {
           const extractedMessage =
             err instanceof Error ? err.message : 'Preview refresh failed';
-          console.warn('[CreativeEditor] generate-creative-ai failed after save:', err);
+          console.warn('[CreativeEditor] preview cache refresh failed after save:', err);
           toast({
             title: "Preview refresh failed",
             description: sanitizeUserFacingMessage(extractedMessage),
@@ -2226,7 +2248,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
     const rowSnapshot = buildToggledRowSnapshot();
     if (!rowSnapshot) return;
 
-    const rebuiltFields = buildToggledFieldsFromCreativeRow(nextLayout, rowSnapshot);
+    const rebuiltFields =
+      syncToggledFieldsFromCreative(
+        {
+          ...creative,
+          ...rowSnapshot,
+        },
+        nextLayout,
+      ) ?? buildToggledFieldsFromCreativeRow(nextLayout, rowSnapshot);
     const slug = formatToggledLayoutType(nextLayout, markers.theme);
     const prevCreative = creative;
 
@@ -4433,14 +4462,14 @@ export default function CreativeEditor({ draft }: { draft?: PublicDraftCreative 
                     return;
                   }
                   if (campaignId) {
-                    navigate(`/workspaces/${wsId}/home`);
+                    navigate(`/workspaces/${wsId}/campaigns/${campaignId}`);
                   } else {
                     navigate(-1);
                   }
                 }}
               >
                 <ArrowLeft className="h-4 w-4 shrink-0" />
-                <span className="truncate">{isDraft ? "Templates" : "recipes"}</span>
+                <span className="truncate">{isDraft ? "Templates" : "Campaign Review"}</span>
               </button>
             </div>
             <div className="cep-topbar-center">

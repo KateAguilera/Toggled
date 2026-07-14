@@ -7,13 +7,15 @@ import {
   errorResponse,
 } from '../_shared/auth-utils.ts';
 import { applyHeroImageToAiHtml } from '../_shared/apply-hero-to-ai-html.ts';
+import { resolveRenderBrandIdentityForWorkspace } from '../_shared/brand-card.ts';
 import {
   creativeRowToAiHtmlStylePrefs,
   creativeUsesInjectedAiHtmlTextColors,
   injectAiHtmlEditorStyles,
 } from '../_shared/inject-ai-html-editor-styles.ts';
 import { applyAiHtmlDataFieldPlainText } from '../_shared/apply-ai-html-plain-text-fields.ts';
-import { renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
+import { generatedThemeToBrandOverrides, renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
+import { parseToggledLayoutType } from '../_shared/toggled-deno-helpers.ts';
 import {
   parseCreativeAspectFormat,
   creativeAspectDimensions,
@@ -30,6 +32,19 @@ function toggledCanonicalCreative(c: {
     return true;
   }
   return /^toggled:/i.test(String(c.layout_type ?? ''));
+}
+
+function layoutFamilyToToggledThemeId(family: string | null | undefined): string | null {
+  const map: Record<string, string> = {
+    'editorial-minimal': 'studio-minimal',
+    'cool-girl': 'downtown-muse',
+    'bold-promo': 'night-luxe',
+    'editorial-luxury': 'editorial-luxury',
+    'studio-minimal': 'studio-minimal',
+    'downtown-muse': 'downtown-muse',
+    'night-luxe': 'night-luxe',
+  };
+  return (family && map[family]) ? map[family]! : null;
 }
 
 /** Binary-safe base64 for large PNGs (chunked to avoid max call stack / arg limits). */
@@ -73,29 +88,54 @@ Deno.serve(async (req) => {
     const creative = await requireCreativeAccess(supabase, creativeId, user.id);
 
     let aiHtml: string | null = typeof creative.ai_html === 'string' ? creative.ai_html : null;
+    const isCanonicalToggled = toggledCanonicalCreative(creative);
+    let renderedFromCanonicalFields = false;
 
-    if (toggledCanonicalCreative(creative)) {
-      const workspaceId = creative.campaign?.workspace_id as string | undefined;
-      if (workspaceId) {
-        const { data: settings } = await supabase
-          .from('brand_settings')
-          .select('instagram_handle, business_name, brand_name')
-          .eq('workspace_id', workspaceId)
-          .maybeSingle();
-        const businessName =
-          (typeof settings?.business_name === 'string' && settings.business_name.trim()
-            ? settings.business_name.trim()
-            : '') ||
-          (typeof settings?.brand_name === 'string' ? settings.brand_name.trim() : '') ||
-          'Brand';
-        const refreshed = renderToggledCreativeDbRow({
-          ...creative,
-          instagram_handle: settings?.instagram_handle ?? null,
-          business_name: businessName,
-        });
-        if (refreshed) {
-          aiHtml = refreshed;
-        }
+    const workspaceId = creative.campaign?.workspace_id as string | undefined;
+    const identity = workspaceId
+      ? await resolveRenderBrandIdentityForWorkspace({
+        supabase,
+        workspaceId,
+        legacyProfileToOverrides: generatedThemeToBrandOverrides,
+      })
+      : null;
+
+    if (identity?.brandCard || (identity && toggledCanonicalCreative(creative))) {
+      const settings = identity.settings;
+      const brandFont = typeof settings?.font_family === 'string' && settings.font_family.trim()
+        ? settings.font_family.trim()
+        : undefined;
+      const brandOverrides = {
+        ...identity.brandOverrides,
+        fontFamily: (identity.brandOverrides.fontFamily as string | undefined) ?? brandFont,
+      };
+      const businessName =
+        (typeof settings?.business_name === 'string' && settings.business_name.trim()
+          ? settings.business_name.trim()
+          : '') ||
+        (typeof settings?.brand_name === 'string' ? settings.brand_name.trim() : '') ||
+        'Brand';
+      const parsedLayout = parseToggledLayoutType(String(creative.layout_type ?? ''));
+      const toggledLayoutId =
+        typeof creative.toggled_layout_id === 'string' && creative.toggled_layout_id.trim()
+          ? creative.toggled_layout_id.trim()
+          : parsedLayout?.layout ?? 'hero';
+      const toggledThemeId =
+        typeof creative.toggled_theme_id === 'string' && creative.toggled_theme_id.trim()
+          ? creative.toggled_theme_id.trim()
+          : parsedLayout?.theme ?? layoutFamilyToToggledThemeId(identity.brandCard?.preferredLayoutStyle) ?? 'studio-minimal';
+      const refreshed = renderToggledCreativeDbRow({
+        ...creative,
+        layout_type: `toggled:${toggledLayoutId}:${toggledThemeId}`,
+        toggled_layout_id: toggledLayoutId,
+        toggled_theme_id: toggledThemeId,
+        instagram_handle: settings?.instagram_handle ?? null,
+        business_name: businessName,
+        brandOverrides,
+      });
+      if (refreshed) {
+        aiHtml = refreshed;
+        renderedFromCanonicalFields = isCanonicalToggled;
       }
     }
 
@@ -103,7 +143,11 @@ Deno.serve(async (req) => {
       throw new Error('Creative has no ai_html to export. Generate the AI preview first.');
     }
 
-    const mergedHero = applyHeroImageToAiHtml(aiHtml, creative.background_image_url);
+    // Toggled exports are regenerated from canonical toggled_fields above.
+    // Legacy HTML still receives column-based image/text compatibility merges.
+    const mergedHero = renderedFromCanonicalFields
+      ? aiHtml
+      : applyHeroImageToAiHtml(aiHtml, creative.background_image_url);
     const withEditorStyles = injectAiHtmlEditorStyles(
       mergedHero,
       creativeRowToAiHtmlStylePrefs(creative),
@@ -117,14 +161,16 @@ Deno.serve(async (req) => {
           creativeUsesInjectedAiHtmlTextColors(creative) && !/\bdata-toggled-ssr\s*=/i.test(mergedHero),
       },
     );
-    const htmlForExport = applyAiHtmlDataFieldPlainText(withEditorStyles, {
-      header_text: creative.header_text,
-      description_text: creative.description_text,
-      cta_text: creative.cta_text,
-      intro_text: creative.intro_text,
-      content_text: creative.content_text,
-      label_text: creative.label_text,
-    });
+    const htmlForExport = renderedFromCanonicalFields
+      ? withEditorStyles
+      : applyAiHtmlDataFieldPlainText(withEditorStyles, {
+          header_text: creative.header_text,
+          description_text: creative.description_text,
+          cta_text: creative.cta_text,
+          intro_text: creative.intro_text,
+          content_text: creative.content_text,
+          label_text: creative.label_text,
+        });
 
     const hctiUserId = Deno.env.get('HCTI_USER_ID') ?? Deno.env.get('HCTI_ID');
     const hctiApiKey = Deno.env.get('HCTI_API_KEY');

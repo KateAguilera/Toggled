@@ -6,39 +6,10 @@ import {
   validateUUID,
   errorResponse,
 } from '../_shared/auth-utils.ts';
-import { renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
+import { resolveRenderBrandIdentityForWorkspace } from '../_shared/brand-card.ts';
+import { generatedThemeToBrandOverrides, renderToggledCreativeDbRow } from '../_dist/toggled-ssr.mjs';
 
 const corsHeaders = getCorsHeaders();
-
-/**
- * Convert a raw style_profile_cache JSON (GeneratedThemeCache) to the
- * BrandOverrides shape that renderToggledCreativeDbRow accepts.
- * Returns null if the cache doesn't look like a valid generated theme.
- */
-function cacheToOverrides(raw: unknown): Record<string, unknown> | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const c = raw as Record<string, unknown>;
-  if (typeof c.accentColor !== 'string' || !c.accentColor.startsWith('#')) return null;
-  return {
-    primaryColor: c.accentColor,
-    fontFamily: typeof c.fontFamily === 'string' ? c.fontFamily : undefined,
-    backgroundColor: c.backgroundColor,
-    textColor: c.textColor,
-    mutedTextColor: c.mutedTextColor,
-    accentColor: c.accentColor,
-    surfaceColor: c.surfaceColor,
-    borderColor: c.borderColor,
-    heroOverlay: c.heroOverlay,
-    promoVariant: c.promoVariant,
-    ctaRadiusClass: c.ctaRadiusClass,
-    radiusCard: c.radiusCard,
-    innerSpacing: c.innerSpacing,
-    headingStyle: c.headingStyle,
-    imageBrightness: c.imageBrightness,
-    imageContrast: c.imageContrast,
-    imageSaturation: c.imageSaturation,
-  };
-}
 
 type PreviewBody = {
   workspaceId?: string;
@@ -66,22 +37,12 @@ Deno.serve(async (req) => {
       validateUUID(creativeId, 'creativeId');
       const creative = await requireCreativeAccess(supabase, creativeId, user.id);
       const wsId = creative.campaign.workspace_id as string;
-      const [settingsResult, assetsResult] = await Promise.all([
-        supabase
-          .from('brand_settings')
-          .select('instagram_handle, business_name, brand_name, primary_colour, secondary_colour, font_family')
-          .eq('workspace_id', wsId)
-          .maybeSingle(),
-        supabase
-          .from('brand_assets')
-          .select('style_profile_cache')
-          .eq('workspace_id', wsId)
-          .maybeSingle(),
-      ]);
-      if (settingsResult.error) {
-        console.warn('[render-toggled-creative] brand_settings:', settingsResult.error.message);
-      }
-      const settings = settingsResult.data;
+      const identity = await resolveRenderBrandIdentityForWorkspace({
+        supabase,
+        workspaceId: wsId,
+        legacyProfileToOverrides: generatedThemeToBrandOverrides,
+      });
+      const settings = identity.settings;
       const businessName =
         (typeof settings?.business_name === 'string' && settings.business_name.trim()
           ? settings.business_name.trim()
@@ -92,22 +53,15 @@ Deno.serve(async (req) => {
         typeof body.aspect_ratio === "string" && body.aspect_ratio.trim()
           ? body.aspect_ratio.trim()
           : null;
-      // Prefer full generated theme cache; fall back to Phase 1 simple overrides.
-      // Always merge fontFamily from brand_settings if the cache was generated before a font was set.
-      const cacheOverrides = cacheToOverrides(assetsResult.data?.style_profile_cache);
       const brandFont = typeof settings?.font_family === 'string' && settings.font_family.trim()
         ? settings.font_family.trim() : undefined;
-      const brandOverrides = cacheOverrides
-        ? { ...cacheOverrides, fontFamily: (cacheOverrides.fontFamily as string | undefined) ?? brandFont }
-        : {
-            primaryColor: typeof settings?.primary_colour === 'string' && settings.primary_colour.trim()
-              ? settings.primary_colour.trim()
-              : undefined,
-            secondaryColor: typeof settings?.secondary_colour === 'string' && settings.secondary_colour.trim()
-              ? settings.secondary_colour.trim()
-              : undefined,
-            fontFamily: brandFont,
-          };
+      const brandOverrides = {
+        ...identity.brandOverrides,
+        fontFamily: (identity.brandOverrides.fontFamily as string | undefined) ?? brandFont,
+      };
+      // Canonical render path: React SSR reads toggled_fields from the DB row.
+      // ai_html is deliberately not an input; callers may persist this result
+      // as a replaceable preview/export cache.
       const html = renderToggledCreativeDbRow({
         ...creative,
         aspect_ratio: aspectOverride ?? (creative as { aspect_ratio?: string | null }).aspect_ratio ?? null,
@@ -156,36 +110,18 @@ Deno.serve(async (req) => {
       });
     }
 
-    const [previewSettingsResult, previewAssetsResult] = await Promise.all([
-      supabase
-        .from('brand_settings')
-        .select('primary_colour, secondary_colour, font_family, instagram_handle, business_name, brand_name')
-        .eq('workspace_id', workspaceId)
-        .maybeSingle(),
-      supabase
-        .from('brand_assets')
-        .select('style_profile_cache')
-        .eq('workspace_id', workspaceId)
-        .maybeSingle(),
-    ]);
-    const previewSettings = previewSettingsResult.data;
-
-    // Prefer full generated theme cache; fall back to Phase 1 simple overrides.
-    // Always merge fontFamily from brand_settings if the cache was generated before a font was set.
-    const previewCacheOverrides = cacheToOverrides(previewAssetsResult.data?.style_profile_cache);
+    const previewIdentity = await resolveRenderBrandIdentityForWorkspace({
+      supabase,
+      workspaceId,
+      legacyProfileToOverrides: generatedThemeToBrandOverrides,
+    });
+    const previewSettings = previewIdentity.settings;
     const previewBrandFont = typeof previewSettings?.font_family === 'string' && previewSettings.font_family.trim()
       ? previewSettings.font_family.trim() : undefined;
-    const previewBrandOverrides = previewCacheOverrides
-      ? { ...previewCacheOverrides, fontFamily: (previewCacheOverrides.fontFamily as string | undefined) ?? previewBrandFont }
-      : {
-          primaryColor: typeof previewSettings?.primary_colour === 'string' && previewSettings.primary_colour.trim()
-            ? previewSettings.primary_colour.trim()
-            : undefined,
-          secondaryColor: typeof previewSettings?.secondary_colour === 'string' && previewSettings.secondary_colour.trim()
-            ? previewSettings.secondary_colour.trim()
-            : undefined,
-          fontFamily: previewBrandFont,
-        };
+    const previewBrandOverrides = {
+      ...previewIdentity.brandOverrides,
+      fontFamily: (previewIdentity.brandOverrides.fontFamily as string | undefined) ?? previewBrandFont,
+    };
     const previewBusinessName = body.business_name
       || previewSettings?.business_name
       || previewSettings?.brand_name

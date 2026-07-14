@@ -1,5 +1,76 @@
 import { cn } from "@/lib/utils";
 import type { TemplateContentProps } from "@/types/theme";
+import { headlineLeadingClass, labelClass } from "./templateTypography";
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+function luminance(hex: string): number | null {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
+  const channel = (value: number) => {
+    const v = value / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+
+function contrastRatio(foreground: string, background: string): number {
+  const fg = luminance(foreground);
+  const bg = luminance(background);
+  if (fg === null || bg === null) return 21;
+  const lighter = Math.max(fg, bg);
+  const darker = Math.min(fg, bg);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+function bestTextColor(background: string): string {
+  return contrastRatio("#0A0A0A", background) >= contrastRatio("#FFFFFF", background) ? "#0A0A0A" : "#FFFFFF";
+}
+
+function readableMutedColor(mutedText: string, background: string, fallbackText: string): string {
+  if (contrastRatio(mutedText, background) >= 3) return mutedText;
+  if (contrastRatio(fallbackText, background) >= 3) return fallbackText;
+  return bestTextColor(background);
+}
+
+function headingClass(theme: TemplateContentProps["theme"]) {
+  const scale = theme.headingScale ?? "large";
+  const weight = theme.headingWeight ?? "medium";
+  const spacing = theme.letterSpacing ?? "tight";
+  const scaleClass = {
+    small: "text-[72px]",
+    medium: "text-[90px]",
+    large: "text-[112px]",
+    oversized: "text-[130px]",
+  }[scale];
+  const weightClass = {
+    light: "font-light",
+    regular: "font-normal",
+    medium: "font-medium",
+    bold: "font-bold",
+    black: "font-black",
+  }[weight];
+  const spacingClass = {
+    tight: "tracking-[-0.02em]",
+    normal: "tracking-normal",
+    wide: "tracking-[0.08em]",
+  }[spacing];
+  const caseClass = {
+    sentence: "",
+    uppercase: "uppercase",
+    lowercase: "lowercase",
+  }[theme.textCase ?? "sentence"];
+
+  return cn(headlineLeadingClass(scale), scaleClass, weightClass, spacingClass, caseClass, theme.tailwindOverrides?.headingClass);
+}
 
 /** Image + quote overlay. No CTA.
  * Canvas: 1080×1350
@@ -8,30 +79,47 @@ import type { TemplateContentProps } from "@/types/theme";
  * Padding: 64px
  */
 export function QuotePost({ theme, image, title, subtitle, eyebrow }: TemplateContentProps) {
-  return (
-    <div className="relative h-full min-h-0 w-full flex-1">
-      {image ? <img data-field="hero" src={image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
-      <div className="pointer-events-none absolute inset-0" style={{ background: theme.quoteOverlay }} />
+  const label = eyebrow?.trim() || subtitle?.trim();
+  const mutedColor = readableMutedColor(theme.mutedText, theme.background, theme.text);
 
-      <div className="relative z-10 flex h-full min-h-0 flex-col justify-center items-center p-[64px]">
-        <div className="flex flex-col items-center justify-center text-center max-w-[78%]">
+  return (
+    <div className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden" style={{ background: theme.background, color: theme.text }}>
+      <div className="flex h-full min-h-0 flex-col gap-[42px] p-[64px]">
+        <div
+          className="relative h-[42%] min-h-0 shrink-0 overflow-hidden border"
+          style={{
+            background: theme.surface,
+            borderColor: theme.border,
+            borderRadius: theme.radiusInner,
+          }}
+        >
+          {image ? <img data-field="hero" src={image} alt="" className="h-full w-full object-cover" /> : null}
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
+          {label ? (
+            <div
+              data-field="eyebrow"
+              className={labelClass(theme, "mb-[22px] text-[24px] font-medium")}
+              style={{ color: mutedColor }}
+            >
+              {label}
+            </div>
+          ) : null}
+
           {title ? (
             <h2
               data-field="headline"
               className={cn(
-                "text-white",
-                theme.headingProps
-                  ? cn("text-[110px] drop-shadow-md", theme.headingProps.leading, theme.headingProps.weight, theme.headingProps.tracking, theme.headingProps.transform)
-                  : cn(
-                      // Studio Minimal: soft, clean 110px
-                      theme.id === "studio-minimal" && "text-[110px] font-light leading-[0.95] drop-shadow-sm",
-                      // Downtown Muse: bold caps 120px
-                      theme.id === "downtown-muse" && "text-[120px] font-black leading-[0.85] tracking-[-0.08em] uppercase drop-shadow-2xl",
-                      // Night Luxe: elegant 110px
-                      theme.id === "night-luxe" && "text-[110px] font-light leading-[0.92] tracking-[-0.04em] drop-shadow-lg",
-                    ),
+                "max-w-[82%] overflow-hidden",
+                headingClass(theme),
               )}
-              style={{ color: theme.quoteForeground }}
+              style={{
+                color: theme.text,
+                display: "-webkit-box",
+                WebkitLineClamp: 4,
+                WebkitBoxOrient: "vertical",
+              }}
             >
               {title.split("\n").map((line, i) => (
                 <span key={i} className="block">
@@ -41,12 +129,11 @@ export function QuotePost({ theme, image, title, subtitle, eyebrow }: TemplateCo
             </h2>
           ) : null}
           
-          {/* Only Night Luxe shows subtitle below quote */}
-          {subtitle && theme.id === "night-luxe" ? (
+          {subtitle && eyebrow ? (
             <div 
               data-field="subheading" 
-              className="uppercase tracking-[0.24em] text-[26px] mt-6" 
-              style={{ color: theme.quoteSubtitleForeground }}
+              className={labelClass(theme, "mt-6 text-[26px]")}
+              style={{ color: mutedColor }}
             >
               {subtitle}
             </div>

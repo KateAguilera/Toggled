@@ -30,6 +30,11 @@ export interface CampaignDefinition {
   ai_prompt: string;
   creative_direction?: string | null;
   creates_label?: string | null;
+  intent_key?: string | null;
+  intent_label?: string | null;
+  best_for?: string | null;
+  planning_questions?: unknown;
+  example_outcome?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -139,30 +144,71 @@ export function formatActiveWindowRangeShort(activeWindow: string | null): strin
   }
 }
 
-export async function fetchCampaignDefinitions(): Promise<CampaignDefinition[]> {
-  const { data, error } = await supabase
-    .from("campaign_definitions")
-    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, creates_label, created_at, updated_at")
-    .order("priority", { ascending: false })
-    .order("title", { ascending: true });
+const CAMPAIGN_DEFINITION_SELECT_EXTENDED =
+  "id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, creates_label, intent_key, intent_label, best_for, planning_questions, example_outcome, created_at, updated_at";
 
-  if (error) {
-    throw new Error(`Failed to fetch campaign definitions: ${error.message}`);
+const CAMPAIGN_DEFINITION_SELECT_WITH_CREATES_LABEL =
+  "id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, creates_label, created_at, updated_at";
+
+const CAMPAIGN_DEFINITION_SELECT_LEGACY =
+  "id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, created_at, updated_at";
+
+function isMissingCampaignDefinitionColumnError(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false;
+  const message = error.message?.toLowerCase() ?? "";
+  return (
+    error.code === "42703" ||
+    message.includes("does not exist") ||
+    message.includes("schema cache")
+  );
+}
+
+function campaignDefinitionSelects(): string[] {
+  return [
+    CAMPAIGN_DEFINITION_SELECT_EXTENDED,
+    CAMPAIGN_DEFINITION_SELECT_WITH_CREATES_LABEL,
+    CAMPAIGN_DEFINITION_SELECT_LEGACY,
+  ];
+}
+
+export async function fetchCampaignDefinitions(): Promise<CampaignDefinition[]> {
+  let lastError: { message?: string; code?: string } | null = null;
+
+  for (const select of campaignDefinitionSelects()) {
+    const { data, error } = await supabase
+      .from("campaign_definitions")
+      .select(select)
+      .order("priority", { ascending: false })
+      .order("title", { ascending: true });
+
+    if (!error) {
+      return (data ?? []).map((row) => normalizeCampaignDefinition(row as CampaignDefinitionRow));
+    }
+
+    lastError = error;
+    if (!isMissingCampaignDefinitionColumnError(error)) break;
   }
 
-  return (data ?? []).map((row) => normalizeCampaignDefinition(row as CampaignDefinitionRow));
+  throw new Error(`Failed to fetch campaign definitions: ${lastError?.message ?? "Unknown error"}`);
 }
 
 export async function fetchCampaignDefinitionBySlug(slug: string): Promise<CampaignDefinition | null> {
-  const { data, error } = await supabase
-    .from("campaign_definitions")
-    .select("id, title, description, category, active_window, priority, creatives, ai_prompt, creative_direction, creates_label, created_at, updated_at")
-    .eq("id", slug)
-    .maybeSingle();
+  let lastError: { message?: string; code?: string } | null = null;
 
-  if (error) {
-    throw new Error(`Failed to fetch campaign definition: ${error.message}`);
+  for (const select of campaignDefinitionSelects()) {
+    const { data, error } = await supabase
+      .from("campaign_definitions")
+      .select(select)
+      .eq("id", slug)
+      .maybeSingle();
+
+    if (!error) {
+      return data ? normalizeCampaignDefinition(data as CampaignDefinitionRow) : null;
+    }
+
+    lastError = error;
+    if (!isMissingCampaignDefinitionColumnError(error)) break;
   }
 
-  return data ? normalizeCampaignDefinition(data as CampaignDefinitionRow) : null;
+  throw new Error(`Failed to fetch campaign definition: ${lastError?.message ?? "Unknown error"}`);
 }

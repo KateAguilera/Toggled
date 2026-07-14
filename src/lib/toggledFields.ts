@@ -8,13 +8,14 @@ import {
   toggledDataFieldTextMap,
   type ToggledCreativeRowLike,
 } from "@/lib/toggledLayoutRegistry";
-import { downtownMuse, nightLuxe, studioMinimal } from "@/themes";
+import { downtownMuse, editorialLuxury, nightLuxe, studioMinimal } from "@/themes";
 import type { Theme } from "@/types/theme";
 
 const TOGGLED_THEME_BY_ID: Record<ToggledThemeId, Theme> = {
   "studio-minimal": studioMinimal,
   "downtown-muse": downtownMuse,
   "night-luxe": nightLuxe,
+  "editorial-luxury": editorialLuxury,
 };
 
 export function defaultHeroBadgeLabel(themeId: ToggledThemeId): string | undefined {
@@ -37,6 +38,7 @@ export const toggledFieldsV1Schema = z.object({
   eyebrow: z.string().optional(),
   cta: z.string().optional(),
   meta: z.string().optional(),
+  visualRecipeId: z.string().optional(),
   image: z.string().nullable().optional(),
   images: z.array(z.string()).optional(),
   logoUrl: z.string().nullable().optional(),
@@ -46,6 +48,21 @@ export const toggledFieldsV1Schema = z.object({
   showCta: z.boolean().optional(),
   showLogo: z.boolean().optional(),
   showInstagramHandle: z.boolean().optional(),
+  layoutSpec: z.unknown().optional(),
+  layoutLibraryEntryId: z.string().optional(),
+  layoutLibraryRole: z.enum([
+    "announcement",
+    "promo_availability",
+    "image_led_post",
+    "educational_tip",
+    "testimonial_proof",
+    "type_led_statement",
+  ]).optional(),
+  layoutSpecSource: z.literal("brand_layout_library").optional(),
+  layoutLibraryMatchType: z.enum(["exact", "fallback", "none"]).optional(),
+  generation: z.record(z.unknown()).optional(),
+  vibePackId: z.string().optional(),
+  postType: z.string().optional(),
 });
 
 export type ToggledFieldsV1 = z.infer<typeof toggledFieldsV1Schema>;
@@ -189,6 +206,25 @@ export function buildToggledFieldsFromCreativeRow(layout: ToggledLayoutId, row: 
         logoUrl: row.brand_logo_url ?? null,
         instagramHandle: row.show_instagram_handle === false ? undefined : normalizeHandle(row.instagram_handle),
       };
+    case "photo":
+    case "slots":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+      return {
+        ...baseVisibility,
+        eyebrow: m.eyebrow ?? "",
+        title: m.headline ?? "",
+        subtitle: m.subheading ?? "",
+        cta: m.cta ?? "",
+        image: bg || a,
+        images: [a || bg, b || a || bg, bg || a].filter(Boolean),
+        logoUrl: row.brand_logo_url ?? null,
+        instagramHandle: row.show_instagram_handle === false ? undefined : normalizeHandle(row.instagram_handle),
+      };
     default:
       return { ...baseVisibility, title: m.headline ?? "", subtitle: m.subheading ?? "", image: bg };
   }
@@ -202,7 +238,25 @@ function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
   return out;
 }
 
-/** Merge persisted JSON with column-derived defaults (persisted wins). */
+function normalizeComparableText(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().toLowerCase() : "";
+}
+
+function removeDescriptionEyebrowFallback(fields: ToggledFieldsV1, row: CreativeRowForToggled): ToggledFieldsV1 {
+  const eyebrow = normalizeComparableText(fields.eyebrow);
+  if (!eyebrow) return fields;
+
+  const description = normalizeComparableText(row.description_text);
+  const content = normalizeComparableText(row.content_text);
+  if (eyebrow !== description && eyebrow !== content) return fields;
+
+  return { ...fields, eyebrow: "" };
+}
+
+/**
+ * Resolve canonical Toggled render data. Persisted toggled_fields wins; legacy
+ * creative columns only fill gaps for older rows that have not been backfilled.
+ */
 export function mergeToggledFieldsFromCreative(row: CreativeRowForToggled): ToggledFieldsV1 | null {
   const markers = resolveToggledMarkers(row);
   if (!markers) return null;
@@ -210,7 +264,45 @@ export function mergeToggledFieldsFromCreative(row: CreativeRowForToggled): Togg
   const parsed = toggledFieldsV1Schema.partial().safeParse(row.toggled_fields);
   if (!parsed.success) return withHeroBadgeDefault(base, markers);
   const merged = { ...base, ...stripUndefined(parsed.data as Record<string, unknown>) } as ToggledFieldsV1;
-  return withHeroBadgeDefault(merged, markers);
+  return withHeroBadgeDefault(removeDescriptionEyebrowFallback(merged, row), markers);
+}
+
+function preservedToggledFieldMetadata(raw: unknown): Partial<ToggledFieldsV1> {
+  const parsed = toggledFieldsV1Schema.partial().safeParse(raw);
+  if (!parsed.success) return {};
+  const data = stripUndefined(parsed.data as Record<string, unknown>);
+  return stripUndefined({
+    visualRecipeId: data.visualRecipeId,
+    layoutSpec: data.layoutSpec,
+    layoutLibraryEntryId: data.layoutLibraryEntryId,
+    layoutLibraryRole: data.layoutLibraryRole,
+    layoutSpecSource: data.layoutSpecSource,
+    layoutLibraryMatchType: data.layoutLibraryMatchType,
+    generation: data.generation,
+    vibePackId: data.vibePackId,
+    postType: data.postType,
+  }) as Partial<ToggledFieldsV1>;
+}
+
+/**
+ * Compatibility bridge for editors that still expose legacy creative columns.
+ * Rebuild canonical toggled_fields from those edits while preserving generation
+ * metadata. New renderers should read the returned fields, not the legacy columns.
+ */
+export function syncToggledFieldsFromCreative(
+  row: CreativeRowForToggled,
+  layoutOverride?: ToggledLayoutId,
+): ToggledFieldsV1 | null {
+  const markers = resolveToggledMarkers(row);
+  if (!markers) return null;
+  const layout = layoutOverride ?? markers.layout;
+  const base = buildToggledFieldsFromCreativeRow(layout, row);
+  const preserved = preservedToggledFieldMetadata(row.toggled_fields);
+  const merged = { ...preserved, ...base } as ToggledFieldsV1;
+  return withHeroBadgeDefault(removeDescriptionEyebrowFallback(merged, row), {
+    layout,
+    theme: markers.theme,
+  });
 }
 
 function withHeroBadgeDefault(
@@ -265,7 +357,7 @@ export function toggledCampaignSlotsToFields(
       };
     case "type":
       return {
-        eyebrow: slots.eyebrow || slots.subheading,
+        eyebrow: slots.eyebrow,
         title: slots.headline,
         subtitle: slots.caption || slots.subheading,
         image: hero,
@@ -316,6 +408,29 @@ export function toggledCampaignSlotsToFields(
         instagramHandle: ig,
         showHeader: true,
         showDescription: true,
+        showLogo: true,
+        showInstagramHandle: Boolean(ig),
+      };
+    case "photo":
+    case "slots":
+    case "treatment":
+    case "proof":
+    case "checklist":
+    case "voucher":
+    case "notice":
+    case "menu":
+      return {
+        eyebrow: slots.eyebrow,
+        title: slots.headline,
+        subtitle: slots.body || slots.subheading || slots.caption,
+        cta: slots.cta,
+        image: hero,
+        images: [imgA || hero, imgB || imgA || hero, hero].filter(Boolean),
+        logoUrl: extras.logoUrl ?? null,
+        instagramHandle: ig,
+        showHeader: true,
+        showDescription: true,
+        showCta: true,
         showLogo: true,
         showInstagramHandle: Boolean(ig),
       };

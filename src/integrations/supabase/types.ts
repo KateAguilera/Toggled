@@ -16,6 +16,10 @@ export type Database = {
     Tables: {
       brand_assets: {
         Row: {
+          brand_card: Json | null
+          brand_card_confirmed_at: string | null
+          brand_card_derived_at: string | null
+          brand_card_source: string | null
           colours: string[] | null
           created_at: string
           fonts: string[] | null
@@ -31,6 +35,10 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          brand_card?: Json | null
+          brand_card_confirmed_at?: string | null
+          brand_card_derived_at?: string | null
+          brand_card_source?: string | null
           colours?: string[] | null
           created_at?: string
           fonts?: string[] | null
@@ -46,6 +54,10 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          brand_card?: Json | null
+          brand_card_confirmed_at?: string | null
+          brand_card_derived_at?: string | null
+          brand_card_source?: string | null
           colours?: string[] | null
           created_at?: string
           fonts?: string[] | null
@@ -65,6 +77,41 @@ export type Database = {
             foreignKeyName: "brand_assets_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      brand_card_backfill_audit: {
+        Row: {
+          brand_card: Json | null
+          created_at: string
+          fallback_reasons: Json
+          id: string
+          status: string
+          workspace_id: string
+        }
+        Insert: {
+          brand_card?: Json | null
+          created_at?: string
+          fallback_reasons?: Json
+          id?: string
+          status: string
+          workspace_id: string
+        }
+        Update: {
+          brand_card?: Json | null
+          created_at?: string
+          fallback_reasons?: Json
+          id?: string
+          status?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "brand_card_backfill_audit_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
@@ -138,25 +185,38 @@ export type Database = {
           brand_vibe: string | null
           business_name: string | null
           brand_values: Json | null
+          booking_lead_time: string | null
+          booking_link: string | null
+          booking_preferences: Json
+          campaign_defaults: Json
           colors: string[] | null
           colours: Json | null
           content_examples: string[] | null
           created_at: string | null
+          current_offer: string | null
           domain: string | null
           example_images: string[] | null
           font_family: string | null
           fonts: string[] | null
+          harmonize_images_enabled: boolean
           id: string
           image_style: string | null
           industry: string | null
           instagram_handle: string | null
+          key_services: string[] | null
           keywords: string[] | null
           layout_family: string | null
           location: string | null
           logo_url: string | null
+          memory_updated_at: string | null
+          most_profitable_service: string | null
           primary_colour: string | null
+          preferred_content_goal: string | null
           preferred_on_image_text_colour: string | null
+          proof_points: Json
+          quiet_periods: string | null
           secondary_colour: string | null
+          service_menu: Json
           summary: string | null
           tagline: string | null
           tone: string | null
@@ -173,25 +233,38 @@ export type Database = {
           brand_vibe?: string | null
           business_name?: string | null
           brand_values?: Json | null
+          booking_lead_time?: string | null
+          booking_link?: string | null
+          booking_preferences?: Json
+          campaign_defaults?: Json
           colors?: string[] | null
           colours?: Json | null
           content_examples?: string[] | null
           created_at?: string | null
+          current_offer?: string | null
           domain?: string | null
           example_images?: string[] | null
           font_family?: string | null
           fonts?: string[] | null
+          harmonize_images_enabled?: boolean
           id?: string
           image_style?: string | null
           industry?: string | null
           instagram_handle?: string | null
+          key_services?: string[] | null
           keywords?: string[] | null
           layout_family?: string | null
           location?: string | null
           logo_url?: string | null
+          memory_updated_at?: string | null
+          most_profitable_service?: string | null
           primary_colour?: string | null
+          preferred_content_goal?: string | null
           preferred_on_image_text_colour?: string | null
+          proof_points?: Json
+          quiet_periods?: string | null
           secondary_colour?: string | null
+          service_menu?: Json
           summary?: string | null
           tagline?: string | null
           tone?: string | null
@@ -208,25 +281,38 @@ export type Database = {
           brand_vibe?: string | null
           business_name?: string | null
           brand_values?: Json | null
+          booking_lead_time?: string | null
+          booking_link?: string | null
+          booking_preferences?: Json
+          campaign_defaults?: Json
           colors?: string[] | null
           colours?: Json | null
           content_examples?: string[] | null
           created_at?: string | null
+          current_offer?: string | null
           domain?: string | null
           example_images?: string[] | null
           font_family?: string | null
           fonts?: string[] | null
+          harmonize_images_enabled?: boolean
           id?: string
           image_style?: string | null
           industry?: string | null
           instagram_handle?: string | null
+          key_services?: string[] | null
           keywords?: string[] | null
           layout_family?: string | null
           location?: string | null
           logo_url?: string | null
+          memory_updated_at?: string | null
+          most_profitable_service?: string | null
           primary_colour?: string | null
+          preferred_content_goal?: string | null
           preferred_on_image_text_colour?: string | null
+          proof_points?: Json
+          quiet_periods?: string | null
           secondary_colour?: string | null
+          service_menu?: Json
           summary?: string | null
           tagline?: string | null
           tone?: string | null
@@ -328,6 +414,66 @@ export type Database = {
         }
         Relationships: []
       }
+      campaign_concepts: {
+        Row: {
+          beauty_segments: string[] | null
+          caption_direction: string | null
+          concept_angle: string | null
+          created_at: string
+          default_intent_key: string | null
+          ends_at: string | null
+          id: string
+          priority: number
+          source_type: string
+          starts_at: string | null
+          status: string
+          suggested_preset_id: string | null
+          title: string
+          trend_summary: string | null
+          updated_at: string
+          visual_direction: string | null
+          why_now: string | null
+        }
+        Insert: {
+          beauty_segments?: string[] | null
+          caption_direction?: string | null
+          concept_angle?: string | null
+          created_at?: string
+          default_intent_key?: string | null
+          ends_at?: string | null
+          id?: string
+          priority?: number
+          source_type: string
+          starts_at?: string | null
+          status?: string
+          suggested_preset_id?: string | null
+          title: string
+          trend_summary?: string | null
+          updated_at?: string
+          visual_direction?: string | null
+          why_now?: string | null
+        }
+        Update: {
+          beauty_segments?: string[] | null
+          caption_direction?: string | null
+          concept_angle?: string | null
+          created_at?: string
+          default_intent_key?: string | null
+          ends_at?: string | null
+          id?: string
+          priority?: number
+          source_type?: string
+          starts_at?: string | null
+          status?: string
+          suggested_preset_id?: string | null
+          title?: string
+          trend_summary?: string | null
+          updated_at?: string
+          visual_direction?: string | null
+          why_now?: string | null
+        }
+        Relationships: []
+      }
       campaign_definitions: {
         Row: {
           active_window: unknown
@@ -336,8 +482,14 @@ export type Database = {
           created_at: string
           creatives: Json
           creative_direction: string | null
+          best_for: string | null
+          creates_label: string | null
           description: string
+          example_outcome: string | null
           id: string
+          intent_key: string | null
+          intent_label: string | null
+          planning_questions: Json | null
           priority: number
           title: string
           updated_at: string
@@ -349,8 +501,14 @@ export type Database = {
           created_at?: string
           creatives: Json
           creative_direction?: string | null
+          best_for?: string | null
+          creates_label?: string | null
           description: string
+          example_outcome?: string | null
           id: string
+          intent_key?: string | null
+          intent_label?: string | null
+          planning_questions?: Json | null
           priority?: number
           title: string
           updated_at?: string
@@ -362,8 +520,14 @@ export type Database = {
           created_at?: string
           creatives?: Json
           creative_direction?: string | null
+          best_for?: string | null
+          creates_label?: string | null
           description?: string
+          example_outcome?: string | null
           id?: string
+          intent_key?: string | null
+          intent_label?: string | null
+          planning_questions?: Json | null
           priority?: number
           title?: string
           updated_at?: string
@@ -372,51 +536,67 @@ export type Database = {
       }
       campaigns: {
         Row: {
+          campaign_angle: string | null
           campaign_type: string | null
           created_at: string | null
           creative_direction: string | null
           description: string | null
           id: string
           industry: string | null
+          opportunity_id: string | null
           preset_id: string | null
           prompt: string
           social_copy: Json | null
           templates_version: string | null
           title: string
+          trend_context: string | null
           updated_at: string | null
           workspace_id: string
         }
         Insert: {
+          campaign_angle?: string | null
           campaign_type?: string | null
           created_at?: string | null
           creative_direction?: string | null
           description?: string | null
           id?: string
           industry?: string | null
+          opportunity_id?: string | null
           preset_id?: string | null
           prompt: string
           social_copy?: Json | null
           templates_version?: string | null
           title: string
+          trend_context?: string | null
           updated_at?: string | null
           workspace_id: string
         }
         Update: {
+          campaign_angle?: string | null
           campaign_type?: string | null
           created_at?: string | null
           creative_direction?: string | null
           description?: string | null
           id?: string
           industry?: string | null
+          opportunity_id?: string | null
           preset_id?: string | null
           prompt?: string
           social_copy?: Json | null
           templates_version?: string | null
           title?: string
+          trend_context?: string | null
           updated_at?: string | null
           workspace_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "campaigns_opportunity_id_fkey"
+            columns: ["opportunity_id"]
+            isOneToOne: false
+            referencedRelation: "workspace_campaign_opportunities"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "campaigns_workspace_id_fkey"
             columns: ["workspace_id"]
@@ -530,6 +710,7 @@ export type Database = {
           background_variants: Json | null
           brand_logo_url: string | null
           campaign_id: string
+          caption_edited_at: string | null
           caption_text: string | null
           content_text: string | null
           created_at: string | null
@@ -561,7 +742,9 @@ export type Database = {
           toggled_theme_id: string | null
           option_a_label: string | null
           option_b_label: string | null
+          posted_at: string | null
           result_image_url: string | null
+          review_status: string
           show_cta: boolean | null
           show_description: boolean | null
           show_header: boolean | null
@@ -588,6 +771,7 @@ export type Database = {
           background_variants?: Json | null
           brand_logo_url?: string | null
           campaign_id: string
+          caption_edited_at?: string | null
           caption_text?: string | null
           content_text?: string | null
           created_at?: string | null
@@ -619,7 +803,9 @@ export type Database = {
           toggled_theme_id?: string | null
           option_a_label?: string | null
           option_b_label?: string | null
+          posted_at?: string | null
           result_image_url?: string | null
+          review_status?: string
           show_cta?: boolean | null
           show_description?: boolean | null
           show_header?: boolean | null
@@ -646,6 +832,7 @@ export type Database = {
           background_variants?: Json | null
           brand_logo_url?: string | null
           campaign_id?: string
+          caption_edited_at?: string | null
           caption_text?: string | null
           content_text?: string | null
           created_at?: string | null
@@ -677,7 +864,9 @@ export type Database = {
           toggled_theme_id?: string | null
           option_a_label?: string | null
           option_b_label?: string | null
+          posted_at?: string | null
           result_image_url?: string | null
+          review_status?: string
           show_cta?: boolean | null
           show_description?: boolean | null
           show_header?: boolean | null
@@ -1195,6 +1384,24 @@ export type Database = {
         }
         Relationships: []
       }
+      runtime_config: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       user_subscriptions: {
         Row: {
           account_status: string
@@ -1308,6 +1515,91 @@ export type Database = {
           preview_image_url?: string | null
         }
         Relationships: []
+      }
+      workspace_campaign_opportunities: {
+        Row: {
+          caption_direction: string | null
+          concept_angle: string | null
+          concept_id: string | null
+          created_at: string
+          generated_campaign_id: string | null
+          id: string
+          recommended_reason: string | null
+          refreshed_at: string | null
+          relevance_score: number
+          source_type: string
+          status: string
+          suggested_preset_id: string | null
+          target_intent_key: string | null
+          title: string
+          updated_at: string
+          visual_direction: string | null
+          why_this_fits: string | null
+          workspace_id: string
+        }
+        Insert: {
+          caption_direction?: string | null
+          concept_angle?: string | null
+          concept_id?: string | null
+          created_at?: string
+          generated_campaign_id?: string | null
+          id?: string
+          recommended_reason?: string | null
+          refreshed_at?: string | null
+          relevance_score?: number
+          source_type: string
+          status?: string
+          suggested_preset_id?: string | null
+          target_intent_key?: string | null
+          title: string
+          updated_at?: string
+          visual_direction?: string | null
+          why_this_fits?: string | null
+          workspace_id: string
+        }
+        Update: {
+          caption_direction?: string | null
+          concept_angle?: string | null
+          concept_id?: string | null
+          created_at?: string
+          generated_campaign_id?: string | null
+          id?: string
+          recommended_reason?: string | null
+          refreshed_at?: string | null
+          relevance_score?: number
+          source_type?: string
+          status?: string
+          suggested_preset_id?: string | null
+          target_intent_key?: string | null
+          title?: string
+          updated_at?: string
+          visual_direction?: string | null
+          why_this_fits?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_campaign_opportunities_concept_id_fkey"
+            columns: ["concept_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_concepts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_campaign_opportunities_generated_campaign_id_fkey"
+            columns: ["generated_campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_campaign_opportunities_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       workspaces: {
         Row: {

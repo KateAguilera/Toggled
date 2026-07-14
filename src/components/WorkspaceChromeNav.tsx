@@ -23,6 +23,7 @@ export function WorkspaceChromeNav() {
   const pathMatch = (sub: string) => location.pathname.includes(sub);
 
   const isWorkspaceHome = location.pathname.includes(`${basePath}/home`);
+  const isCampaigns = location.pathname === `${basePath}/campaigns`;
   const isBrandDna = pathMatch("/brand-dna");
 
   const toggleTheme = () => {
@@ -62,8 +63,11 @@ export function WorkspaceChromeNav() {
           <ToggledWordmark size="sm" className="ch-nav-logo" />
         </div>
         <div className="ch-nav-links">
-          <Link className={`ch-nav-link ${isWorkspaceHome ? "ch-active" : ""}`} to={`${basePath}/home`} data-tour="nav-recipes">
-            recipes
+          <Link className={`ch-nav-link ${isWorkspaceHome ? "ch-active" : ""}`} to={`${basePath}/home`} data-tour="nav-home">
+            home
+          </Link>
+          <Link className={`ch-nav-link ${isCampaigns ? "ch-active" : ""}`} to={`${basePath}/campaigns`}>
+            campaigns
           </Link>
           <Link className={`ch-nav-link ${isBrandDna ? "ch-active" : ""}`} to={`${basePath}/brand-dna`} data-tour="nav-brand">
             brand

@@ -315,6 +315,16 @@
     filter: var(--toggled-img-filter, none);
   }
 
+  .toggled-template-canvas[data-text-case="uppercase"] [data-field="headline"],
+  .toggled-template-canvas[data-text-case="uppercase"] [data-field="moodboardTitle"] {
+    text-transform: uppercase;
+  }
+
+  .toggled-template-canvas[data-text-case="lowercase"] [data-field="headline"],
+  .toggled-template-canvas[data-text-case="lowercase"] [data-field="moodboardTitle"] {
+    text-transform: lowercase;
+  }
+
   .first-run-tour-target {
     position: relative;
     z-index: 70 !important;

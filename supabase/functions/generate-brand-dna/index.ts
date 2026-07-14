@@ -4,6 +4,8 @@ import { getCorsHeaders, handleCorsPreFlight } from '../_shared/cors-headers.ts'
 import { validateUUID, AuthError, validateExternalUrl } from '../_shared/auth-utils.ts';
 import { callAnthropic } from '../_shared/anthropic-utils.ts';
 import { pickLogo } from '../_shared/logo-detection.ts';
+import { extractBrandPaletteFromImageUrls } from '../_shared/palette-extractor.ts';
+import { classifyFontIdsFromReferenceImages } from '../_shared/font-classifier.ts';
 
 const corsHeaders = getCorsHeaders();
 
@@ -25,6 +27,37 @@ interface ScrapedData {
   fonts: string[];
   instagramHandle: string | null;
 }
+
+type WebsitePhase1BrandCardTokens = {
+  source: 'website_assets';
+  sourceReferenceUrls: string[];
+  palette?: {
+    background: string;
+    surface: string;
+    ink: string;
+    accent: string;
+    neutrals: string[];
+    confidence: 'high' | 'medium' | 'low';
+    reason: string;
+  };
+  typography?: {
+    headingFontId: string;
+    labelFontId: string;
+    bodyFontId: string;
+    headingConfidence: number;
+    labelConfidence: number;
+    bodyConfidence: number;
+    fallbackUsed: boolean;
+    reconciliationReasons?: Record<string, string>;
+  };
+  diagnostics: {
+    logoAssetCount: number;
+    paletteStatus: 'ok' | 'failed' | 'missing';
+    fontStatus: 'ok' | 'failed' | 'missing';
+    paletteReason?: string;
+    fontReason?: string;
+  };
+};
 
 // Helper function to convert RGB to hex
 function rgbToHex(rgb: string): string {
@@ -623,6 +656,73 @@ async function uploadImageToStorage(supabase: any, imageUrl: string, workspace_i
   }
 }
 
+async function buildWebsitePhase1BrandCardTokens(params: {
+  apiKey: string;
+  logoUrls: string[];
+}): Promise<WebsitePhase1BrandCardTokens | null> {
+  const logoUrls = params.logoUrls
+    .filter((url): url is string => typeof url === 'string' && url.trim().length > 0)
+    .slice(0, MAX_LOGO_UPLOADS);
+  if (logoUrls.length === 0) return null;
+
+  const diagnostics: WebsitePhase1BrandCardTokens['diagnostics'] = {
+    logoAssetCount: logoUrls.length,
+    paletteStatus: 'missing',
+    fontStatus: 'missing',
+  };
+  const tokens: WebsitePhase1BrandCardTokens = {
+    source: 'website_assets',
+    sourceReferenceUrls: logoUrls,
+    diagnostics,
+  };
+
+  try {
+    const palette = await extractBrandPaletteFromImageUrls(logoUrls);
+    tokens.palette = {
+      background: palette.background,
+      surface: palette.surface,
+      ink: palette.ink,
+      accent: palette.accent,
+      neutrals: palette.neutrals,
+      confidence: palette.diagnostics.accentConfidence,
+      reason: `website_logo:${palette.diagnostics.accentReason};${palette.diagnostics.backgroundLightnessReason}`,
+    };
+    diagnostics.paletteStatus = 'ok';
+    diagnostics.paletteReason = tokens.palette.reason;
+  } catch (error) {
+    diagnostics.paletteStatus = 'failed';
+    diagnostics.paletteReason = error instanceof Error ? error.message : 'palette_extraction_failed';
+    console.warn('[generate-brand-dna] website palette extraction failed:', diagnostics.paletteReason);
+  }
+
+  try {
+    const typography = await classifyFontIdsFromReferenceImages({
+      imageUrls: logoUrls,
+      apiKey: params.apiKey,
+    });
+    tokens.typography = {
+      headingFontId: typography.headingFontId,
+      labelFontId: typography.labelFontId,
+      bodyFontId: typography.bodyFontId,
+      headingConfidence: typography.headingConfidence,
+      labelConfidence: typography.labelConfidence,
+      bodyConfidence: typography.bodyConfidence,
+      fallbackUsed: typography.fallbackUsed,
+      reconciliationReasons: typography.reconciliationReasons,
+    };
+    diagnostics.fontStatus = typography.fallbackUsed ? 'failed' : 'ok';
+    diagnostics.fontReason = typography.fallbackUsed
+      ? `fallback:${typography.repairedFields.join(',') || 'unknown'}`
+      : typography.reconciliationReasons?.headingFontId || 'classified';
+  } catch (error) {
+    diagnostics.fontStatus = 'failed';
+    diagnostics.fontReason = error instanceof Error ? error.message : 'font_classification_failed';
+    console.warn('[generate-brand-dna] website font classification failed:', diagnostics.fontReason);
+  }
+
+  return tokens;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return handleCorsPreFlight();
@@ -756,6 +856,7 @@ Deno.serve(async (req) => {
     let uploadedImageUrls: string[] = [];
     let uploadedImageTags: string[] = [];
     let uploadedImageTagsV2: string[][] = [];
+    let phase1BrandCardTokens: WebsitePhase1BrandCardTokens | null = null;
 
     // Scrape website if URL provided
     if (website_url) {
@@ -808,6 +909,10 @@ Deno.serve(async (req) => {
         }
 
         console.log('Assets uploaded:', { logoCount: uploadedLogoUrls.length, imageCount: uploadedImageUrls.length });
+        phase1BrandCardTokens = await buildWebsitePhase1BrandCardTokens({
+          apiKey: openaiApiKey,
+          logoUrls: uploadedLogoUrls,
+        });
       } catch (scrapeError) {
         console.error('Error scraping website:', scrapeError);
         // Continue with AI analysis even if scraping fails
@@ -1038,6 +1143,14 @@ Based on this, return the JSON object with exactly the fields specified. Infer w
         logo_url: uploadedLogoUrls[0] || null,
         logo_urls: uploadedLogoUrls,
         images: uploadedImageUrls,
+        phase1_brand_card_tokens: phase1BrandCardTokens,
+        website_extraction_diagnostics: phase1BrandCardTokens?.diagnostics ?? {
+          logoAssetCount: uploadedLogoUrls.length,
+          paletteStatus: uploadedLogoUrls.length > 0 ? 'missing' : 'missing',
+          fontStatus: uploadedLogoUrls.length > 0 ? 'missing' : 'missing',
+          paletteReason: uploadedLogoUrls.length > 0 ? 'not_run' : 'no_logo_assets',
+          fontReason: uploadedLogoUrls.length > 0 ? 'not_run' : 'no_logo_assets',
+        },
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

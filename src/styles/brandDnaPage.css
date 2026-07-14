@@ -700,13 +700,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   flex-shrink: 0;
   margin-bottom: 4px;
 }
 
-.brand-dna-page .bdp-images-tab .bdp-img-grid {
-  flex: 1;
-  min-height: 200px;
+.brand-dna-page .bdp-source-section,
+.brand-dna-page .bdp-brand-card-preview {
+  background: var(--card-2);
+  border: 1.5px solid var(--border-light);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow:
+    0 2px 8px rgba(90, 92, 102, 0.05),
+    0 1px 2px rgba(90, 92, 102, 0.035);
+}
+
+.brand-dna-page .bdp-source-helper {
+  margin-top: 4px;
+  max-width: 620px;
+  color: var(--text-3);
+  font-size: 10.5px;
+  font-weight: 300;
+  line-height: 1.45;
 }
 
 .brand-dna-page .bdp-img-card-title {
@@ -719,6 +735,99 @@
   font-size: 11px;
   color: var(--text-3);
   font-weight: 300;
+  white-space: nowrap;
+}
+
+.brand-dna-page .bdp-brand-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.brand-dna-page .bdp-brand-card-action-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.22);
+  padding: 10px;
+}
+
+.brand-dna-page .bdp-brand-card-action-copy {
+  margin: 0;
+  max-width: 620px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.brand-dna-page .bdp-brand-card-metric {
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--border-light);
+  background: rgba(255, 255, 255, 0.26);
+  padding: 10px;
+}
+
+.brand-dna-page .bdp-brand-card-label {
+  color: var(--text-3);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.brand-dna-page .bdp-brand-card-value {
+  margin-top: 5px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.brand-dna-page .bdp-brand-update-callout {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid color-mix(in srgb, var(--lime) 45%, var(--border-light));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lime) 10%, var(--card-2));
+  padding: 12px;
+}
+
+.brand-dna-page .bdp-brand-update-callout.compact {
+  margin-top: 12px;
+}
+
+.brand-dna-page .bdp-brand-update-title {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.brand-dna-page .bdp-brand-update-copy {
+  margin-top: 3px;
+  max-width: 560px;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .brand-dna-page .bdp-brand-update-callout,
+  .brand-dna-page .bdp-brand-card-action-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
 }
 
 .brand-dna-page .bdp-upsell-strip {
@@ -786,6 +895,7 @@
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   grid-auto-rows: auto;
   gap: 10px;
+  margin-top: 12px;
   padding: 0;
   align-content: start;
   min-height: 0;
@@ -828,6 +938,37 @@
 .brand-dna-page .bdp-img-tile.sq {
   aspect-ratio: 1;
   min-height: 120px;
+}
+
+.brand-dna-page .bdp-img-remove-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  height: 28px;
+  width: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  color: var(--foreground);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    background 0.16s ease;
+}
+
+.brand-dna-page .bdp-img-tile:hover .bdp-img-remove-btn,
+.brand-dna-page .bdp-img-remove-btn:focus-visible {
+  opacity: 1;
+}
+
+.brand-dna-page .bdp-img-remove-btn:hover {
+  background: color-mix(in srgb, var(--destructive) 14%, var(--background));
+  transform: scale(1.04);
 }
 
 .brand-dna-page .bdp-upload-tile {

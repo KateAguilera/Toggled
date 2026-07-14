@@ -1,25 +1,42 @@
-import { Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EditorialSplit } from "@/components/templates/EditorialSplit";
 import { HeroCampaign } from "@/components/templates/HeroCampaign";
 import { MoodboardGrid } from "@/components/templates/MoodboardGrid";
 import { PromoCard } from "@/components/templates/PromoCard";
 import { QuotePost } from "@/components/templates/QuotePost";
+import { SpecLayoutRenderer } from "@/components/templates/SpecLayoutRenderer";
 import { TemplateFrame } from "@/components/templates/TemplateFrame";
 import { TypographyPost } from "@/components/templates/TypographyPost";
+import {
+  ChecklistPost,
+  MenuCard,
+  NoticePost,
+  PhotoPost,
+  ProofPost,
+  SlotsBoard,
+  TreatmentSpotlight,
+  VoucherCard,
+} from "@/components/templates/BeautyPurposeLayouts";
 import type { CreativeRowForToggled, ToggledFieldsV1 } from "@/lib/toggledFields";
 import { mergeToggledFieldsFromCreative, resolveToggledMarkers } from "@/lib/toggledFields";
 import type { ToggledLayoutId, ToggledThemeId } from "@/lib/toggledLayoutRegistry";
+import { parseToggledLayoutSpecV1 } from "@/lib/toggledLayoutSpec";
 import { toggledFieldsToTemplateProps } from "@/lib/toggledPreviewProps";
 import { parseCreativeAspectFormat, creativeAspectDimensions } from "@/lib/creativeFormat";
 import { toggledFormatAdaptationCss } from "@/lib/toggledFormatAdaptation";
-import { downtownMuse, nightLuxe, studioMinimal } from "@/themes";
-import type { TemplateContentProps, Theme } from "@/types/theme";
+import { profileToBrandOverrides, repairBrandContrast } from "@/lib/brandVisualProfile";
+import { downtownMuse, editorialLuxury, nightLuxe, studioMinimal } from "@/themes";
+import type { BrandOverrides, GeneratedThemeCache, HeadingStyle } from "@/types/brandTheme";
+import type {
+  TemplateContentProps,
+  Theme,
+} from "@/types/theme";
 
 const THEME_MAP: Record<ToggledThemeId, Theme> = {
   "studio-minimal": studioMinimal,
   "downtown-muse": downtownMuse,
   "night-luxe": nightLuxe,
+  "editorial-luxury": editorialLuxury,
 };
 
 /**
@@ -36,36 +53,6 @@ function hexLuminance(hex: string): number {
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
-export type HeadingStyle =
-  | "light-editorial"
-  | "bold-uppercase"
-  | "modern-medium"
-  | "serif-elegant"
-  | "heavy-condensed";
-
-export type BrandOverrides = {
-  // Phase 1 — basic colour + font
-  primaryColor?: string;
-  secondaryColor?: string;
-  fontFamily?: string;
-  // Phase 2 — full generated theme
-  backgroundColor?: string;
-  textColor?: string;
-  mutedTextColor?: string;
-  accentColor?: string;
-  surfaceColor?: string;
-  borderColor?: string;
-  heroOverlay?: string;
-  promoVariant?: "stacked" | "fullbleed";
-  ctaRadiusClass?: string;
-  radiusCard?: string;
-  innerSpacing?: number;
-  headingStyle?: HeadingStyle;
-  imageBrightness?: number;
-  imageContrast?: number;
-  imageSaturation?: number;
-};
-
 /**
  * Resolved Tailwind heading classes keyed by HeadingStyle token.
  * Templates apply these instead of branching on theme.id.
@@ -81,52 +68,12 @@ export const HEADING_STYLE_PROPS: Record<
   "heavy-condensed": { weight: "font-bold",   tracking: "tracking-[-0.06em]", transform: "uppercase", leading: "leading-[0.85]" },
 };
 
-/**
- * Shape stored in brand_assets.style_profile_cache after generate-brand-theme runs.
- * Converting this to BrandOverrides drives the full generated theme render.
- */
-export type GeneratedThemeCache = {
-  baseThemeId: "studio-minimal" | "downtown-muse" | "night-luxe";
-  backgroundColor: string;
-  textColor: string;
-  mutedTextColor: string;
-  accentColor: string;
-  surfaceColor: string;
-  borderColor: string;
-  heroOverlay: string;
-  promoVariant: "stacked" | "fullbleed";
-  ctaRadiusClass: string;
-  radiusCard: string;
-  innerSpacing: number;
-  headingStyle: HeadingStyle;
-  imageBrightness: number;
-  imageContrast: number;
-  imageSaturation: number;
-  fontFamily?: string;
-  generatedAt: string;
-};
-
 /** Convert a cached generated theme into BrandOverrides for renderToggledDocument. */
-export function generatedThemeToBrandOverrides(cache: GeneratedThemeCache): BrandOverrides {
-  return {
-    primaryColor: cache.accentColor,
-    fontFamily: cache.fontFamily,
-    backgroundColor: cache.backgroundColor,
-    textColor: cache.textColor,
-    mutedTextColor: cache.mutedTextColor,
-    accentColor: cache.accentColor,
-    surfaceColor: cache.surfaceColor,
-    borderColor: cache.borderColor,
-    heroOverlay: cache.heroOverlay,
-    promoVariant: cache.promoVariant,
-    ctaRadiusClass: cache.ctaRadiusClass,
-    radiusCard: cache.radiusCard,
-    innerSpacing: cache.innerSpacing,
-    headingStyle: cache.headingStyle,
-    imageBrightness: cache.imageBrightness,
-    imageContrast: cache.imageContrast,
-    imageSaturation: cache.imageSaturation,
-  };
+export function generatedThemeToBrandOverrides(
+  cache: GeneratedThemeCache | unknown,
+  options?: { fallbackFont?: string; harmonizeImagesEnabled?: boolean },
+): BrandOverrides | null {
+  return profileToBrandOverrides(cache, options);
 }
 
 /**
@@ -137,21 +84,22 @@ function applyBrandOverrides(base: Theme, overrides: BrandOverrides | undefined)
   if (!overrides) return base;
   if (!Object.values(overrides).some((v) => v !== undefined)) return base;
 
+  const safeOverrides = repairBrandContrast(overrides);
   const theme = { ...base };
 
   // Structural colours
-  if (overrides.backgroundColor) theme.background = overrides.backgroundColor;
-  if (overrides.textColor) theme.text = overrides.textColor;
-  if (overrides.mutedTextColor) theme.mutedText = overrides.mutedTextColor;
-  if (overrides.surfaceColor) {
-    theme.surface = overrides.surfaceColor;
-    theme.splitTextPanelBg = overrides.surfaceColor;
-    theme.promoCardBackground = overrides.surfaceColor;
+  if (safeOverrides.backgroundColor) theme.background = safeOverrides.backgroundColor;
+  if (safeOverrides.textColor) theme.text = safeOverrides.textColor;
+  if (safeOverrides.mutedTextColor) theme.mutedText = safeOverrides.mutedTextColor;
+  if (safeOverrides.surfaceColor) {
+    theme.surface = safeOverrides.surfaceColor;
+    theme.splitTextPanelBg = safeOverrides.surfaceColor;
+    theme.promoCardBackground = safeOverrides.surfaceColor;
   }
-  if (overrides.borderColor) theme.border = overrides.borderColor;
+  if (safeOverrides.borderColor) theme.border = safeOverrides.borderColor;
 
   // Accent: Phase 2 accentColor takes precedence over Phase 1 primaryColor
-  const accent = overrides.accentColor || overrides.primaryColor;
+  const accent = safeOverrides.accentColor || safeOverrides.primaryColor;
   if (accent) {
     const isLight = hexLuminance(accent) > 0.45;
     theme.accent = accent;
@@ -171,40 +119,79 @@ function applyBrandOverrides(base: Theme, overrides: BrandOverrides | undefined)
   }
 
   // Layout + shape
-  if (overrides.heroOverlay) theme.heroOverlay = overrides.heroOverlay;
-  if (overrides.promoVariant) theme.promoVariant = overrides.promoVariant;
-  if (overrides.ctaRadiusClass) theme.ctaRadiusClass = overrides.ctaRadiusClass;
-  if (overrides.radiusCard) {
-    theme.radiusCard = overrides.radiusCard;
-    const outerPx = parseFloat(overrides.radiusCard);
+  if (safeOverrides.heroOverlay) theme.heroOverlay = safeOverrides.heroOverlay;
+  if (safeOverrides.promoVariant) theme.promoVariant = safeOverrides.promoVariant;
+  if (safeOverrides.ctaRadiusClass) theme.ctaRadiusClass = safeOverrides.ctaRadiusClass;
+  if (safeOverrides.radiusCard) {
+    theme.radiusCard = safeOverrides.radiusCard;
+    const outerPx = parseFloat(safeOverrides.radiusCard);
     if (!isNaN(outerPx)) {
       theme.radiusInner = `${Math.max(0, outerPx - 8)}px`;
     }
   }
-  if (overrides.innerSpacing !== undefined) {
-    theme.spacing = { ...theme.spacing, inner: overrides.innerSpacing };
+  if (safeOverrides.innerSpacing !== undefined) {
+    theme.spacing = { ...theme.spacing, inner: safeOverrides.innerSpacing };
+  }
+  if (safeOverrides.density === "airy") {
+    theme.spacing = { outer: Math.max(theme.spacing.outer, 18), inner: Math.max(theme.spacing.inner, 26) };
+  } else if (safeOverrides.density === "compact") {
+    theme.spacing = { outer: Math.min(theme.spacing.outer, 4), inner: Math.min(theme.spacing.inner, 16) };
   }
 
-  // Image treatment
+  // Image treatment from generated cache is opt-in to avoid surprising legacy renders.
   if (
-    overrides.imageBrightness !== undefined ||
-    overrides.imageContrast !== undefined ||
-    overrides.imageSaturation !== undefined
+    safeOverrides.harmonizeImagesEnabled === true &&
+    (
+      safeOverrides.imageBrightness !== undefined ||
+      safeOverrides.imageContrast !== undefined ||
+      safeOverrides.imageSaturation !== undefined
+    )
   ) {
     theme.image = {
-      brightness: overrides.imageBrightness ?? base.image.brightness,
-      contrast: overrides.imageContrast ?? base.image.contrast,
-      saturation: overrides.imageSaturation ?? base.image.saturation,
+      brightness: safeOverrides.imageBrightness ?? base.image.brightness,
+      contrast: safeOverrides.imageContrast ?? base.image.contrast,
+      saturation: safeOverrides.imageSaturation ?? base.image.saturation,
       blur: base.image.blur,
     };
   }
 
   // Typography
-  if (overrides.headingStyle) {
-    theme.headingProps = HEADING_STYLE_PROPS[overrides.headingStyle];
+  if (safeOverrides.fontFamily) theme.fontFamily = safeOverrides.fontFamily;
+  if (safeOverrides.headingStyle) {
+    theme.headingProps = HEADING_STYLE_PROPS[safeOverrides.headingStyle];
   }
 
+  // Composition
+  if (safeOverrides.textAlign) theme.textAlign = safeOverrides.textAlign;
+  if (safeOverrides.photoDominance) theme.photoDominance = safeOverrides.photoDominance;
+  if (safeOverrides.logoTreatment) theme.logoTreatment = safeOverrides.logoTreatment;
+  if (safeOverrides.textCase) theme.textCase = safeOverrides.textCase;
+  if (safeOverrides.labelCategory) theme.labelCategory = safeOverrides.labelCategory;
+  if (safeOverrides.density) theme.density = safeOverrides.density;
+  if (safeOverrides.referenceInfluence) theme.referenceInfluence = safeOverrides.referenceInfluence;
+  if (safeOverrides.headingScale) theme.headingScale = safeOverrides.headingScale;
+  if (safeOverrides.headingWeight) theme.headingWeight = safeOverrides.headingWeight;
+  if (safeOverrides.letterSpacing) theme.letterSpacing = safeOverrides.letterSpacing;
+  if (safeOverrides.layoutMood) theme.layoutMood = safeOverrides.layoutMood;
+  if (safeOverrides.textPlacement) theme.textPlacement = safeOverrides.textPlacement;
+  if (safeOverrides.imageFrameStyle) theme.imageFrameStyle = safeOverrides.imageFrameStyle;
+  if (safeOverrides.imageCropStyle) theme.imageCropStyle = safeOverrides.imageCropStyle;
+  if (safeOverrides.overlayStrength) theme.overlayStrength = safeOverrides.overlayStrength;
+  if (safeOverrides.borderWeight) theme.borderWeight = safeOverrides.borderWeight;
+  if (safeOverrides.brandMarkPosition) theme.brandMarkPosition = safeOverrides.brandMarkPosition;
+  if (safeOverrides.ctaStyle) theme.ctaStyle = safeOverrides.ctaStyle;
+  if (safeOverrides.visualWorldId) theme.visualWorldId = safeOverrides.visualWorldId;
+  if (safeOverrides.visualWorldConfidence !== undefined) theme.visualWorldConfidence = safeOverrides.visualWorldConfidence;
+  if (safeOverrides.visualWorldNotes) theme.visualWorldNotes = safeOverrides.visualWorldNotes;
+  if (safeOverrides.visualWorldTraits) theme.visualWorldTraits = safeOverrides.visualWorldTraits;
+  if (safeOverrides.selectedReferenceDirection) theme.selectedReferenceDirection = safeOverrides.selectedReferenceDirection;
+  if (safeOverrides.tailwindOverrides) theme.tailwindOverrides = safeOverrides.tailwindOverrides;
+
   return theme;
+}
+
+export function resolveBrandTheme(themeId: ToggledThemeId, overrides?: BrandOverrides): Theme {
+  return applyBrandOverrides(THEME_MAP[themeId], overrides);
 }
 
 function toggledVisibilityCss(f: ToggledFieldsV1): string {
@@ -231,36 +218,59 @@ function toggledVisibilityCss(f: ToggledFieldsV1): string {
   return lines.join("\n");
 }
 
-function ToggledSsrChrome({ fields, businessName }: { fields: ToggledFieldsV1; businessName: string }) {
-  const showLogo = fields.showLogo !== false;
-  const showIg = fields.showInstagramHandle !== false;
-  const logoUrl = showLogo && fields.logoUrl?.trim() ? fields.logoUrl.trim() : "";
-  const h = showIg && fields.instagramHandle ? fields.instagramHandle.trim().replace(/^@/, "") : "";
+function ToggledSsrChrome({ fields, businessName, theme }: { fields: ToggledFieldsV1; businessName: string; theme: Theme }) {
+  const logoTreatment = theme.logoTreatment ?? "subtle";
+  const markPosition = theme.brandMarkPosition ?? "top-right";
+  const showChrome = logoTreatment !== "hidden" && markPosition !== "none";
+  const rawLogoUrl = fields.logoUrl?.trim() ?? "";
+  const hasWorkspaceLogo = Boolean(rawLogoUrl);
+  const logoUrl = showChrome && fields.showLogo !== false && hasWorkspaceLogo ? rawLogoUrl : "";
+  const handle = fields.instagramHandle?.trim().replace(/^@/, "") ?? "";
+  const textMark =
+    showChrome && !hasWorkspaceLogo && fields.showInstagramHandle !== false
+      ? handle
+        ? `@${handle}`
+        : businessName.trim()
+      : "";
+  const subtle = logoTreatment !== "visible";
+  const isBottom = markPosition.startsWith("bottom");
+  const isLeft = markPosition.endsWith("left");
+  const markStyle = {
+    top: isBottom ? "auto" : 24,
+    bottom: isBottom ? 24 : "auto",
+    left: isLeft ? 24 : "auto",
+    right: isLeft ? "auto" : 24,
+  };
 
   return (
-    <Fragment>
+    <div
+      data-brand-mark="true"
+      className="pointer-events-none absolute z-30 flex flex-col gap-2"
+      style={{ ...markStyle, alignItems: isLeft ? "flex-start" : "flex-end", color: theme.text }}
+    >
       {logoUrl ? (
         <img
           data-field="logo"
           src={logoUrl}
           alt={businessName.slice(0, 80)}
-          className="pointer-events-none absolute top-6 right-6 z-30 max-w-[200px]"
-          style={{ height: "auto", maxHeight: 120 }}
+          className="max-w-[200px]"
+          style={{ height: "auto", maxHeight: subtle ? 78 : 120, opacity: subtle ? 0.72 : 1 }}
         />
       ) : (
         <div data-field="logo" style={{ display: "none" }} />
       )}
-      {h ? (
+      {textMark ? (
         <div
           data-field="instagram"
-          className="pointer-events-none absolute bottom-6 right-6 z-30 text-[22px] text-white/75"
+          className="text-[22px] text-white/75"
+          style={{ opacity: subtle ? 0.62 : 0.88, color: theme.text }}
         >
-          @{h}
+          {textMark}
         </div>
       ) : (
         <span data-field="instagram" style={{ display: "none" }} aria-hidden />
       )}
-    </Fragment>
+    </div>
   );
 }
 
@@ -282,6 +292,22 @@ function renderLayoutInner(theme: Theme, layout: ToggledLayoutId, props: Templat
       return <PromoCard {...props} />;
     case "quote":
       return <QuotePost {...props} />;
+    case "photo":
+      return <PhotoPost {...props} />;
+    case "slots":
+      return <SlotsBoard {...props} />;
+    case "treatment":
+      return <TreatmentSpotlight {...props} />;
+    case "proof":
+      return <ProofPost {...props} />;
+    case "checklist":
+      return <ChecklistPost {...props} />;
+    case "voucher":
+      return <VoucherCard {...props} />;
+    case "notice":
+      return <NoticePost {...props} />;
+    case "menu":
+      return <MenuCard {...props} />;
     default:
       return <HeroCampaign {...props} />;
   }
@@ -307,26 +333,48 @@ const SYSTEM_FONTS = new Set([
   "trebuchet ms", "verdana", "courier new", "impact",
 ]);
 
-function buildFontLinks(brandFontFamily: string | undefined): string {
+export function normalizeGoogleFontFamily(raw: unknown): string | null {
+  const trimmed = normalizeCssFontFamily(raw);
+  if (!trimmed) return null;
+
+  const normalized = trimmed.toLowerCase();
+  if (SYSTEM_FONTS.has(normalized) || normalized === "inter") return null;
+
+  return trimmed;
+}
+
+function normalizeCssFontFamily(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().slice(0, 120);
+  if (!trimmed) return null;
+  if (!/^[A-Za-z0-9 +&'.-]+$/.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function buildFontLinks(brandFontFamily: string | undefined): string {
   const base = `
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=block" />`;
-  if (!brandFontFamily) return base;
-  const normalized = brandFontFamily.trim().toLowerCase();
-  if (SYSTEM_FONTS.has(normalized) || normalized === "inter") return base;
-  const encoded = encodeURIComponent(brandFontFamily.trim()).replace(/%20/g, "+");
+  const normalized = normalizeGoogleFontFamily(brandFontFamily);
+  if (!normalized) return base;
+  const encoded = encodeURIComponent(normalized).replace(/%20/g, "+");
   return `${base}
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${encoded}:wght@300;400;500;600;700;900&display=block" />`;
 }
 
 export function renderToggledDocument(input: ToggledSsrDocumentInput): string {
-  const baseTheme = THEME_MAP[input.themeId];
-  const theme = applyBrandOverrides(baseTheme, input.brandOverrides);
+  const theme = resolveBrandTheme(input.themeId, input.brandOverrides);
+  const layoutSpec = parseToggledLayoutSpecV1(input.fields.layoutSpec);
+  const frameTheme = layoutSpec
+    ? { ...theme, spacing: { ...theme.spacing, outer: 0 } }
+    : theme;
   const props = fieldsToTemplateProps(theme, input.fields);
   const businessName = input.businessName?.trim() || "Brand";
-  const inner = renderLayoutInner(theme, input.layoutId, props);
-  const chrome = <ToggledSsrChrome fields={input.fields} businessName={businessName} />;
+  const inner = layoutSpec
+    ? <SpecLayoutRenderer theme={theme} fields={input.fields} spec={layoutSpec} businessName={businessName} />
+    : renderLayoutInner(theme, input.layoutId, props);
+  const chrome = layoutSpec ? null : <ToggledSsrChrome fields={input.fields} businessName={businessName} theme={theme} />;
   const exportSize = {
     width: input.width ?? 1080,
     height: input.height ?? 1350,
@@ -334,7 +382,7 @@ export function renderToggledDocument(input: ToggledSsrDocumentInput): string {
 
   const cardMarkup = renderToStaticMarkup(
     <div data-toggled-layout={input.layoutId} data-toggled-theme={input.themeId} data-toggled-ssr="1">
-      <TemplateFrame theme={theme} variant="export" exportOverlay={chrome} exportSize={exportSize}>
+      <TemplateFrame theme={frameTheme} variant="export" exportOverlay={chrome} exportSize={exportSize}>
         {inner}
       </TemplateFrame>
     </div>,
@@ -345,7 +393,7 @@ export function renderToggledDocument(input: ToggledSsrDocumentInput): string {
     (typeof __TOGGLED_EXPORT_CSS__ !== "undefined" ? __TOGGLED_EXPORT_CSS__ : "");
   const vis = toggledVisibilityCss(input.fields);
   const formatCss = toggledFormatAdaptationCss(exportSize.width, exportSize.height, input.layoutId);
-  const brandFontFamily = input.brandOverrides?.fontFamily?.trim() || undefined;
+  const brandFontFamily = normalizeCssFontFamily(input.brandOverrides?.fontFamily) ?? undefined;
   const fontLinks = buildFontLinks(brandFontFamily);
   const primaryFontCss = brandFontFamily
     ? `body { font-family: "${brandFontFamily}", "Inter", system-ui, -apple-system, sans-serif; }`

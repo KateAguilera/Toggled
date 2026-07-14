@@ -22,6 +22,14 @@ const LAYOUT_LABELS: Record<ToggledLayoutId, string> = {
   grid: "Grid",
   promo: "Promo",
   quote: "Quote",
+  photo: "Work photo",
+  slots: "Slot board",
+  treatment: "Treatment",
+  proof: "Proof",
+  checklist: "Checklist",
+  voucher: "Voucher",
+  notice: "Notice",
+  menu: "Menu",
 };
 
 interface ExportDialogProps {

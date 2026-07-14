@@ -1,8 +1,11 @@
 import { callEdgeFunction, type ExportCreativeAiPngResponse } from "@/actions/edgeFunctions";
 import {
   downloadBlob,
+  downloadFilesAsZip,
   downloadPngsAsZip,
   exportPngEntryName,
+  exportPostCaptionEntryName,
+  exportPostPngEntryName,
   exportZipFilename,
   pngBlobFromExportResponse,
 } from "@/lib/exportCreativeDownloads";
@@ -79,10 +82,11 @@ export async function runCreativeExportJob(options: {
   ids: string[];
   creativesById: Map<string, CreativeExportRow>;
   campaignTitle?: string | null;
+  includeCaptionFiles?: boolean;
   onProgress: (current: number, total: number, phase?: ExportJobPhase) => void;
   onCreativeExported?: (id: string, imageUrl: string) => void;
 }): Promise<RunCreativeExportJobResult> {
-  const { ids, creativesById, campaignTitle, onProgress, onCreativeExported } = options;
+  const { ids, creativesById, campaignTitle, includeCaptionFiles = false, onProgress, onCreativeExported } = options;
   const total = ids.length;
 
   if (total === 0) {
@@ -124,18 +128,48 @@ export async function runCreativeExportJob(options: {
   }
 
   successes.sort((a, b) => a.orderIndex - b.orderIndex);
-  const entries = successes.map(({ filename, blob }) => ({ filename, blob }));
+  const entries = successes.map(({ orderIndex, filename, blob }) => ({
+    filename: includeCaptionFiles ? exportPostPngEntryName(orderIndex) : filename,
+    blob,
+  }));
 
   onProgress(total, total, "zipping");
 
   let downloadFilename: string;
 
-  if (entries.length === 1) {
+  if (entries.length === 1 && !includeCaptionFiles) {
     downloadFilename = entries[0]!.filename;
     downloadBlob(entries[0]!.blob, downloadFilename);
   } else {
     downloadFilename = exportZipFilename(campaignTitle);
-    await downloadPngsAsZip(entries, downloadFilename);
+    if (includeCaptionFiles) {
+      const captionEntries = successes.flatMap(({ orderIndex }) => {
+        const row = creativesById.get(ids[orderIndex]!);
+        const caption = row?.caption_text?.trim() ?? "";
+        return caption ? [{ filename: exportPostCaptionEntryName(orderIndex), blob: caption }] : [];
+      });
+      const combinedCaptions = successes
+        .map(({ orderIndex }) => {
+          const row = creativesById.get(ids[orderIndex]!);
+          const title = row?.header_text?.trim() || `Post ${orderIndex + 1}`;
+          const caption = row?.caption_text?.trim() || "No caption saved.";
+          return [`Post ${orderIndex + 1}: ${title}`, "", caption].join("\n");
+        })
+        .join("\n\n---\n\n");
+      await downloadFilesAsZip(
+        [
+          ...entries,
+          ...captionEntries,
+          {
+            filename: "campaign-captions.txt",
+            blob: [campaignTitle?.trim() || "Campaign captions", "", combinedCaptions].join("\n"),
+          },
+        ],
+        downloadFilename,
+      );
+    } else {
+      await downloadPngsAsZip(entries, downloadFilename);
+    }
   }
 
   return {

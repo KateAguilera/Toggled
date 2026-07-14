@@ -12,6 +12,16 @@ import { PromoCard } from "@/components/templates/PromoCard";
 import { QuotePost } from "@/components/templates/QuotePost";
 import { TemplateFrame } from "@/components/templates/TemplateFrame";
 import { TypographyPost } from "@/components/templates/TypographyPost";
+import {
+  ChecklistPost,
+  MenuCard,
+  NoticePost,
+  PhotoPost,
+  ProofPost,
+  SlotsBoard,
+  TreatmentSpotlight,
+  VoucherCard,
+} from "@/components/templates/BeautyPurposeLayouts";
 
 const EXPORT_W = 1080;
 const EXPORT_H = 1350;
@@ -31,6 +41,22 @@ export function renderToggledLayoutInner(layout: ToggledLayoutId, props: Templat
       return <PromoCard {...props} />;
     case "quote":
       return <QuotePost {...props} />;
+    case "photo":
+      return <PhotoPost {...props} />;
+    case "slots":
+      return <SlotsBoard {...props} />;
+    case "treatment":
+      return <TreatmentSpotlight {...props} />;
+    case "proof":
+      return <ProofPost {...props} />;
+    case "checklist":
+      return <ChecklistPost {...props} />;
+    case "voucher":
+      return <VoucherCard {...props} />;
+    case "notice":
+      return <NoticePost {...props} />;
+    case "menu":
+      return <MenuCard {...props} />;
     default:
       return <HeroCampaign {...props} />;
   }
@@ -39,9 +65,11 @@ export function renderToggledLayoutInner(layout: ToggledLayoutId, props: Templat
 export function ScaledToggledTemplateCell({
   layout,
   theme,
+  templateProps,
 }: {
   layout: ToggledDemoLayout;
   theme: Theme;
+  templateProps?: Partial<TemplateContentProps>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [containerW, setContainerW] = useState(0);
@@ -59,7 +87,7 @@ export function ScaledToggledTemplateCell({
   const scale = containerW > 0 ? containerW / EXPORT_W : 0;
   const displayHeight = containerW > 0 ? EXPORT_H * scale : 0;
 
-  const props = buildDemoTemplateProps(theme, layout);
+  const props = { ...buildDemoTemplateProps(theme, layout), ...templateProps };
   const inner = renderToggledLayoutInner(layout.type, props);
 
   return (
@@ -75,8 +103,18 @@ export function ScaledToggledTemplateCell({
   );
 }
 
-export function ToggledTemplateCell({ layout, theme, className }: { layout: ToggledDemoLayout; theme: Theme; className?: string }) {
-  const props = buildDemoTemplateProps(theme, layout);
+export function ToggledTemplateCell({
+  layout,
+  theme,
+  className,
+  templateProps,
+}: {
+  layout: ToggledDemoLayout;
+  theme: Theme;
+  className?: string;
+  templateProps?: Partial<TemplateContentProps>;
+}) {
+  const props = { ...buildDemoTemplateProps(theme, layout), ...templateProps };
   const inner = renderToggledLayoutInner(layout.type, props);
 
   return (
